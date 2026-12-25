@@ -177,7 +177,11 @@ extension SpeedPitchPanel {
             sheet.prefersGrabberVisible = true
         }
         host.present(controller, animated: true)
-        writeDebugLog("[SpeedPitch] panel opened")
+        writeDebugLog(
+            "[SpeedPitch] panel opened — installed=\(SpeedPitch.installed),"
+                + " speed=\(SpeedPitch.speedAvailable ? "available" : "unavailable"),"
+                + " pitch=\(SpeedPitch.pitchAvailable ? "available" : "unavailable")"
+        )
     }
 }
 
