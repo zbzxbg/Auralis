@@ -44,8 +44,7 @@ struct LyricsDto {
     var officialRomanizedWordGroups: [[String]] = []
     /// 这份歌词**实际**是谁给的（形如 `"PetitLyrics"`）。
     ///
-    /// **不再带 `(Auralis)` 后缀**（这个就不需要写 eveespotify
-    /// 的水印了）。这串会同时进我们自己的页脚 / 歌手那一行、以及注入 payload 的 `providedBy`。
+    /// **不再带 `(Auralis)` 后缀**（不再在提供者一行写项目水印）。这串会同时进我们自己的页脚 / 歌手那一行、以及注入 payload 的 `providedBy`。
     ///
     /// 由 `CustomLyrics.storeLyricsDto(_:source:)` 在拿到数据的同一刻写入，
     /// 也就是"提供者"与"正在渲染的那份 dto"永远同源。以前提供者是另一个全局
@@ -136,7 +135,7 @@ struct LyricsDto {
             // 有行、且每行都带 offset → 就是"同步歌词"，如实告诉 Spotify。
             $0.timeSynchronized = effectiveLines.contains { ($0.offsetMs ?? 0) > 0 }
             $0.restriction = .unrestricted
-            // 「这个就不需要写 eveespotify 的水印了」。
+            // 「这里不再写项目水印」。
             //
             // 以前这里写 `"\(source) (Auralis)"`，而 **Spotify 原生歌词页 / 卡片底部那一行
             // 是直接照 payload 的 `providedBy` 显示的** ⇒ 屏幕上就是那个水印。

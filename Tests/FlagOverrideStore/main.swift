@@ -14,7 +14,7 @@ private func require(_ condition: @autoclosure () -> Bool, _ message: String) {
     guard condition() else { fatalError("FAIL: \(message)") }
 }
 
-let suiteName = "eevee.flag-override.regression-tests"
+let suiteName = "auralis.flag-override.regression-tests"
 let defaults = UserDefaults(suiteName: suiteName)!
 defaults.removePersistentDomain(forName: suiteName)
 FlagOverrideStore.container = defaults

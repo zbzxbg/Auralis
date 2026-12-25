@@ -48,12 +48,12 @@ import sys
 from pathlib import Path
 
 # 上游（Reincarnated）的 bundle 路径。优先用环境变量指定：
-#     EEVEESPOTIFY_UPSTREAM_BUNDLE=/path/to/.../Auralis.bundle
+#     AURALIS_UPSTREAM_BUNDLE=/path/to/.../Auralis.bundle
 # 没给就假设上游仓库与本仓库**同级克隆**（例如 GitHub/ 下同时有
 # EeveeSpotify-ng-latest/ 和 EeveeSpotifyReincarnated/）。
 # 仓库地址见文件头。见 `--help` 里的说明。
 SRC_BUNDLE = Path(
-    os.environ.get("EEVEESPOTIFY_UPSTREAM_BUNDLE")
+    os.environ.get("AURALIS_UPSTREAM_BUNDLE")
     or (
         Path(__file__).resolve().parents[2]
         / "EeveeSpotifyReincarnated"

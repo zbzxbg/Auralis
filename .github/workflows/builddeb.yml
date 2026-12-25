@@ -133,7 +133,7 @@ jobs:
           DEB_PATH="$(find Outputs/DEBS -name '*.deb' -type f | head -n 1)"
           dpkg-deb --info "$DEB_PATH"
           dpkg-deb --contents "$DEB_PATH"
-          EXTRACT_DIR="$RUNNER_TEMP/eevee-deb-${{ matrix.scheme }}"
+          EXTRACT_DIR="$RUNNER_TEMP/auralis-deb-${{ matrix.scheme }}"
           dpkg-deb -x "$DEB_PATH" "$EXTRACT_DIR"
           DYLIB_PATH="$(find "$EXTRACT_DIR" -name 'Auralis.dylib' -type f | head -n 1)"
           [ -n "$DYLIB_PATH" ] || { echo "Auralis.dylib missing" >&2; exit 1; }
@@ -162,7 +162,7 @@ jobs:
       - name: Upload ${{ matrix.label }} artifact
         uses: actions/upload-artifact@v4
         with:
-           name: Auralis-${{ matrix.label }}-DEB
+          name: Auralis-${{ matrix.label }}-DEB
           path: Outputs/DEBS/*.deb
           if-no-files-found: error
 
@@ -176,7 +176,7 @@ jobs:
       - name: Download both packages
         uses: actions/download-artifact@v4
         with:
-           pattern: Auralis-*-DEB
+          pattern: Auralis-*-DEB
           path: Outputs/DEBS
           merge-multiple: true
 

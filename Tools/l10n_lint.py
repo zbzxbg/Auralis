@@ -229,12 +229,12 @@ def source_key_fragments() -> tuple[set[str], set[str]]:
 
       ① 「键当实参传，由被调方 `.localized`」——
          `settingsRow(title: "lyrics", subtitle: "settings_sub_lyrics")`
-         （`EeveeSettingsView.swift`，一行一个设置入口）；
+         （`AuralisSettingsView.swift`，一行一个设置入口）；
          `KnownFlag(titleKey:/footerKey:/noteKey:)`（`KnownFlagCatalog.swift`）；
          `detailKey:` / `labelKey:` / `descriptionKey:` 同理。
       ② 「键名前缀 + 运行时拼接」——
          `"player_card_\\(rawValue)"`（`PlayerDeclutter.x.swift:78`）、
-         `"reduce_interventions_flag_" + shortName(of: flag)`（`EeveeReduceInterventionsView.swift:332`）。
+         `"reduce_interventions_flag_" + shortName(of: flag)`（`AuralisReduceInterventionsView.swift:342`）。
          拼接能生成哪些键**静态不可枚举**，所以这里退而求其次：**只要源码里存在
          `"prefix_" +` 或 `"prefix_\\("` 这种形状，就认为该前缀下的键可达**（宁可漏报，
          不可再误报 —— 删错键的代价是用户界面掉文案，漏报的代价只是少一条提示）。

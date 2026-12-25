@@ -40,7 +40,7 @@ require(
     "SponsorBlock userID (JSON form) must be redacted"
 )
 // ⚠️ 这三条是审查抓出来的：`"UUID"` 会从 SponsorBlock 的错误响应体里**回显**，
-// 而那条日志走的是 `eeveeSanitizedNSLog`（系统统一日志，清不掉）。
+// 而那条日志走的是 `auralisSanitizedNSLog`（系统统一日志，清不掉）。
 require(
     !DebugLogSanitizer.sanitize(#"{"UUID":"AbC123","success":false}"#).contains("AbC123"),
     "JSON UUID must be redacted at the write entry point"

@@ -380,7 +380,7 @@ require(
 // MARK: - 磁盘（注入临时目录，绝不碰 App 容器）
 
 let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-    .appendingPathComponent("eevee-listening-stats-tests-\(UUID().uuidString)", isDirectory: true)
+    .appendingPathComponent("auralis-listening-stats-tests-\(UUID().uuidString)", isDirectory: true)
 try! FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
 
 let fileURL = tempDirectory.appendingPathComponent(ListeningStatsStore.fileName)

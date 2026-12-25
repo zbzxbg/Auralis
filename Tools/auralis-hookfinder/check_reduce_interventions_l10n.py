@@ -2,7 +2,7 @@
 """核对「减少打扰」页会拼出来的 l10n 键，是否都在词典里。
 
 背景：那一页的标签键不是字面量，而是按 `KnownFlagCatalog` 里每条 flag 的
-scope/name 拼出来的（规则见 `EeveeReduceInterventionsView.labelKey(for:)`）：
+scope/name 拼出来的（规则见 `AuralisReduceInterventionsView.labelKey(for:)`）：
 
   * scope == `ios-messaging-reduceinterventions-impl` → `reduce_interventions_flag_<去掉 enable_message_ 前缀的名字>`
   * 其它 scope                                        → `reduce_interventions_flag_<scope 末段>_<flag 名>`
@@ -32,7 +32,7 @@ STRINGS = {
 
 MAIN_SCOPE = "ios-messaging-reduceinterventions-impl"
 
-# 与 `EeveeReduceInterventionsView.curatedHints` 保持一致：第二批**只显示这些行**。
+# 与 `AuralisReduceInterventionsView.curatedHints` 保持一致：第二批**只显示这些行**。
 # 这是刻意的白名单 —— 组里还有没写文案的 flag，渲染整组会让它们显示裸键名。
 CURATED_HINTS = {
     "ios-feature-connectnotifications|disable_connect_nudges",
@@ -44,7 +44,7 @@ CURATED_HINTS = {
     "ios-relatedcontentrecommendations-cardelement-impl|enable_guest_books_ubi",
 }
 
-# 与 `EeveeReduceInterventionsView.shortName(of:)` / `hintSectionTitleKey(for:)` 一致：
+# 与 `AuralisReduceInterventionsView.shortName(of:)` / `hintSectionTitleKey(for:)` 一致：
 # 这几条 scope 的末段（save / rescue / impl）单独拼键会撞车、也读不出意思。
 SHORT_NAME_OVERRIDES = {
     ("ios-feature-yourlibrary-nudge-to-save", "enabled"): "nudge_to_save_enabled",
@@ -62,7 +62,7 @@ SCOPE_TITLE_OVERRIDES = {
         "reduce_interventions_scope_related_recommendations",
 }
 
-# 与 `EeveeReduceInterventionsView.shortName(of:)` 保持一致
+# 与 `AuralisReduceInterventionsView.shortName(of:)` 保持一致
 MERGED_INTO = {
     "enable_message_live_events_event_entity_safe_tooltip":
         "live_events_concert_notifications_tooltip",

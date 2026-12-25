@@ -96,7 +96,7 @@ endif
 # dyld 解析不到就 dlopen 失败：注入完 App 直接起不来，日志里往往只有一句
 # dlerror，极难定位。实测 rootless 方案打出来的 IPA 就是这个下场。
 #
-# 关掉之后 EeveeJBRootPath() 退化成原样返回（Sources/AuralisC/Tweak.m）。
+# 关掉之后 AuralisJBRootPath() 退化成原样返回（Sources/AuralisC/Tweak.m）。
 # 功能不受影响：BundleHelper 先找 main bundle，只有找不到才去越狱路径兜底。
 #
 # ⚠️ 这样编出来的 deb **不能**给越狱用户装（少了 libroot 的路径解析）。

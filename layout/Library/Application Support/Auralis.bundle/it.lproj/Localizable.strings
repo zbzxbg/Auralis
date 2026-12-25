@@ -130,7 +130,7 @@ no_debug_log_found = "Nessun Log di Debug trovato. I Log iniziano ad essere scri
 "resetFooter" = "Forza un nuovo accesso. Svuota le voci del portachiavi di Spotify, le directory sandbox e i container app-group. Le altre app in sideload non subiranno modifiche. L'app si chiuderà al termine.";
 
 // Settings Bar
-eevee_inline_subtitle_text = "Patch, testi, personalizzazioni ed esperimenti";
+auralis_inline_subtitle_text = "Patch, testi, personalizzazioni ed esperimenti";
 
 // App Icon Chooser
 "appIconTitle" = "Scegli l'icona";

@@ -26,7 +26,7 @@ r"""把真机抓到的 customize 响应体（base64）转成可随包的 .bnk �
     #    `[CustomizeBody]` 标签**（只有 `[2026-10-04 13:57:55 +0000] CoTGBgq…`）。
     #    旧版这条命令按"载荷独占一行"来写 ⇒ 前缀没被剥掉 ⇒ 脚本报
     #    `base64 解码失败：Only base64 data is allowed`。下面这条是**真机验证过的**：
-    pwsh -Command "$t=Get-Content .\eeveespotify_debug_shared.log -Raw; `
+    pwsh -Command "$t=Get-Content .\auralis_debug_shared.log -Raw; `
       $m=[regex]::Match($t,'(?s)\[CustomizeBody\] base64-begin\r?\n(.*?)\r?\n\[[^\]]+\] \[CustomizeBody\] base64-end'); `
       $b64=(($m.Groups[1].Value -split \"\r?\n\") | ForEach-Object { $_ -replace '^\[[^\]]+\]\s*','' }) -join ''; `
       Set-Content -Encoding ascii custom.b64 $b64"

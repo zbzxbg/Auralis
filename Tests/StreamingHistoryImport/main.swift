@@ -35,7 +35,7 @@ let calendar: Calendar = {
 let now = calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 12))!
 
 let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-    .appendingPathComponent("eevee-streaming-history-tests-\(UUID().uuidString)", isDirectory: true)
+    .appendingPathComponent("auralis-streaming-history-tests-\(UUID().uuidString)", isDirectory: true)
 try! FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
 
 // MARK: - 时间戳解析

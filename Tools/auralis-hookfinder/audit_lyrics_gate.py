@@ -19,7 +19,7 @@
 ====
     python audit_lyrics_gate.py
     python audit_lyrics_gate.py --ipa "<解密 Spotify IPA 的路径>"
-    python audit_lyrics_gate.py --baseline "<EeveeSpotify-9.1.0.ipa 的路径>"
+    python audit_lyrics_gate.py --baseline "<Auralis-3.0.0-9.2.2-orion.ipa 的路径>"
 
 不给 --ipa 时按 `$AURALIS_IPA_DIR` → `~/Downloads` → 当前目录 的顺序找 `*decrypted*.ipa`。
 """

@@ -63,4 +63,4 @@ __pycache__/
 .agents-anywhere/
 
 # Local-only upload helper binary. Never part of the project.
-/Tools/TelegramUploadEeveeSpotify
+/Tools/TelegramUploadAuralis

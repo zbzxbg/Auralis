@@ -18,8 +18,8 @@ not brought over. The equalizer was redone in `../Equalizer` and runs in this en
 
 | File | What it does |
 |---|---|
-| `../include/EeveeSpeedPitch.h` | The C API the Swift side calls |
-| `EeveeSpeedPitch.m` | That API: install, availability, clamping, the log |
+| `../include/AuralisSpeedPitch.h` | The C API the Swift side calls |
+| `AuralisSpeedPitch.m` | That API: install, availability, clamping, the log |
 | `SpeedPitchEngine.m` | Spotify's audio output: rebinding, the render callbacks, which output carries the music |
 | `SpeedPitchClock.x` | Hooks on Spotify's player that keep the progress bar in step. **All the player names the engine needs are here** |
 | `MixerLimit.m` | Lifts Spotify's core mixer limit with the speed, so there are no pauses above 1.2× |

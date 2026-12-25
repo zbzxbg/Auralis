@@ -109,7 +109,7 @@ class PollingLifecycleChecks(unittest.TestCase):
         self.assertIn("didSet { InlineLyricsHostLocator.lyricsDidChange() }",
                       source("Lyrics/WordByWord/WordByWordState.swift"))
         self.assertIn("InlineLyricsHostLocator.lyricsDidChange()",
-                      source("Settings/Sections/Lyrics/ViewModels/EeveeLyricsSettingsViewModel.swift"))
+                      source("Settings/Sections/Lyrics/ViewModels/AuralisLyricsSettingsViewModel.swift"))
 
     def test_batch_import_and_both_resets_reconcile_once(self):
         text = source("Settings/Models/SettingsBackup.swift")
