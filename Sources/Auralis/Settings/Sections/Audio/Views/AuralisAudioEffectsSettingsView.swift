@@ -55,14 +55,15 @@ struct AuralisAudioEffectsSettingsView: View {
     @State private var perDevice = UserDefaults.dspDeviceProfilesEnabled
     @State private var insertActive = AudioDSP.isInsertActive
     @State private var autoEqName = UserDefaults.dspAutoEqName
-    @State private var isImportingAutoEq = false
     @State private var autoEqFailed = false
+    @State private var isEditingAutoEq = false
+    @State private var autoEqDraft = ""
+    @State private var autoEqEditorFailed = false
     @State private var graphicEQEnabled = UserDefaults.dspGraphicEQEnabled
     @State private var graphicEQGains = UserDefaults.dspGraphicEQGains
     @State private var impulseEnabled = UserDefaults.dspImpulseEnabled
     @State private var impulseName = UserDefaults.dspImpulseName
     @State private var impulseMix = UserDefaults.dspImpulseMix
-    @State private var isImportingImpulse = false
     @State private var impulseFailed = false
 
     var body: some View {
@@ -196,14 +197,29 @@ struct AuralisAudioEffectsSettingsView: View {
                         Text(verbatim: autoEqName)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                    }
+
+                    Button("audio_effects_autoeq_import".localized) {
+                        AudioEffectsFilePickerPresenter.present(
+                            contentTypes: [.plainText, .text],
+                            title: "AutoEq",
+                            onPick: { url in importAutoEq(from: url) },
+                            onCancel: {},
+                            onFailure: { _ in autoEqFailed = true }
+                        )
+                    }
+
+                    // AutoEq 的 ParametricEQ 是一小段纯文本：除了导入文件，也允许直接写/改。
+                    // 两条入口最终走同一个解析器（`AudioDSPFilterChain.autoeq`）。
+                    Button("audio_effects_autoeq_edit".localized) {
+                        openAutoEqEditor()
+                    }
+
+                    if autoEqName != nil {
                         Button("audio_effects_autoeq_remove".localized, role: .destructive) {
                             AudioDSPAutoEq.removeProfile()
                             self.autoEqName = nil
                             autoEqFailed = false
-                        }
-                    } else {
-                        Button("audio_effects_autoeq_import".localized) {
-                            isImportingAutoEq = true
                         }
                     }
 
@@ -245,16 +261,24 @@ struct AuralisAudioEffectsSettingsView: View {
                                 .foregroundColor(.secondary)
                                 .frame(width: 40, alignment: .trailing)
                         }
+                    }
 
+                    Button("audio_effects_impulse_import".localized) {
+                        AudioEffectsFilePickerPresenter.present(
+                            contentTypes: [.wav],
+                            title: "WAV",
+                            onPick: { url in importImpulse(from: url) },
+                            onCancel: {},
+                            onFailure: { _ in impulseFailed = true }
+                        )
+                    }
+
+                    if impulseName != nil {
                         Button("audio_effects_impulse_remove".localized, role: .destructive) {
                             AudioDSPImpulseLibrary.removeProfile()
                             self.impulseName = nil
                             impulseEnabled = false
                             impulseFailed = false
-                        }
-                    } else {
-                        Button("audio_effects_impulse_import".localized) {
-                            isImportingImpulse = true
                         }
                     }
 
@@ -343,29 +367,8 @@ struct AuralisAudioEffectsSettingsView: View {
         // 主开关 / 图形 EQ 各自的二级选项出现与收起都要有过渡，否则是一次跳变。
         .animation(.default, value: enabled)
         .animation(.default, value: graphicEQEnabled)
-        .fileImporter(
-            isPresented: $isImportingAutoEq,
-            allowedContentTypes: [.plainText, .text],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                if let url = urls.first { importAutoEq(from: url) }
-            case .failure:
-                autoEqFailed = true
-            }
-        }
-        .fileImporter(
-            isPresented: $isImportingImpulse,
-            allowedContentTypes: [.wav],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                if let url = urls.first { importImpulse(from: url) }
-            case .failure:
-                impulseFailed = true
-            }
+        .sheet(isPresented: $isEditingAutoEq) {
+            autoEqEditor
         }
         .onAppear {
             // 备份导入 / 别处改过键时，显示与运行态都对齐一次。
@@ -394,39 +397,141 @@ struct AuralisAudioEffectsSettingsView: View {
         return (value < 0 ? "L " : "R ") + "\(magnitude)%"
     }
 
+    /// 编辑框里的初始内容：已装的那份原文；没有就放一条能被解析器接受的起点。
+    private static let autoEqStarter = """
+    Preamp: 0 dB
+    Filter 1: ON PK Fc 1000 Hz Gain 0 dB Q 0.70
+    """
+
+    private var autoEqEditor: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("audio_effects_autoeq_editor_hint".localized)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+
+                TextEditor(text: $autoEqDraft)
+                    .font(.system(.footnote, design: .monospaced))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .padding(6)
+                    .frame(minHeight: 240)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
+                    )
+
+                if autoEqEditorFailed {
+                    Text("audio_effects_autoeq_editor_error".localized)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                }
+            }
+            .padding()
+            .navigationTitle("audio_effects_autoeq_editor_title".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("audio_effects_autoeq_editor_cancel".localized) {
+                        isEditingAutoEq = false
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("audio_effects_autoeq_editor_apply".localized) {
+                        applyAutoEqDraft()
+                    }
+                }
+            }
+        }
+    }
+
+    private func openAutoEqEditor() {
+        autoEqDraft = UserDefaults.dspAutoEqText ?? Self.autoEqStarter
+        autoEqEditorFailed = false
+        isEditingAutoEq = true
+    }
+
+    /// 手写/修改的文本走与文件导入完全相同的校验与存储；失败时留在编辑器里。
+    private func applyAutoEqDraft() {
+        let name = autoEqName ?? "audio_effects_autoeq_custom_name".localized
+        let applied = AudioDSPAutoEq.importProfile(text: autoEqDraft, name: name)
+        if applied {
+            autoEqName = UserDefaults.dspAutoEqName
+            autoEqFailed = false
+            autoEqEditorFailed = false
+            isEditingAutoEq = false
+            writeDebugLog("[AudioEffects] AutoEq custom parameters applied — \(autoEqDraft.count) chars")
+        } else {
+            autoEqEditorFailed = true
+            writeDebugLog("[AudioEffects] AutoEq custom parameters rejected — \(autoEqDraft.count) chars")
+        }
+    }
+
     /// 读一份 AutoEq 文本（或任意 `.txt`）并接到链上；失败只留一行提示，不改现有档。
+    ///
+    /// 选择器用 `asCopy: true` 把 iCloud 占位符/外部文件先导出到 App 临时目录，所以这里
+    /// 拿到的已经是可读副本；仍保留安全作用域的开合，兼容以后换来源。
     private func importAutoEq(from url: URL) {
+        let name = url.lastPathComponent
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }
         }
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let data = try? Data(contentsOf: url),
+              let text = Self.autoEqText(from: data) else {
             autoEqFailed = true
+            writeDebugLog("[AudioEffects] AutoEq import failed — could not read \(name)")
             return
         }
-        let imported = AudioDSPAutoEq.importProfile(text: text, name: url.lastPathComponent)
+        let imported = AudioDSPAutoEq.importProfile(text: text, name: name)
         autoEqName = UserDefaults.dspAutoEqName
         autoEqFailed = !imported
+        writeDebugLog(
+            "[AudioEffects] AutoEq import \(imported ? "ok" : "rejected") — \(name), \(data.count) bytes"
+        )
+    }
+
+    /// AutoEq 的 txt 是 UTF-8；也认带 BOM 的 UTF-16。UTF-16 的零字节必须按 UTF-16 解，
+    /// 交给 UTF-8 会得到一串夹着 NUL 的字符，解析器只会报"没有滤波器"。
+    private static func autoEqText(from data: Data) -> String? {
+        let startsWithUTF16BOM = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        if !startsWithUTF16BOM, let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+        if let text = String(data: data, encoding: .utf16) {
+            return text
+        }
+        return String(data: data, encoding: .isoLatin1)
     }
 
     /// 读一份 `.wav` 脉冲响应并接到链上；失败只留一行提示，不动现有那一份。
     ///
     /// 导入成功就顺带打开开关：用户挑了文件之后最不希望看到的是"什么都没变"。
     private func importImpulse(from url: URL) {
+        let name = url.lastPathComponent
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }
         }
         guard let data = try? Data(contentsOf: url) else {
             impulseFailed = true
+            writeDebugLog("[AudioEffects] WAV import failed — could not read \(name)")
             return
         }
-        let imported = AudioDSPImpulseLibrary.importProfile(data: data, name: url.lastPathComponent)
+        let imported = AudioDSPImpulseLibrary.importProfile(data: data, name: name)
         impulseName = UserDefaults.dspImpulseName
         impulseFailed = !imported
         if imported {
             UserDefaults.dspImpulseEnabled = true
             impulseEnabled = true
+            if let impulse = AudioDSPImpulseLibrary.current {
+                writeDebugLog(
+                    "[AudioEffects] WAV import ok — \(name), \(data.count) bytes,"
+                        + " \(Int(impulse.sampleRate)) Hz, \(impulse.channels.count) channel(s)"
+                )
+            }
+        } else {
+            writeDebugLog("[AudioEffects] WAV import rejected — \(name), \(data.count) bytes")
         }
         AudioDSP.reloadParameters()
     }
@@ -541,5 +646,102 @@ struct AuralisAudioEffectsSettingsView: View {
         impulseMix = UserDefaults.dspImpulseMix
         impulseFailed = false
         autoEqFailed = false
+    }
+}
+
+/// 音频效果页的文件选择器。
+///
+/// 这里不能用 SwiftUI `.fileImporter`：设置页本身在 Spotify 的一个 sheet 里，而
+/// `.fileImporter` 的 `asCopy: false` 语义碰到 iCloud 占位文件时，选中和取消的回调都可能
+/// 不来（本仓库的「导入听歌历史」「本地音频」已经踩过同一个坑，见
+/// `StreamingHistoryFilePickerPresenter` / `LocalAudioPickerPresenter`）。同一视图上挂两个
+/// `.fileImporter` 还会互相遮蔽。这里沿用那两处验证过的做法：从窗口最上层 VC 直接 present
+/// `UIDocumentPickerViewController`，并传 `asCopy: true`，让系统先把 iCloud 文件下载/导出到
+/// App 临时目录再回调。delegate 是 weak，静态变量负责持有 coordinator。
+enum AudioEffectsFilePickerPresenter {
+
+    private static var activeCoordinator: Coordinator?
+
+    static func present(
+        contentTypes: [UTType],
+        title: String,
+        onPick: @escaping (URL) -> Void,
+        onCancel: @escaping () -> Void,
+        onFailure: @escaping (String) -> Void
+    ) {
+        guard activeCoordinator == nil else {
+            let message = "one is already presented"
+            writeDebugLog("[AudioEffects] \(title) picker skipped — \(message)")
+            onFailure(message)
+            return
+        }
+        guard let window = EntityPageAppearance.frontWindow(),
+              var host = window.rootViewController else {
+            let message = "no front window"
+            writeDebugLog("[AudioEffects] \(title) picker skipped — \(message)")
+            onFailure(message)
+            return
+        }
+        while let presented = host.presentedViewController, !presented.isBeingDismissed {
+            host = presented
+        }
+
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: contentTypes,
+            asCopy: true
+        )
+        picker.allowsMultipleSelection = false
+
+        let coordinator = Coordinator(
+            title: title,
+            onPick: { url in
+                activeCoordinator = nil
+                writeDebugLog("[AudioEffects] \(title) picker picked \(url.lastPathComponent)")
+                onPick(url)
+            },
+            onCancel: {
+                activeCoordinator = nil
+                onCancel()
+            }
+        )
+        activeCoordinator = coordinator
+        picker.delegate = coordinator
+        host.present(picker, animated: true)
+        writeDebugLog(
+            "[AudioEffects] \(title) picker presented from \(NSStringFromClass(type(of: host)))"
+        )
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let title: String
+        private let pick: (URL) -> Void
+        private let cancel: () -> Void
+
+        init(
+            title: String,
+            onPick: @escaping (URL) -> Void,
+            onCancel: @escaping () -> Void
+        ) {
+            self.title = title
+            self.pick = onPick
+            self.cancel = onCancel
+        }
+
+        func documentPicker(
+            _ controller: UIDocumentPickerViewController,
+            didPickDocumentsAt urls: [URL]
+        ) {
+            guard let url = urls.first else {
+                writeDebugLog("[AudioEffects] \(title) picker returned no URL")
+                cancel()
+                return
+            }
+            pick(url)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            writeDebugLog("[AudioEffects] \(title) picker cancelled")
+            cancel()
+        }
     }
 }
