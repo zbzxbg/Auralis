@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """设置目录的静态检查。
 
-`Sources/EeveeSpotify/Settings/Views/SettingsCatalog.swift` 是设置根页的唯一数据源，
+`Sources/Auralis/Settings/Views/SettingsCatalog.swift` 是设置根页的唯一数据源，
 里面的字符串键一旦拼错，运行时不会崩，只会把原始 key 显示在界面上。这个脚本把它
 需要的键与 `Localizable.strings` 对一遍，顺带检查 id 唯一、每行都有 destination。
 
@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOG = ROOT / "Sources/EeveeSpotify/Settings/Views/SettingsCatalog.swift"
-BUNDLE = ROOT / "layout/Library/Application Support/EeveeSpotify.bundle"
+CATALOG = ROOT / "Sources/Auralis/Settings/Views/SettingsCatalog.swift"
+BUNDLE = ROOT / "layout/Library/Application Support/Auralis.bundle"
 
 # 只有 en 是权威表；zh-CN 是主要翻译语言，缺键也要报出来。
 REQUIRED_LOCALES = ["en.lproj", "zh-CN.lproj"]

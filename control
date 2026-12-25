@@ -1,9 +1,9 @@
-Package: com.eevee.spotify
-Name: EeveeSpotify
-Version: 2.5.1
+Package: com.auralis
+Name: Auralis
+Version: 3.0.0
 Architecture: iphoneos-arm
-Description: Spotify arranged like Apple Music — Apple Music–style pages, 12 lyrics sources and lock screen lyrics
+Description: Auralis — an open-source Spotify experience layer for iOS with Apple Music–style pages, 12 lyrics sources and lock screen lyrics
 Maintainer: zbzxbg
-Author: Eevee
+Author: Auralis contributors
 Section: Tweaks
 Depends: ${ORION}, firmware (>= 16.1)

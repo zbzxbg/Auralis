@@ -1,6 +1,6 @@
 """Ogg 校验算法的对照测试（纯 Python，不需要编译器，也不需要 IPA）。
 
-`Sources/EeveeSpotifyC/MediaDecrypt/OggValidate.c` 里那段校验是这个仓库里
+`Sources/AuralisC/MediaDecrypt/OggValidate.c` 里那段校验是这个仓库里
 少数**无法在本地编译验证**的代码，而它一旦算错，症状是"所有候选假设都解不开"，
 排查方向会被误导到密钥上。所以这里用 Python 独立实现同一套算法，钉住三件事：
 

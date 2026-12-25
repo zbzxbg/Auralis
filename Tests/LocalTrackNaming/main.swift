@@ -4,7 +4,7 @@ import Foundation
 //
 // 跑法（需要 Swift 工具链）：
 //   swiftc Tests/LocalTrackNaming/main.swift \
-//          Sources/EeveeSpotify/LocalFiles/LocalTrackNaming.swift \
+//          Sources/Auralis/LocalFiles/LocalTrackNaming.swift \
 //          -o local-track-naming-tests && ./local-track-naming-tests
 //
 // 读文件标签那半（`LocalTrackMetadata`）依赖 AVFoundation / UIKit，进不了这个目标，

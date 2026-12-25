@@ -13,7 +13,7 @@ xcuserdata/
 .theos/
 packages/
 
-Sources/EeveeSpotify/Generated/
+Sources/Auralis/Generated/
 
 # IPA / decrypted-source build artifacts
 *.ipa
@@ -23,7 +23,7 @@ Debs/
 Outputs/
 
 # Reverse-engineering **outputs** (regenerable with Scripts/dump-spotify-symbols.py and
-# Tools/eevee-hookfinder/*.py). New dumps belong here rather than in the repository: this
+# Tools/auralis-hookfinder/*.py). New dumps belong here rather than in the repository: this
 # directory is local-only. The short set of derived tables that stays in-tree lives in
 # docs/reverse-engineering/ (its README says what each file is and how to regenerate it).
 .spotify-ipa/
@@ -43,7 +43,7 @@ build_log.txt
 Scripts/spotify_symbol_diff.py
 
 # Python bytecode caches. Running the repo's own check scripts
-# (Tools/eevee-hookfinder/*.py, Tools/l10n_lint.py, Tools/migrate_localizations.py)
+# (Tools/auralis-hookfinder/*.py, Tools/l10n_lint.py, Tools/migrate_localizations.py)
 # creates these next to the sources; they must never be committed.
 __pycache__/
 *.pyc

@@ -6,7 +6,7 @@ This project interoperates with Spotify's iOS client, which means parts of it we
 
 ## What is here
 
-Derived *technical identifiers* needed to attach to the client's own extension points: Swift/ObjC class names, feature-flag names and scopes, gRPC service paths, view-hierarchy inventories, and a few resolver-configuration snapshots (`.bnk`), plus the reverse-engineering notes and scripts used to derive them (`Tools/eevee-hookfinder/`). All of it can be regenerated from a copy you supply yourself; see `Scripts/dump-spotify-symbols.py`.
+Derived *technical identifiers* needed to attach to the client's own extension points: Swift/ObjC class names, feature-flag names and scopes, gRPC service paths, view-hierarchy inventories, and a few resolver-configuration snapshots (`.bnk`), plus the reverse-engineering notes and scripts used to derive them (`Tools/auralis-hookfinder/`). All of it can be regenerated from a copy you supply yourself; see `Scripts/dump-spotify-symbols.py`.
 
 ## What is not here, and will not be added
 

@@ -3,12 +3,12 @@ import Foundation
 // MARK: - Apple Music **官方** TTML 的兼容性（「实验 → 启用Apple Music官方 TTML 歌词」）
 //
 // 跑法（CI 里就是这条，见 `.github/workflows/tests.yml`）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlDocument.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlParser.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsError.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsBackgroundVocalDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+//   swiftc Sources/Auralis/Lyrics/Models/Amll/AmllTtmlDocument.swift \
+//          Sources/Auralis/Lyrics/Models/Amll/AmllTtmlParser.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsError.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsBackgroundVocalDto.swift \
+//          Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
 //          Tests/AmllTtmlApple/main.swift -o amll-ttml-apple-tests
 //
 // 这一路**不新增解析器**：Apple 的 TTML 与 AMLL 的 TTML 是同一个格式家族，

@@ -3,7 +3,7 @@ import Foundation
 // 「日志脱敏」回归测试（2026-09-30）。
 //
 // 跑法（CI 里就是这么编的，见 .github/workflows/builddeb.yml）：
-//   swiftc Sources/EeveeSpotify/Shared/Helpers/DebugLogSanitizer.swift \
+//   swiftc Sources/Auralis/Shared/Helpers/DebugLogSanitizer.swift \
 //          Tests/DebugLogRedaction/main.swift -o /tmp/debug-log-redaction-tests
 //
 // 这里**只**依赖 DebugLogSanitizer.swift 本身（Foundation only）——

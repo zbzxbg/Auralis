@@ -427,7 +427,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--profile", type=Path, required=True, help="target profile 的 JSON")
     parser.add_argument("-o", "--output", type=Path, help="输出路径；省略则只核对")
     parser.add_argument("--headers", type=Path, metavar="DIR",
-                        help="生成 C 侧头文件到 DIR（通常是 Sources/EeveeSpotifyC/Generated）")
+                        help="生成 C 侧头文件到 DIR（通常是 Sources/AuralisC/Generated）")
     parser.add_argument("--check-headers", action="store_true",
                         help="只校验 DIR 里的头文件与当前 profile 一致；不一致时退出码 1")
     args = parser.parse_args(argv)

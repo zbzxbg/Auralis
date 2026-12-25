@@ -1,17 +1,22 @@
-On this page, you'll find a detailed FAQ covering various topics related to EeveeSpotify, answers to common questions, and more.
+On this page, you'll find a detailed FAQ covering various topics related to Auralis, answers to common questions, and more.
 
 # Versions and Support
 
-If you are jailbroken, install the latest .deb from the [releases page](https://github.com/zbzxbg/EeveeSpotifyEvolved), along with the latest Spotify from the App Store. After installation, open the EeveeSpotify settings (accessible from your Spotify profile settings) and reset data so it will properly patch Premium features.
+When moving from EeveeSpotifyEvolved 2.x to Auralis 3.0.0 on a jailbroken
+device, uninstall the old package before installing Auralis. Sideloaded IPA
+users can install the new build through their usual signing method; local
+preferences and supported data folders are migrated on first launch.
 
-For non-jailbroken devices, add the [side-load source](https://zbzxbg.github.io/EeveeSpotifyEvolved-AltSource/) to AltStore, SideStore or Sideloadly, or open the IPA from that source in TrollStore. Two builds are served there:
+If you are jailbroken, install the latest .deb from the [releases page](https://github.com/zbzxbg/Auralis), along with the latest Spotify from the App Store. After installation, open the Auralis settings (accessible from your Spotify profile settings) and reset data so it will properly patch Premium features.
+
+For non-jailbroken devices, add the [side-load source](https://zbzxbg.github.io/Auralis-AltSource/) to AltStore, SideStore or Sideloadly, or open the IPA from that source in TrollStore. Two builds are served there:
 
 - **`.ipa` (no patch)** — right for TrollStore and LiveContainer.
 - **`-patched.ipa`** — right for anything a certificate re-signs, paid or free. Without the shim a re-signed build can lose the keychain group Spotify hardcodes, and then the login does not survive a relaunch.
 
-EeveeSpotify only supports iOS and iPadOS and is not planned to be supported on other platforms. You can sideload the iPadOS version on an Apple Silicon Mac, though.
+Auralis only supports iOS and iPadOS and is not planned to be supported on other platforms. You can sideload the iPadOS version on an Apple Silicon Mac, though.
 
-New versions are released when compatible Spotify updates become available. Check the [releases page](https://github.com/zbzxbg/EeveeSpotifyEvolved) for the latest builds.
+New versions are released when compatible Spotify updates become available. Check the [releases page](https://github.com/zbzxbg/Auralis) for the latest builds.
 
 ## CarPlay, Siri and Dynamic Island/Lockscreen
 
@@ -31,10 +36,10 @@ Note that many Premium features are server-sided and will never work without a P
 
 ## Accessing Settings
 
-EeveeSpotify settings can be accessed from within the Spotify app:
+Auralis settings can be accessed from within the Spotify app:
 1. Open Spotify
 2. Tap your profile icon (top right)
-3. Scroll down to find "EeveeSpotify" in the settings list
+3. Scroll down to find "Auralis" in the settings list
 4. Tap to access all tweak settings
 
 ## Something Went Wrong
@@ -56,11 +61,11 @@ Force-quit Spotify once. Most hooks are installed at launch, so a switch you jus
 ## Lyrics Not Showing Up
 
 If you see the "Couldn't load the lyrics for this song" message and no lyrics load:
-1. Open EeveeSpotify settings
+1. Open Auralis settings
 2. Go to the Lyrics section
 3. Try changing the lyrics source
 4. If that doesn't help, go to the Patching section and enable "Overwrite Configuration"
-5. Reset data within the EeveeSpotify settings
+5. Reset data within the Auralis settings
 
 If a single song has no lyrics while the others do, open Settings → Lyrics → Lyrics sources & behaviour → Lyrics Source Order and check that a source which carries it is enabled. Auto Select asks the sources in order and skips any that return nothing, so one gap never blocks the others.
 
@@ -84,7 +89,7 @@ You may see a "Download local playlist" option. This is specifically for downloa
 
 ## Spotify Connect
 
-When using Spotify Connect, you may encounter ads, be unable to skip tracks, and experience other limitations. The music is streamed directly from Spotify's cloud to the connected device, while your phone acts only as a remote control. This is beyond EeveeSpotify's control. If you want to avoid these limitations, use Bluetooth instead.
+When using Spotify Connect, you may encounter ads, be unable to skip tracks, and experience other limitations. The music is streamed directly from Spotify's cloud to the connected device, while your phone acts only as a remote control. This is beyond Auralis's control. If you want to avoid these limitations, use Bluetooth instead.
 
 ## Ads on Homescreen
 

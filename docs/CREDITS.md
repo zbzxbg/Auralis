@@ -2,6 +2,11 @@
 
 The following projects shaped this one. Some of their code was modified to fit; some only provided the approach or a protocol detail — each entry says which, because the difference matters for licensing.
 
+Auralis is independently maintained under its own product direction. It is
+still a GPL-3.0 derivative project: the public brand is new, while code and
+technical work inherited from the Eevee project family and other credited
+projects remain attributed below.
+
 ## Upstream
 
 - **EeveeSpotify** — created by [whoeevee](https://github.com/whoeevee), and the project this fork descends from: the tweak, its entry into Spotify and the release packaging all started there. GPL-3.0.
@@ -9,7 +14,7 @@ The following projects shaped this one. Some of their code was modified to fit; 
   - `Pages/Theme.swift` → the AMOLED palette and accent colour (`Design/Theme.swift`);
   - `Player/PlayerDeclutter.x.swift` → the Now Playing card declutter (`Player/PlayerDeclutter.x.swift`);
   - `Shared/Helpers/PerfMeter.swift` → the layout-pass timing meter;
-  - `Sources/EeveeSpotifyC/ColorSwap.m` → the theme colour swizzles, carried over as-is (its own header still says so);
+  - `Sources/AuralisC/ColorSwap.m` → the theme colour swizzles, carried over as-is (its own header still says so);
   - `Flags/RemoteFlagsHooks.x.swift` → the remote-flag page, and the curated flag keys in `docs/reverse-engineering/flag-table.txt`;
   - the Lrclib transport hardening, and the "persist both copies" behaviour in `SpotifyResponsePatcher`;
   - the Premium unlock configuration, the anti-logout keys, the round-artwork switch and the Instagram destination experiment.
@@ -56,7 +61,7 @@ All of the above was read from a locally supplied copy for reference only. If a 
 
 ## Native cache decryption (GPL-3.0, ported)
 
-The code under `Sources/EeveeSpotifyC/MediaDecrypt/` and the trampoline encoder in `Tools/karaoke/` are **ported from [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)** (`NativeDownloads/src/Export/`), which is GPL-3.0 — the same licence as this repository, so the code can be carried over with attribution. Unlike the Taurus entry above, this is **not** a reimplementation: the files are the upstream ones, with the changes listed below.
+The code under `Sources/AuralisC/MediaDecrypt/` and the trampoline encoder in `Tools/karaoke/` are **ported from [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)** (`NativeDownloads/src/Export/`), which is GPL-3.0 — the same licence as this repository, so the code can be carried over with attribution. Unlike the Taurus entry above, this is **not** a reimplementation: the files are the upstream ones, with the changes listed below.
 
 Ported with changes:
 

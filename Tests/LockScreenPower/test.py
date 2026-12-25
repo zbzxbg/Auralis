@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-LOCK = ROOT / "Sources" / "EeveeSpotify" / "LockScreen"
+LOCK = ROOT / "Sources" / "Auralis" / "LockScreen"
 
 
 def section(text, start, end):
@@ -87,7 +87,7 @@ class LockScreenPowerChecks(unittest.TestCase):
         self.assertIn("refreshPlayerClock()", tick)
         self.assertIn("let rate = snapshot.rate", tick)
         self.assertIn('Self.hasScalarGetter(player, name: "isPaused", returnType: "B")', self.controller)
-        hooks = (ROOT / "Sources/EeveeSpotify/SponsorBlock/SponsorBlockHooks.x.swift").read_text(encoding="utf-8")
+        hooks = (ROOT / "Sources/Auralis/SponsorBlock/SponsorBlockHooks.x.swift").read_text(encoding="utf-8")
         self.assertEqual(hooks.count("LockScreenLyricsController.shared.notePlayerStateChanged()"), 2)
         fetcher = (LOCK / "LockScreenLyricsFetcher.swift").read_text(encoding="utf-8")
         self.assertIn("lineStartMs: start", fetcher)

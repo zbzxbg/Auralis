@@ -4,9 +4,9 @@ import Foundation
 //
 // 跑法（需要 Swift 工具链）：
 //   swiftc Tests/StreamingHistoryImport/main.swift \
-//          Sources/EeveeSpotify/Stats/ListeningStatsModel.swift \
-//          Sources/EeveeSpotify/Stats/ListeningStatsStore.swift \
-//          Sources/EeveeSpotify/Stats/StreamingHistoryImport.swift \
+//          Sources/Auralis/Stats/ListeningStatsModel.swift \
+//          Sources/Auralis/Stats/ListeningStatsStore.swift \
+//          Sources/Auralis/Stats/StreamingHistoryImport.swift \
 //          -o /tmp/streaming-history-tests && /tmp/streaming-history-tests
 //
 // 钉的是「认不认得出、算得对不对、会不会重复算」：

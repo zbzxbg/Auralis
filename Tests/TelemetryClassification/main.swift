@@ -4,7 +4,7 @@ import Foundation
 //
 // 跑法（需要 Swift 工具链，Windows 上不可用）：
 //   swiftc Tests/TelemetryClassification/main.swift \
-//          Sources/EeveeSpotify/Privacy/TelemetryEndpointRules.swift \
+//          Sources/Auralis/Privacy/TelemetryEndpointRules.swift \
 //          -o /tmp/telemetry-tests && /tmp/telemetry-tests
 //
 // 这里只锁两件事：**该拦的拦住了**，以及**功能白名单压得住任何人**（包括用户自己

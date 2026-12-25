@@ -33,9 +33,9 @@ name: Build IPA — patched (Orion.framework + zxPluginsInject)
 # 一旦 extras 缺文件或 copytree 失败，**不报错、不中断**，照样产出一个
 # "Frameworks/ 里只有 dylib" 的 IPA。装到设备上的表现是：
 #
-#     [01/01] FAIL EeveeSpotify.dylib: dlopen(...):
+#     [01/01] FAIL Auralis.dylib: dlopen(...):
 #       Library not loaded: @rpath/Orion.framework/Orion
-#       Referenced from: .../Spotify.app/Frameworks/EeveeSpotify.dylib
+#       Referenced from: .../Spotify.app/Frameworks/Auralis.dylib
 #
 # dylib 没加载 → hook 全不生效、启动失败。
 #
@@ -170,7 +170,7 @@ jobs:
             # `xcrun tapi stubify` 之后的 **stub**（几 KB，只给编译器看）装进
             # $THEOS/vendor/lib，那份 dlopen 加载不了。真二进制约 215 KB，只存在于
             # 打包好的 deb 里 —— 所以下面从 deb 把它掏出来（和本仓库从自己的 deb
-            # 掏 EeveeSpotify.dylib 是同一套路）。
+            # 掏 Auralis.dylib 是同一套路）。
             # 不传 TARGET：theos 在 Darwin 上的默认 target 就是 iphone
             # （makefiles/platform/Darwin.mk: _THEOS_PLATFORM_DEFAULT_TARGET := iphone）。
             make -C "$ORION_SRC" clean >/dev/null 2>&1 || true
@@ -232,22 +232,22 @@ jobs:
           echo "Orion.framework ready: $FW"
 
       # ── 2. 从源码构建 deb ────────────────────────────────────────────────
-      # ── EeveeSwiftProtobuf.framework：整条流水线里第二贵的一步 ─────────────
+      # ── AuralisSwiftProtobuf.framework：整条流水线里第二贵的一步 ─────────────
       # 脚本每次都 clone apple/swift-protobuf 的钉死版本，然后 arm64 + arm64e 各编
       # 一遍 `-O`。它的输入只有「版本 + 架构 + 部署版本」，与仓库代码无关 ⇒ 缓存住。
       # 换版本时 key 自动失效（`SWIFTPROTOBUF_VERSION` 在 key 里）。
-      - name: Cache EeveeSwiftProtobuf.framework
+      - name: Cache AuralisSwiftProtobuf.framework
         id: protobuf
         uses: actions/cache@v4
         with:
           path: ${{ env.THEOS }}/lib/iphone
           key: eeveeswiftprotobuf-${{ env.SWIFTPROTOBUF_VERSION }}-${{ runner.arch }}-v1
 
-      - name: Build EeveeSwiftProtobuf.framework
+      - name: Build AuralisSwiftProtobuf.framework
         if: steps.protobuf.outputs.cache-hit != 'true'
         run: |
-          chmod +x Tools/SwiftProtobufBuild/build-eeveeswiftprotobuf.sh
-          Tools/SwiftProtobufBuild/build-eeveeswiftprotobuf.sh
+          chmod +x Tools/SwiftProtobufBuild/build-auralis-swiftprotobuf.sh
+          Tools/SwiftProtobufBuild/build-auralis-swiftprotobuf.sh
 
       - name: Build .deb (rootless, no jailbreak paths — IPA source only)
         env:
@@ -259,7 +259,7 @@ jobs:
           # App 直接起不来，只剩一句 dlerror。这份 deb 只当 dylib 的
           # 来源、不发布（越狱包由 builddeb.yml 出），所以放心按本模式编。
           THEOS_PACKAGE_SCHEME=rootless NO_JBROOT=1 make package FINALPACKAGE=1
-          DEB_PATH=$(find packages -name "com.eevee.spotify_*.deb" | head -1)
+          DEB_PATH=$(find packages -name "com.auralis_*.deb" | head -1)
           [ -n "$DEB_PATH" ] || { echo "::error::deb not produced"; exit 1; }
           echo "DEB_PATH=$DEB_PATH" >> $GITHUB_ENV
           echo "deb: $DEB_PATH"
@@ -370,15 +370,15 @@ jobs:
           DEB_EXTRACT="$RUNNER_TEMP/deb-extract"; mkdir -p "$DEB_EXTRACT"
           dpkg-deb -R "$DEB_PATH" "$DEB_EXTRACT"
 
-          DYLIB_SRC=$(find "$DEB_EXTRACT" -name 'EeveeSpotify.dylib' | head -1)
-          BUNDLE_SRC=$(find "$DEB_EXTRACT" -type d -name 'EeveeSpotify.bundle' | head -1)
-          FRAMEWORK_SRC=$(find "$DEB_EXTRACT" -type d -name 'EeveeSwiftProtobuf.framework' | head -1)
-          [ -n "$DYLIB_SRC" ] || { echo "::error::no EeveeSpotify.dylib inside the deb"; exit 1; }
+          DYLIB_SRC=$(find "$DEB_EXTRACT" -name 'Auralis.dylib' | head -1)
+          BUNDLE_SRC=$(find "$DEB_EXTRACT" -type d -name 'Auralis.bundle' | head -1)
+          FRAMEWORK_SRC=$(find "$DEB_EXTRACT" -type d -name 'AuralisSwiftProtobuf.framework' | head -1)
+          [ -n "$DYLIB_SRC" ] || { echo "::error::no Auralis.dylib inside the deb"; exit 1; }
 
           SPOT_VERSION=$(unzip -p "${SPOTIFY_IPA:-${{ github.workspace }}/spotify.ipa}" 'Payload/Spotify.app/Info.plist' \
               | plutil -extract CFBundleShortVersionString raw - 2>/dev/null || echo "unknown")
-          EEVEE_VERSION=$(grep -E '^Version:' control | awk '{print $2}')
-          OUT="Outputs/IPAS/EeveeSpotify-${EEVEE_VERSION}-${SPOT_VERSION}-orion.ipa"
+          AURALIS_VERSION=$(grep -E '^Version:' control | awk '{print $2}')
+          OUT="Outputs/IPAS/Auralis-${AURALIS_VERSION}-${SPOT_VERSION}-orion.ipa"
 
           # 本工作流存在的理由：Orion.framework 显式进 INJECT（不再赌 cyan 的
           #   extras 自动兜底）。cyan 按 basename 分类，`.framework` 会被拷进
@@ -410,7 +410,7 @@ jobs:
           # 整个 Frameworks/ 都解出来：下面除了查我们自己那份 dylib，还要顺手看看
           # 注入进去的 framework 有没有越狱路径依赖。
           unzip -q "$OUT_IPA" 'Payload/Spotify.app/Frameworks/*' -d "$TMPX"
-          DY="$TMPX/Payload/Spotify.app/Frameworks/EeveeSpotify.dylib"
+          DY="$TMPX/Payload/Spotify.app/Frameworks/Auralis.dylib"
 
           if otool -L "$DY" | grep -qi orion; then
             echo "dylib dependency: $(otool -L "$DY" | grep -i orion | head -1)"
@@ -442,7 +442,7 @@ jobs:
             echo "OK: the dylib has no libroot / libroothide / /var/jb dependency"
           fi
 
-          # 同一个坑的第三方版本：Orion / EeveeSwiftProtobuf 也是注入进去的，
+          # 同一个坑的第三方版本：Orion / AuralisSwiftProtobuf 也是注入进去的，
           # 它们要是链着 /var/jb，IPA 同样装不上。这些不归我们改 → 只 warn，
           # 但会明确指出来，省得又把锅算到 tweak 头上。
           while IFS= read -r BIN; do
@@ -582,7 +582,7 @@ jobs:
         if: ${{ inputs.upload_method == 'artifacts' || inputs.upload_method == 'both' }}
         uses: actions/upload-artifact@v4
         with:
-          name: EeveeSpotify-IPA-orion-patched
+           name: Auralis-IPA-orion-patched
           path: ${{ env.PATCHED_OUT }}
           if-no-files-found: error
 
@@ -594,7 +594,7 @@ jobs:
             echo ""
             echo "| File | Contents | Notes |"
             echo "|---|---|---|"
-            echo "| \`$(basename "$PATCHED_OUT")\` | the tweak itself (Orion + EeveeSpotify.dylib + bundle + EeveeSwiftProtobuf) **+ LC-injected zxPluginsInject.dylib** (keychain redirect / group container / CloudKit stub) | **install this one where a certificate re-signs the app (Sideloadly / AltStore / SideStore)** |"
+            echo "| \`$(basename "$PATCHED_OUT")\` | the tweak itself (Orion + Auralis.dylib + bundle + AuralisSwiftProtobuf) **+ LC-injected zxPluginsInject.dylib** (keychain redirect / group container / CloudKit stub) | **install this one where a certificate re-signs the app (Sideloadly / AltStore / SideStore)** |"
             echo ""
             echo "No jailbreak-path dependency (the build passes \`NO_JBROOT=1\`, and CI asserts the dylib carries no \`libroot\` / \`/var/jb\`)."
             echo "RootHide jailbreaks should use the roothide .deb instead."
@@ -603,7 +603,7 @@ jobs:
       - name: Upload IPA to filebin.net
         if: ${{ inputs.upload_method == 'filebin' || inputs.upload_method == 'both' }}
         run: |
-          BIN="eevee-orion-patched-${{ github.run_id }}-${{ github.run_attempt }}"
+           BIN="auralis-orion-patched-${{ github.run_id }}-${{ github.run_attempt }}"
           FILENAME=$(basename "$PATCHED_OUT")
           curl -fsS -X POST -H "Content-Type: application/octet-stream" \
                --data-binary "@${PATCHED_OUT}" \

@@ -1,14 +1,18 @@
 <div align="center">
 
-# EeveeSpotifyEvolved
+# Auralis
 
-Spotify, arranged like Apple Music.
+An independently maintained Spotify experience layer for iOS.
+
+> Formerly known as **EeveeSpotifyEvolved**. Auralis has its own brand,
+> product direction and maintenance process while retaining the required
+> GPL-3.0 notices and upstream attribution.
 
 [![iOS](https://img.shields.io/badge/iOS-16.1%2B-000000?style=for-the-badge&logo=ios&logoColor=white)](#requirements)
 [![Spotify](https://img.shields.io/badge/Spotify-9.2.2%20%7C%209.2.6-1ED760?style=for-the-badge&logo=spotify&logoColor=white)](#requirements)
 [![License](https://img.shields.io/badge/License-GPL--3.0-2C6EDB?style=for-the-badge)](LICENSE)
 
-[Download](https://github.com/zbzxbg/EeveeSpotifyEvolved/releases/latest) · [Features](#features) · [Install](#install) · [Build](docs/BUILDING.md) · [Credits](#credits)
+[Download](https://github.com/zbzxbg/Auralis/releases/latest) · [Features](#features) · [Install](#install) · [Build](docs/BUILDING.md) · [Credits](#credits)
 
 </div>
 
@@ -27,7 +31,20 @@ Spotify, arranged like Apple Music.
   <sub>Lock screen lyrics · album page sliding into the player · lyrics with romanization and translation · artist page with the artist's wordmark</sub>
 </p>
 
-A derivative work based on [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) and [EeveeSpotify-ng](https://github.com/zbzxbg/EeveeSpotify-ng).
+## Project history
+
+Auralis is an independent derivative project inspired by the Eevee project
+family. It incorporates code, ideas and technical work from EeveeSpotify,
+EeveeSpotify-ng, EeveeSpotifyReincarnated and other credited projects. See
+[CREDITS.md](docs/CREDITS.md) for the detailed attribution and license notes.
+
+The public and internal product identities use Auralis. The custom icon
+collection keeps its Eevee artwork and naming as a credited upstream-inspired
+feature.
+
+Version 3.0.0 uses Auralis package and storage identities. On first launch it
+migrates existing settings, listening stats, imported lyrics and custom EQ
+files from the previous EeveeSpotify storage names.
 
 ## Features
 
@@ -80,16 +97,24 @@ A derivative work based on [EeveeSpotifyReincarnated](https://github.com/Sideloa
 
 ## Install
 
+### Upgrading from EeveeSpotifyEvolved 2.x
+
+Version 3.0.0 has a new package identity. On jailbroken devices, uninstall the
+old EeveeSpotify package before installing Auralis so both tweaks do not load
+at once. For sideloaded IPAs, install the Auralis build using your usual
+signing method. Auralis migrates existing preferences, listening stats,
+imported lyrics and custom EQ files on first launch.
+
 | Your setup | File | Where |
 | --- | --- | --- |
-| Jailbroken | `.deb` (rootless and roothide variants) | [Releases](https://github.com/zbzxbg/EeveeSpotifyEvolved/releases) |
-| TrollStore (iOS 16.1 – 17.0) | `.ipa` (no patch) | [side-load source](https://zbzxbg.github.io/EeveeSpotifyEvolved-AltSource/) |
-| LiveContainer | `.ipa` (no patch) | [side-load source](https://zbzxbg.github.io/EeveeSpotifyEvolved-AltSource/) |
-| Anything a certificate signs — paid, free or enterprise, including SideStore, AltStore and Sideloadly | `-patched.ipa` | [side-load source](https://zbzxbg.github.io/EeveeSpotifyEvolved-AltSource/) |
+| Jailbroken | `.deb` (rootless and roothide variants) | [Releases](https://github.com/zbzxbg/Auralis/releases) |
+| TrollStore (iOS 16.1 – 17.0) | `.ipa` (no patch) | [side-load source](https://zbzxbg.github.io/Auralis-AltSource/) |
+| LiveContainer | `.ipa` (no patch) | [side-load source](https://zbzxbg.github.io/Auralis-AltSource/) |
+| Anything a certificate signs — paid, free or enterprise, including SideStore, AltStore and Sideloadly | `-patched.ipa` | [side-load source](https://zbzxbg.github.io/Auralis-AltSource/) |
 
 Releases carries the `.deb` packages — the tweak itself, with no Spotify binary inside (see [Legal](#legal)). The two IPAs are built around your own copy of Spotify, so they are served by the side-load source rather than attached here. Building it yourself — from your own decrypted Spotify IPA (9.2.2 or 9.2.6; either decrypted IPA builds), with GitHub Actions or on a Mac — is covered in **[docs/BUILDING.md](docs/BUILDING.md)**.
 
-Side-load source (AltStore, SideStore, Sideloadly): <https://zbzxbg.github.io/EeveeSpotifyEvolved-AltSource/>. Every release is also posted to the Telegram channel as a file: <https://t.me/zbzxbg>.
+Side-load source (AltStore, SideStore, Sideloadly): <https://zbzxbg.github.io/Auralis-AltSource/>. Every release is also posted to the Telegram channel as a file: <https://t.me/zbzxbg>.
 
 > [!IMPORTANT]
 > **Jailbroken users:** the `.deb` depends on `dev.theos.orion`. Add <https://repo.theos.dev/> to your package manager first, otherwise the install fails with an unmet dependency.
@@ -124,7 +149,7 @@ Common issues, a longer FAQ, and why some Premium features stay locked: **[commo
   re-tested each release: every layer is guarded, so a class Spotify renamed turns that
   layer off instead of crashing the app.
 
-Latest release: [releases/latest](https://github.com/zbzxbg/EeveeSpotifyEvolved/releases/latest) · every build: [all releases](https://github.com/zbzxbg/EeveeSpotifyEvolved/releases)
+Latest release: [releases/latest](https://github.com/zbzxbg/Auralis/releases/latest) · every build: [all releases](https://github.com/zbzxbg/Auralis/releases)
 
 ## Credits
 
@@ -140,7 +165,7 @@ Full list of credits and licensing notes: [docs/CREDITS.md](docs/CREDITS.md).
 
 The class names, flag keys and recorded view trees that the hook targets and layout
 constants refer to live in **[docs/reverse-engineering/](docs/reverse-engineering/)** — text
-only, regenerated from a decrypted Spotify IPA with the scripts in `Tools/eevee-hookfinder/`
+only, regenerated from a decrypted Spotify IPA with the scripts in `Tools/auralis-hookfinder/`
 and `Scripts/dump-spotify-symbols.py`. New dumps stay in the local, gitignored
 `.spotify-ipa/` directory; the files that are committed are the small tables a comment can
 point at.

@@ -3,10 +3,10 @@ import Foundation
 // MARK: - 按歌排除源（`LyricsSongSourceExclusions`）
 //
 // 跑法（CI 里就是这条，见 `.github/workflows/tests.yml`）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSource.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSourceOrder.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSongSourceExclusions.swift \
-//          Sources/EeveeSpotify/Shared/Models/Extensions/Locale+Extension.swift \
+//   swiftc Sources/Auralis/Lyrics/Models/Settings/LyricsSource.swift \
+//          Sources/Auralis/Lyrics/Models/Settings/LyricsSourceOrder.swift \
+//          Sources/Auralis/Lyrics/Models/Settings/LyricsSongSourceExclusions.swift \
+//          Sources/Auralis/Shared/Models/Extensions/Locale+Extension.swift \
 //          Tests/LyricsSongExclusions/main.swift -o lyrics-song-exclusions-tests
 //
 // 钉住四件事：

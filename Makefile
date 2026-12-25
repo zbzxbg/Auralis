@@ -12,7 +12,7 @@
 #     弱链接解决的是 dyld，运行时调用还得自己挡；系统翻译的公开初始化器是 iOS 26 的。
 #   · iOS 26 以下的机器拿到的是核心功能（广告拦截、歌词、音频链）；依赖 26 新材质的
 #     界面部件（页内歌词宿主、锁屏歌词等）会自己关掉，界面退回更朴素的样子。
-#   · `EeveeSpotify.hookTarget` 里 `.lastAvailableiOS14`（Spotify 8.9.8）那一档仍然用不上，
+#   · `Auralis.hookTarget` 里 `.lastAvailableiOS14`（Spotify 8.9.8）那一档仍然用不上，
 #     留着无害，将来清理时一起删。
 TARGET := iphone:clang:latest:16.1
 INSTALL_TARGET_PROCESSES = Spotify
@@ -37,39 +37,39 @@ endif
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = EeveeSpotify
+TWEAK_NAME = Auralis
 
 REPO_SLUG ?= $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$$|\1|')
-REPO_SLUG_FINAL := $(if $(REPO_SLUG),$(REPO_SLUG),zbzxbg/EeveeSpotifyEvolved)
+REPO_SLUG_FINAL := $(if $(REPO_SLUG),$(REPO_SLUG),zbzxbg/Auralis)
 
 BRANCH_NAME ?= $(shell git rev-parse --abbrev-ref HEAD 2>/dev/null)
 BRANCH_NAME_FINAL := $(if $(BRANCH_NAME),$(BRANCH_NAME),Master)
 
-$(shell mkdir -p Sources/EeveeSpotify/Generated)
-$(shell printf 'enum GeneratedConfig {\n    static let repoSlug = "%s"\n    static let branchName = "%s"\n}\n' "$(REPO_SLUG_FINAL)" "$(BRANCH_NAME_FINAL)" > Sources/EeveeSpotify/Generated/RepoSlug.swift)
+$(shell mkdir -p Sources/Auralis/Generated)
+$(shell printf 'enum GeneratedConfig {\n    static let repoSlug = "%s"\n    static let branchName = "%s"\n}\n' "$(REPO_SLUG_FINAL)" "$(BRANCH_NAME_FINAL)" > Sources/Auralis/Generated/RepoSlug.swift)
 
-EeveeSpotify_FILES = $(shell find Sources/EeveeSpotify -name '*.swift') $(shell find Sources/EeveeSpotifyC -name '*.m' -o -name '*.c' -o -name '*.mm' -o -name '*.cpp') $(shell find modules/fishhook -name '*.c')
+Auralis_FILES = $(shell find Sources/Auralis -name '*.swift') $(shell find Sources/AuralisC -name '*.m' -o -name '*.c' -o -name '*.mm' -o -name '*.cpp') $(shell find modules/fishhook -name '*.c')
 # 变速变调的时钟钩子是 Logos 文件（`%hook` / `%group` / `%init`），上面的 `find` 抓不到 `.x`，
 # 必须单独列出来。它把 Spotify 的播放位置/播放速度接到引擎自己的时钟上。
-EeveeSpotify_FILES += Sources/EeveeSpotifyC/SpeedPitch/SpeedPitchClock.x
+Auralis_FILES += Sources/AuralisC/SpeedPitch/SpeedPitchClock.x
 # 当前曲目的兜底来源也是 Logos 文件（借 `SPTPlayerState` 的 `-position` 读 `-track`）。
-EeveeSpotify_FILES += Sources/EeveeSpotifyC/PlayerStateTrack.x
+Auralis_FILES += Sources/AuralisC/PlayerStateTrack.x
 # 优化级别（`-Osize`）与并行度在 SWIFT_OPTFLAG，见 include 上面那两段；这里不要再写一遍。
-EeveeSpotify_SWIFTFLAGS = -ISources/EeveeSpotifyC/include -ISources/EeveeSpotifyC/MediaDecrypt -ISources/EeveeSpotifyC/Generated
-EeveeSpotify_EXTRA_FRAMEWORKS = EeveeSwiftProtobuf
+Auralis_SWIFTFLAGS = -ISources/AuralisC/include -ISources/AuralisC/MediaDecrypt -ISources/AuralisC/Generated
+Auralis_EXTRA_FRAMEWORKS = AuralisSwiftProtobuf
 # `modules/fishhook`: 音频输出探针用它重绑 `AudioUnitSetProperty` / `AudioOutputUnitStart`
 # 的符号指针（inline hook 这两个系统 framework 函数会被内核按 CODESIGNING 杀掉）。
-EeveeSpotify_CFLAGS = -fobjc-arc -ISources/EeveeSpotifyC/include -ISources/EeveeSpotifyC/MediaDecrypt -ISources/EeveeSpotifyC/Generated -Imodules/fishhook -Os
+Auralis_CFLAGS = -fobjc-arc -ISources/AuralisC/include -ISources/AuralisC/MediaDecrypt -ISources/AuralisC/Generated -Imodules/fishhook -Os
 
 # ── 系统翻译：Translation.framework 是**弱链接**（16.1 上框架不存在）──
-# `Sources/EeveeSpotify/Lyrics/OnDeviceLyricsTranslation.swift` 里有 `import Translation`。
+# `Sources/Auralis/Lyrics/OnDeviceLyricsTranslation.swift` 里有 `import Translation`。
 # 自动链接会把它写成一条 LC_LOAD_DYLIB，于是 iOS 16 的机器在启动时由 dyld 去找这个框架，
 # 找不到就整个 App 起不来（`Library not loaded`）。所以关掉自动链接、改成弱链接：
 # 框架不在只等于"没有这个功能"，启动照常。
 # ⚠️ 弱链接不负责 API：所有调用点仍由 Swift 的 `#available(iOS 26.0, *)` 挡住
 #    （公开的 `TranslationSession(installedSource:target:)` 从 26 才有）。
-EeveeSpotify_SWIFTFLAGS += -Xfrontend -disable-autolink-framework -Xfrontend Translation
-EeveeSpotify_LDFLAGS += -weak_framework Translation
+Auralis_SWIFTFLAGS += -Xfrontend -disable-autolink-framework -Xfrontend Translation
+Auralis_LDFLAGS += -weak_framework Translation
 
 # ── 越狱路径支持（libroot / roothide）───────────────────────────────────────
 # RootHide's compatibility implementation of libroot resolves jailbreak paths
@@ -79,24 +79,24 @@ EeveeSpotify_LDFLAGS += -weak_framework Translation
 NO_JBROOT ?= 0
 
 ifeq ($(NO_JBROOT),1)
-EeveeSpotify_CFLAGS += -DNO_JBROOT
+Auralis_CFLAGS += -DNO_JBROOT
 else ifeq ($(THEOS_PACKAGE_SCHEME),roothide)
-EeveeSpotify_SWIFTFLAGS += -D ROOTHIDE
-EeveeSpotify_LDFLAGS += -lroothide -Xlinker -rpath -Xlinker @loader_path/.jbroot/Library/Frameworks
+Auralis_SWIFTFLAGS += -D ROOTHIDE
+Auralis_LDFLAGS += -lroothide -Xlinker -rpath -Xlinker @loader_path/.jbroot/Library/Frameworks
 else
-EeveeSpotify_LDFLAGS += -lroot
+Auralis_LDFLAGS += -lroot
 endif
 
 # ── 无越狱路径依赖：NO_JBROOT=1 ─────────────────────────────────────────────
 #     make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless NO_JBROOT=1
 #
-# 为什么需要：IPA 里注入的那份 EeveeSpotify.dylib 是从这个 deb 里掏出来的，
+# 为什么需要：IPA 里注入的那份 Auralis.dylib 是从这个 deb 里掏出来的，
 # 而侧载设备上的 Spotify **不在**越狱环境里 —— 没有 /var/jb。
 # libroot 是**加载期**依赖（LC_LOAD_DYLIB /var/jb/usr/lib/libroot.dylib），
 # dyld 解析不到就 dlopen 失败：注入完 App 直接起不来，日志里往往只有一句
 # dlerror，极难定位。实测 rootless 方案打出来的 IPA 就是这个下场。
 #
-# 关掉之后 EeveeJBRootPath() 退化成原样返回（Sources/EeveeSpotifyC/Tweak.m）。
+# 关掉之后 EeveeJBRootPath() 退化成原样返回（Sources/AuralisC/Tweak.m）。
 # 功能不受影响：BundleHelper 先找 main bundle，只有找不到才去越狱路径兜底。
 #
 # ⚠️ 这样编出来的 deb **不能**给越狱用户装（少了 libroot 的路径解析）。
@@ -129,23 +129,23 @@ endif
 # ⚠️ 别把这段说明写进 `control`：theos 的 sed 管道只删 Version / Architecture /
 #    空行，`#` 注释会被原样带进 DEBIAN/control，破坏字段解析。要写就写在这里。
 #
-# ⚠️ `EeveeSwiftProtobuf.framework` 走的是另一条路：它由 internal-stage 拷进
+# ⚠️ `AuralisSwiftProtobuf.framework` 走的是另一条路：它由 internal-stage 拷进
 #    deb（见下），**不**通过 ${…} 占位符声明依赖。
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
 internal-stage::
-	# Bundle EeveeSwiftProtobuf.framework into the package. Renamed from
+	# Bundle AuralisSwiftProtobuf.framework into the package. Renamed from
 	# SwiftProtobuf so the @objc class names don't collide with the
 	# SwiftProtobuf statically embedded in SpotifyShared.framework.
 	mkdir -p $(THEOS_STAGING_DIR)/Library/Frameworks
-	cp -r $(THEOS)/lib/iphone/$(or $(THEOS_PACKAGE_SCHEME),rootless)/EeveeSwiftProtobuf.framework $(THEOS_STAGING_DIR)/Library/Frameworks/
+	cp -r $(THEOS)/lib/iphone/$(or $(THEOS_PACKAGE_SCHEME),rootless)/AuralisSwiftProtobuf.framework $(THEOS_STAGING_DIR)/Library/Frameworks/
 
-# Build EeveeSwiftProtobuf.framework from apple/swift-protobuf source. Run
+# Build AuralisSwiftProtobuf.framework from apple/swift-protobuf source. Run
 # this once before `make package`. Re-run if SWIFTPROTOBUF_VERSION changes
 # or `swift --version` jumps a major.
-build-eeveeswiftprotobuf:
-	bash Tools/SwiftProtobufBuild/build-eeveeswiftprotobuf.sh
+build-auralis-swiftprotobuf:
+	bash Tools/SwiftProtobufBuild/build-auralis-swiftprotobuf.sh
 
 # ── 注释卫生 ────────────────────────────────────────────────────────────────
 # 注释只解释「代码现在做什么 / 为什么这样做 / 有什么坑」。

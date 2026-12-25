@@ -2,7 +2,7 @@
 
 Target version: Spotify **9.2.6** (frozen for now; the decrypted IPA lives in `C:\dsh\ipa`).
 Inventory script: `Scripts/appearance_tokens.py`. Token layer:
-`Sources/EeveeSpotify/Design/DesignTokens.swift`.
+`Sources/Auralis/Design/DesignTokens.swift`.
 
 The redesign layer is split by what the code does, not by which upstream folder it
 came from:

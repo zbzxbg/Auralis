@@ -78,11 +78,11 @@ jobs:
       #   而本机没有 Swift 工具链，这类错只能等真机 build 才暴露。这一条填的就是这个洞。
       #   它同时扫 `Sources/` 与 `Tests/`，所以和上面五条的扫描范围不一样。
       - name: Guard — balanced braces / strings (Sources)
-        run: python3 Tools/eevee-hookfinder/swift_brace_check.py
+        run: python3 Tools/auralis-hookfinder/swift_brace_check.py
       - name: Guard — string literal escapes (Sources)
-        run: python3 Tools/eevee-hookfinder/swift_string_check.py
+        run: python3 Tools/auralis-hookfinder/swift_string_check.py
       - name: Guard — static member scopes (Sources)
-        run: python3 Tools/eevee-hookfinder/swift_member_check.py
+        run: python3 Tools/auralis-hookfinder/swift_member_check.py
       # 重设计层的裸数字只许减不许增：新数字先进 `Design/DesignTokens.swift`，
       # 页面只留引用。按文件计"代码里的数字字面量"，基线在
       # `Scripts/appearance-token-baseline.json`；规则与待定项见 `docs/appearance-tokens.md`。
@@ -93,7 +93,7 @@ jobs:
       - name: Guard — static member check fixtures
         run: python3 Tests/Tools/MemberCheckFixtures/test.py
       - name: Guard — Orion hooks (import / orig / Group / final)
-        run: python3 Tools/eevee-hookfinder/orion_hook_guard.py
+        run: python3 Tools/auralis-hookfinder/orion_hook_guard.py
       - name: Guard — l10n keys
         run: python3 Tools/l10n_lint.py --quiet
       # 设置根页的目录是唯一数据源：key 拼错不会崩，只会在界面上显示原始 key。
@@ -104,10 +104,10 @@ jobs:
       # 「减少打扰」页那个脚本同时钉住"视图会渲染哪些组"与目录一致。
       - name: Guard — curated flag pages l10n (features / reduce interventions)
         run: |
-          python3 Tools/eevee-hookfinder/check_spotify_features_l10n.py
-          python3 Tools/eevee-hookfinder/check_reduce_interventions_l10n.py
+          python3 Tools/auralis-hookfinder/check_spotify_features_l10n.py
+          python3 Tools/auralis-hookfinder/check_reduce_interventions_l10n.py
       - name: Guard — missing Foundation imports (Sources + Tests)
-        run: python3 Tools/eevee-hookfinder/swift_import_check.py
+        run: python3 Tools/auralis-hookfinder/swift_import_check.py
       # iOS 最低版本写在六处（两个 TARGET、control 的 firmware、三处 cyan -m）。
       # 落后一处不会报错，只会让"装得上、启动加载不了"的静默失效重新出现。
       - name: Guard — iOS deploy target agreement
@@ -122,7 +122,7 @@ jobs:
       - name: Guard — layers (render path, privacy, flags)
         run: python3 Scripts/check_layers.py
       - name: Guard — balanced braces / strings (Tests)
-        run: python3 Tools/eevee-hookfinder/swift_brace_check.py Tests
+        run: python3 Tools/auralis-hookfinder/swift_brace_check.py Tests
       # The AltStore source is generated from an IPA: every value AltStore
       # verifies on install (both version strings, size, sha256, and the full
       # entitlement / privacy list) comes out of the bundle, so the reader is
@@ -133,14 +133,14 @@ jobs:
       - name: Telemetry classification
         run: |
           swiftc Tests/TelemetryClassification/main.swift \
-                 Sources/EeveeSpotify/Privacy/TelemetryEndpointRules.swift \
+                 Sources/Auralis/Privacy/TelemetryEndpointRules.swift \
                  -o telemetry-tests
           ./telemetry-tests
 
       - name: Flag override store
         run: |
           swiftc Tests/FlagOverrideStore/main.swift \
-                 Sources/EeveeSpotify/Flags/FlagOverride.swift \
+                 Sources/Auralis/Flags/FlagOverride.swift \
                  -o flag-override-tests
           ./flag-override-tests
 
@@ -153,8 +153,8 @@ jobs:
       - name: Spotify features catalog
         run: |
           swiftc Tests/SpotifyFeatures/main.swift \
-                 Sources/EeveeSpotify/Flags/SpotifyFeaturesCatalog.swift \
-                 Sources/EeveeSpotify/Premium/Helpers/BundledConfigurationPolicy.swift \
+                 Sources/Auralis/Flags/SpotifyFeaturesCatalog.swift \
+                 Sources/Auralis/Premium/Helpers/BundledConfigurationPolicy.swift \
                  -o spotify-features-tests
           ./spotify-features-tests
 
@@ -163,8 +163,8 @@ jobs:
       - name: Listening stats
         run: |
           swiftc Tests/ListeningStats/main.swift \
-                 Sources/EeveeSpotify/Stats/ListeningStatsModel.swift \
-                 Sources/EeveeSpotify/Stats/ListeningStatsStore.swift \
+                 Sources/Auralis/Stats/ListeningStatsModel.swift \
+                 Sources/Auralis/Stats/ListeningStatsStore.swift \
                  -o listening-stats-tests
           ./listening-stats-tests
 
@@ -174,7 +174,7 @@ jobs:
       - name: Local track naming
         run: |
           swiftc Tests/LocalTrackNaming/main.swift \
-                 Sources/EeveeSpotify/LocalFiles/LocalTrackNaming.swift \
+                 Sources/Auralis/LocalFiles/LocalTrackNaming.swift \
                  -o local-track-naming-tests
           ./local-track-naming-tests
 
@@ -189,9 +189,9 @@ jobs:
       - name: Streaming history import (zip / folder / JSON)
         run: |
           swiftc Tests/StreamingHistoryImport/main.swift \
-                 Sources/EeveeSpotify/Stats/ListeningStatsModel.swift \
-                 Sources/EeveeSpotify/Stats/ListeningStatsStore.swift \
-                 Sources/EeveeSpotify/Stats/StreamingHistoryImport.swift \
+                 Sources/Auralis/Stats/ListeningStatsModel.swift \
+                 Sources/Auralis/Stats/ListeningStatsStore.swift \
+                 Sources/Auralis/Stats/StreamingHistoryImport.swift \
                  -o streaming-history-import-tests
           ./streaming-history-import-tests
 
@@ -199,7 +199,7 @@ jobs:
       - name: Layout geometry
         run: |
           swiftc Tests/LayoutGeometry/main.swift \
-                 Sources/EeveeSpotify/Design/LayoutGeometry.swift \
+                 Sources/Auralis/Design/LayoutGeometry.swift \
                  -o layout-geometry-tests
           ./layout-geometry-tests
 
@@ -207,7 +207,7 @@ jobs:
       # 纯 Foundation，所以能在这里真编真跑；UIKit 那一半（把 `UIImage` 缩成样本）进不来。
       - name: Cover palette (OKLab clusters)
         run: |
-          swiftc Sources/EeveeSpotify/Screens/CoverPalette.swift \
+          swiftc Sources/Auralis/Screens/CoverPalette.swift \
                  Tests/CoverPalette/main.swift \
                  -o cover-palette-tests
           ./cover-palette-tests
@@ -218,7 +218,7 @@ jobs:
       # 视图层要 UIKit，进不来。
       - name: Landscape scroll hide rule (plain vs timed lyrics)
         run: |
-          swiftc Sources/EeveeSpotify/Player/LandscapeScrollHideRule.swift \
+          swiftc Sources/Auralis/Player/LandscapeScrollHideRule.swift \
                  Tests/LandscapeScrollHideRule/main.swift \
                  -o landscape-scroll-hide-rule-tests
           ./landscape-scroll-hide-rule-tests
@@ -229,7 +229,7 @@ jobs:
       # 最后停的是完整溢出量、回滚不是一帧跳切，以及"每段不超过配置位移"。
       - name: Landscape marquee timeline (paged scroll)
         run: |
-          swiftc Sources/EeveeSpotify/Player/LandscapeMarqueeTimeline.swift \
+          swiftc Sources/Auralis/Player/LandscapeMarqueeTimeline.swift \
                  Tests/LandscapeMarqueeTimeline/main.swift \
                  -o landscape-marquee-timeline-tests
           ./landscape-marquee-timeline-tests
@@ -239,23 +239,23 @@ jobs:
       # 投票本身是纯逻辑，能在这里真编真跑；读页面文字 / 网络那两层要 UIKit，进不来。
       - name: Artist release disambiguation (same-name artists)
         run: |
-          swiftc Sources/EeveeSpotify/Artists/ArtistReleaseDisambiguation.swift \
+          swiftc Sources/Auralis/Artists/ArtistReleaseDisambiguation.swift \
                  Tests/ArtistReleaseDisambiguation/main.swift \
                  -o artist-release-disambiguation-tests
           ./artist-release-disambiguation-tests
 
       - name: Artist concerts (Songkick parsing and artist match)
         run: |
-          swiftc Sources/EeveeSpotify/Artists/ArtistReleaseDisambiguation.swift \
-                 Sources/EeveeSpotify/Artists/ArtistConcerts.swift \
+          swiftc Sources/Auralis/Artists/ArtistReleaseDisambiguation.swift \
+                 Sources/Auralis/Artists/ArtistConcerts.swift \
                  Tests/ArtistConcerts/main.swift \
                  -o artist-concerts-tests
           ./artist-concerts-tests
 
       - name: Lyrics meanings (Genius referents parsing and line match)
         run: |
-          swiftc Sources/EeveeSpotify/Artists/ArtistReleaseDisambiguation.swift \
-                 Sources/EeveeSpotify/Lyrics/Meanings/LyricsMeanings.swift \
+          swiftc Sources/Auralis/Artists/ArtistReleaseDisambiguation.swift \
+                 Sources/Auralis/Lyrics/Meanings/LyricsMeanings.swift \
                  Tests/LyricsMeanings/main.swift \
                  -o lyrics-meanings-tests
           ./lyrics-meanings-tests
@@ -263,7 +263,7 @@ jobs:
       - name: URL ad classification (existing)
         run: |
           swiftc Tests/URLAdClassification/main.swift \
-                 Sources/EeveeSpotify/Shared/Models/Extensions/URL+Extension.swift \
+                 Sources/Auralis/Shared/Models/Extensions/URL+Extension.swift \
                  -o url-ad-tests
           ./url-ad-tests
 
@@ -280,28 +280,28 @@ jobs:
       # 同一个测试 main），所以两处的结论不会分叉。
       - name: Debug log redaction (privacy)
         run: |
-          swiftc Sources/EeveeSpotify/Shared/Helpers/DebugLogSanitizer.swift \
+          swiftc Sources/Auralis/Shared/Helpers/DebugLogSanitizer.swift \
                  Tests/DebugLogRedaction/main.swift \
                  -o debug-log-redaction-tests
           ./debug-log-redaction-tests
 
       - name: Browsita section stripper (ads / promos)
         run: |
-          swiftc Sources/EeveeSpotify/Premium/Helpers/BrowsitaSectionStripper.swift \
+          swiftc Sources/Auralis/Premium/Helpers/BrowsitaSectionStripper.swift \
                  Tests/BrowsitaSectionStripper/main.swift \
                  -o browsita-section-stripper-tests
           ./browsita-section-stripper-tests
 
       - name: Server-sided feature policy
         run: |
-          swiftc Sources/EeveeSpotify/Premium/Helpers/ServerSidedFeaturePolicy.swift \
+          swiftc Sources/Auralis/Premium/Helpers/ServerSidedFeaturePolicy.swift \
                  Tests/ServerSidedFeaturePolicy/main.swift \
                  -o server-sided-feature-policy-tests
           ./server-sided-feature-policy-tests
 
       - name: Bundled configuration policy
         run: |
-          swiftc Sources/EeveeSpotify/Premium/Helpers/BundledConfigurationPolicy.swift \
+          swiftc Sources/Auralis/Premium/Helpers/BundledConfigurationPolicy.swift \
                  Tests/BundledConfigurationPolicy/main.swift \
                  -o bundled-configuration-policy-tests
           ./bundled-configuration-policy-tests
@@ -314,12 +314,12 @@ jobs:
       # 本身带 Orion/UIKit 依赖，进不来。
       - name: SpicyLyrics v1 JSON mapping + syllable join + attribution
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Repositories/SLObjPack.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/SpicySyllableText.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/SpicyLineFilter.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsContributor.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/SpicyLyricsAttribution.swift \
+          swiftc Sources/Auralis/Lyrics/Repositories/SLObjPack.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+                 Sources/Auralis/Lyrics/Models/SpicySyllableText.swift \
+                 Sources/Auralis/Lyrics/Models/SpicyLineFilter.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsContributor.swift \
+                 Sources/Auralis/Lyrics/Models/SpicyLyricsAttribution.swift \
                  Tests/SpicyLyricsJsonMapping/main.swift \
                  -o spicy-lyrics-json-mapping-tests
           ./spicy-lyrics-json-mapping-tests
@@ -333,12 +333,12 @@ jobs:
       #    没有任何东西编译过它们。这里是唯一能在 IPA 构建之前把它们过一遍 `swiftc` 的地方。
       - name: Lyric interlude timeline + dots presentation
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/AppleMusic/LyricModels.swift \
-                 Sources/EeveeSpotify/Lyrics/AppleMusic/LyricInterlude.swift \
-                 Sources/EeveeSpotify/Lyrics/AppleMusic/LyricInterludeTimeline.swift \
-                 Sources/EeveeSpotify/Lyrics/AppleMusic/LyricVocalDurationEstimator.swift \
-                 Sources/EeveeSpotify/Lyrics/AppleMusic/AppleMusicInterludeMotionProfile.swift \
-                 Sources/EeveeSpotify/Lyrics/AppleMusic/AppleMusicInterludeDotsPresentation.swift \
+          swiftc Sources/Auralis/Lyrics/AppleMusic/LyricModels.swift \
+                 Sources/Auralis/Lyrics/AppleMusic/LyricInterlude.swift \
+                 Sources/Auralis/Lyrics/AppleMusic/LyricInterludeTimeline.swift \
+                 Sources/Auralis/Lyrics/AppleMusic/LyricVocalDurationEstimator.swift \
+                 Sources/Auralis/Lyrics/AppleMusic/AppleMusicInterludeMotionProfile.swift \
+                 Sources/Auralis/Lyrics/AppleMusic/AppleMusicInterludeDotsPresentation.swift \
                  Tests/LyricInterludeTimeline/main.swift \
                  -o lyric-interlude-tests
           ./lyric-interlude-tests
@@ -349,7 +349,7 @@ jobs:
       # —— 但那一层现在**只把 UI 事实喂给这套规则**，判定本身在这里被测着。
       - name: Lyrics door phase rules (player lyrics layer)
         run: |
-          swiftc Sources/EeveeSpotify/Player/LyricsDoorPhase.swift \
+          swiftc Sources/Auralis/Player/LyricsDoorPhase.swift \
                  Tests/LyricsDoorPhase/main.swift \
                  -o lyrics-door-phase-tests
           ./lyrics-door-phase-tests
@@ -364,7 +364,7 @@ jobs:
       # "复核后每一段都放得下"这两条不变量在这里被钉住。
       - name: Lyric line break fitting (no extra line breaks)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/AppleMusic/LyricLineBreakFitting.swift \
+          swiftc Sources/Auralis/Lyrics/AppleMusic/LyricLineBreakFitting.swift \
                  Tests/LyricLineBreakFitting/main.swift \
                  -o lyric-line-break-fitting-tests
           ./lyric-line-break-fitting-tests
@@ -375,7 +375,7 @@ jobs:
       # （日志只少一个数字，没有任何东西会变红）。纯 Foundation，所以能进这里。
       - name: Lyrics line splitting (LRCLIB trailing newline)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsLineSplitting.swift \
+          swiftc Sources/Auralis/Lyrics/Models/LyricsLineSplitting.swift \
                  Tests/LrclibLineSplitting/main.swift \
                  -o lrclib-line-splitting-tests
           ./lrclib-line-splitting-tests
@@ -390,7 +390,7 @@ jobs:
       #   LyricsDto / Compression，进不来）。
       - name: Lyrics match (title / artist / length)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
+          swiftc Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
                  Tests/LyricsMatch/main.swift \
                  -o lyrics-match-tests
           ./lyrics-match-tests
@@ -399,8 +399,8 @@ jobs:
       # 真歌词里的破折号不能误伤，没有 `[ti:]` / `[ar:]` 时不动。
       - name: Title–artist header line (Kugou / QQ)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-                 Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+          swiftc Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+                 Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
                  Tests/LyricsHeaderLine/main.swift \
                  -o lyrics-header-line-tests
           ./lyrics-header-line-tests
@@ -414,8 +414,8 @@ jobs:
       # 两个被测文件都是纯 Foundation，所以能进这里。
       - name: Lyrics recording match (version descriptors) + Lyricsfile
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Lrclib/LyricsfileParser.swift \
+          swiftc Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+                 Sources/Auralis/Lyrics/Models/Lrclib/LyricsfileParser.swift \
                  Tests/LyricsRecordingMatch/main.swift \
                  -o lyrics-recording-match-tests
           ./lyrics-recording-match-tests
@@ -430,8 +430,8 @@ jobs:
       # （本机没有 Swift 工具链，这个测试只有在 CI 才会跑。）
       - name: QQ QRC DES variant (decrypt + inflate)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/QrcDES.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/ZlibInflate.swift \
+          swiftc Sources/Auralis/Lyrics/Models/QrcDES.swift \
+                 Sources/Auralis/Lyrics/Models/ZlibInflate.swift \
                  Tests/QrcDES/main.swift \
                  -o qrc-des-tests
           ./qrc-des-tests
@@ -444,7 +444,7 @@ jobs:
       # 纯 Foundation，所以能在这里钉死。
       - name: QQ QRC payload wrapper (bare quotes in the attribute)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/QrcPayloadWrapper.swift \
+          swiftc Sources/Auralis/Lyrics/Models/QrcPayloadWrapper.swift \
                  Tests/QrcPayloadWrapper/main.swift \
                  -o qrc-payload-wrapper-tests
           ./qrc-payload-wrapper-tests
@@ -457,8 +457,8 @@ jobs:
       # 断言钉三件事：组数不变（逐词罗马字的挂载闸）、结果里无假名、促音合成整词。
       - name: KuGou KRC romaji repair (kana leftovers)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/JapaneseKanaRomanization.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/JapaneseRomajiRepair.swift \
+          swiftc Sources/Auralis/Lyrics/Models/JapaneseKanaRomanization.swift \
+                 Sources/Auralis/Lyrics/Models/JapaneseRomajiRepair.swift \
                  Tests/KuGouRomaji/main.swift \
                  -o kugou-romaji-repair-tests
           ./kugou-romaji-repair-tests
@@ -476,8 +476,8 @@ jobs:
       #   · `騙る` —— 官方轨给 `damaru`、本地给 `kataru`，**本地才对**，钉住别照官方改。
       - name: Japanese token romanization (display path, pure part)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/JapaneseKanaRomanization.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/JapaneseTokenRomaji.swift \
+          swiftc Sources/Auralis/Lyrics/Models/JapaneseKanaRomanization.swift \
+                 Sources/Auralis/Lyrics/Models/JapaneseTokenRomaji.swift \
                  Tests/JapaneseTokenRomaji/main.swift \
                  -o japanese-token-romaji-tests
           ./japanese-token-romaji-tests
@@ -506,8 +506,8 @@ jobs:
       # 真正的接线点 `LyricLinesAdapter` 要 MeloX 的渲染模型，进不来。
       - name: Pseudo word-by-word fill (experimental)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/AppleMusic/LyricVocalDurationEstimator.swift \
-                 Sources/EeveeSpotify/Lyrics/AppleMusic/PseudoWordTiming.swift \
+          swiftc Sources/Auralis/Lyrics/AppleMusic/LyricVocalDurationEstimator.swift \
+                 Sources/Auralis/Lyrics/AppleMusic/PseudoWordTiming.swift \
                  Tests/PseudoWordTiming/main.swift \
                  -o pseudo-word-timing-tests
           ./pseudo-word-timing-tests
@@ -522,7 +522,7 @@ jobs:
       # 纯 Foundation（无网络、无 DTO），所以能进这里。
       - name: Lyrics censor fill (Spicy Lyrics cross-validation)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/LyricsCensorFill.swift \
+          swiftc Sources/Auralis/Lyrics/LyricsCensorFill.swift \
                  Tests/LyricsCensorFill/main.swift \
                  -o lyrics-censor-fill-tests
           ./lyrics-censor-fill-tests
@@ -540,18 +540,18 @@ jobs:
       # 以及 mapper 跳过首空行后 words / backgroundVocal / translation 不串位。
       - name: AMLL TTML ruby annotations + parser-to-mapper regression
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlDocument.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlParser.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Amll/AmllLyricsMapper.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Amll/AmllRomanizationWords.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsError.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsBackgroundVocalDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsLineDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsTranslationDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsRomanizationStatus.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-                 Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+          swiftc Sources/Auralis/Lyrics/Models/Amll/AmllTtmlDocument.swift \
+                 Sources/Auralis/Lyrics/Models/Amll/AmllTtmlParser.swift \
+                 Sources/Auralis/Lyrics/Models/Amll/AmllLyricsMapper.swift \
+                 Sources/Auralis/Lyrics/Models/Amll/AmllRomanizationWords.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsError.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsBackgroundVocalDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsLineDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsTranslationDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsRomanizationStatus.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+                 Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
                  Tests/AmllTtmlRuby/main.swift \
                  -o amll-ttml-ruby-tests
           ./amll-ttml-ruby-tests
@@ -562,13 +562,13 @@ jobs:
       # 解析器与 AMLL 共用（不新增第二套），所以这里只是把"苹果那份文件长什么样"钉住。
       - name: Apple Music official TTML compatibility
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlDocument.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlParser.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsError.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsBackgroundVocalDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-                 Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+          swiftc Sources/Auralis/Lyrics/Models/Amll/AmllTtmlDocument.swift \
+                 Sources/Auralis/Lyrics/Models/Amll/AmllTtmlParser.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsError.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsBackgroundVocalDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+                 Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
                  Tests/AmllTtmlApple/main.swift \
                  -o amll-ttml-apple-tests
           ./amll-ttml-apple-tests
@@ -579,8 +579,8 @@ jobs:
       # 才返回 nil（渲染层保持静态）。纯 Foundation，能进这条链。
       - name: AMLL line romanization → word groups
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Amll/AmllRomanizationWords.swift \
+          swiftc Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+                 Sources/Auralis/Lyrics/Models/Amll/AmllRomanizationWords.swift \
                  Tests/AmllRomanizationWords/main.swift \
                  -o amll-romanization-words-tests
           ./amll-romanization-words-tests
@@ -590,10 +590,10 @@ jobs:
       # 纯 Foundation，不碰 UserDefaults 的读写路径（只测纯函数）。
       - name: Per-song lyric source exclusions
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSource.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSourceOrder.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Settings/LyricsSongSourceExclusions.swift \
-                 Sources/EeveeSpotify/Shared/Models/Extensions/Locale+Extension.swift \
+          swiftc Sources/Auralis/Lyrics/Models/Settings/LyricsSource.swift \
+                 Sources/Auralis/Lyrics/Models/Settings/LyricsSourceOrder.swift \
+                 Sources/Auralis/Lyrics/Models/Settings/LyricsSongSourceExclusions.swift \
+                 Sources/Auralis/Shared/Models/Extensions/Locale+Extension.swift \
                  Tests/LyricsSongExclusions/main.swift \
                  -o lyrics-song-exclusions-tests
           ./lyrics-song-exclusions-tests
@@ -602,8 +602,8 @@ jobs:
       # （否则字符数会错位），词数边界与同一时刻的词合并。纯 Foundation。
       - name: Lock screen word-by-word frames
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-                 Sources/EeveeSpotify/LockScreen/LockScreenKaraoke.swift \
+          swiftc Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+                 Sources/Auralis/LockScreen/LockScreenKaraoke.swift \
                  Tests/LockScreenKaraoke/main.swift \
                  -o lockscreen-karaoke-tests
           ./lockscreen-karaoke-tests
@@ -614,7 +614,7 @@ jobs:
       # 专辑就串了台。这里钉住专辑名（相等，不是包含）与艺人（至少一个词相同）两条判据。
       - name: Lock screen artwork album match
         run: |
-          swiftc Sources/EeveeSpotify/LockScreen/LockArtworkMatch.swift \
+          swiftc Sources/Auralis/LockScreen/LockArtworkMatch.swift \
                  Tests/LockArtMatch/main.swift \
                  -o lock-art-match-tests
           ./lock-art-match-tests
@@ -625,14 +625,14 @@ jobs:
       # 进不了这条链 —— 这里只钉数据。
       - name: TTML agents and duet layout
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlDocument.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlParser.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsError.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsBackgroundVocalDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsLineDto.swift \
-                 Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-                 Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+          swiftc Sources/Auralis/Lyrics/Models/Amll/AmllTtmlDocument.swift \
+                 Sources/Auralis/Lyrics/Models/Amll/AmllTtmlParser.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsError.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsBackgroundVocalDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsLineDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+                 Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
                  Tests/LyricsDuet/main.swift \
                  -o lyrics-duet-tests
           ./lyrics-duet-tests
@@ -641,7 +641,7 @@ jobs:
       # 分开说 —— 混档就是用户能看见的误报（"歌词明明有、我们却说未找到"）。纯 Foundation。
       - name: Lyrics notice policy (what we say when there is nothing to draw)
         run: |
-          swiftc Sources/EeveeSpotify/Player/LyricsNoticePolicy.swift \
+          swiftc Sources/Auralis/Player/LyricsNoticePolicy.swift \
                  Tests/LyricsNoticePolicy/main.swift \
                  -o lyrics-notice-policy-tests
           ./lyrics-notice-policy-tests
@@ -650,8 +650,8 @@ jobs:
       # 以及整组操作（点开 / 失败 / 重试 / 过期 / 收尾 / 离开页面）。它和相位规则一起编。
       - name: Lyrics door state machine (player lyrics layer)
         run: |
-          swiftc Sources/EeveeSpotify/Player/LyricsDoorPhase.swift \
-                 Sources/EeveeSpotify/Player/LyricsDoor.swift \
+          swiftc Sources/Auralis/Player/LyricsDoorPhase.swift \
+                 Sources/Auralis/Player/LyricsDoor.swift \
                  Tests/LyricsDoor/main.swift \
                  -o lyrics-door-tests
           ./lyrics-door-tests
@@ -662,8 +662,8 @@ jobs:
       # 这是这段 DSP 数学在打包之前唯一被编译并运行的地方。
       - name: Audio DSP filters (biquad EQ + presets)
         run: |
-          swiftc Sources/EeveeSpotify/Audio/AudioDSPFilters.swift \
-                 Sources/EeveeSpotify/Audio/AudioImpulse.swift \
+          swiftc Sources/Auralis/Audio/AudioDSPFilters.swift \
+                 Sources/Auralis/Audio/AudioImpulse.swift \
                  Tests/AudioDSP/main.swift \
                  -o audio-dsp-tests
           ./audio-dsp-tests
@@ -673,16 +673,16 @@ jobs:
       # 它跑在 render 线程上，本机没有 Swift 工具链，这里是它在打包之前唯一被编译并运行的地方。
       - name: Music haptics onset detector (kick / snare)
         run: |
-          swiftc Sources/EeveeSpotify/Audio/AudioOnsetDetector.swift \
+          swiftc Sources/Auralis/Audio/AudioOnsetDetector.swift \
                  Tests/AudioOnsetDetector/main.swift \
                  -o audio-onset-detector-tests
           ./audio-onset-detector-tests
 
       - name: Imported lyrics parsers (LRC / SPL / YRC)
         run: |
-          swiftc Sources/EeveeSpotify/Lyrics/Import/ImportedLyricsParser.swift \
-                 Sources/EeveeSpotify/Lyrics/Import/ImportedLyricsMatcher.swift \
-                 Sources/EeveeSpotify/Lyrics/Import/ImportedLyricsStore.swift \
+          swiftc Sources/Auralis/Lyrics/Import/ImportedLyricsParser.swift \
+                 Sources/Auralis/Lyrics/Import/ImportedLyricsMatcher.swift \
+                 Sources/Auralis/Lyrics/Import/ImportedLyricsStore.swift \
                  Tests/ImportedLyrics/main.swift \
                  -o imported-lyrics-tests
           ./imported-lyrics-tests

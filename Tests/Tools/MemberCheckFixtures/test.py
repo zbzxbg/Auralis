@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-CHECKER = ROOT / "Tools" / "eevee-hookfinder" / "swift_member_check.py"
+CHECKER = ROOT / "Tools" / "auralis-hookfinder" / "swift_member_check.py"
 
 FIXTURES = {
     # 声明方：`alphaName` 是本文件里的 private static。

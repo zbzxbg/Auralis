@@ -3,8 +3,8 @@ import Foundation
 // MARK: - AMLL 整行罗马字 → 逐词组（`AmllRomanizationWords`）
 //
 // 跑法（CI 里就是这条）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Amll/AmllRomanizationWords.swift \
+//   swiftc Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+//          Sources/Auralis/Lyrics/Models/Amll/AmllRomanizationWords.swift \
 //          Tests/AmllRomanizationWords/main.swift -o amll-romanization-words-tests
 //
 // 钉住的是：

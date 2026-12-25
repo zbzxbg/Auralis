@@ -208,7 +208,7 @@ require(ImportedLyricsMatcher.bestMatch(
 // MARK: - 目录与导入
 
 let temporaryRoot = FileManager.default.temporaryDirectory
-    .appendingPathComponent("EeveeSpotifyImportTests-\(UUID().uuidString)", isDirectory: true)
+    .appendingPathComponent("AuralisImportTests-\(UUID().uuidString)", isDirectory: true)
 let sourceDirectory = temporaryRoot.appendingPathComponent("source", isDirectory: true)
 try? FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
 

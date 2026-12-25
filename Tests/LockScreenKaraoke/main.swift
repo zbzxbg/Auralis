@@ -3,8 +3,8 @@ import Foundation
 // MARK: - 锁屏逐字的帧表（`LockScreenKaraoke`）
 //
 // 跑法（CI 里就是这条，见 `.github/workflows/tests.yml`）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-//          Sources/EeveeSpotify/LockScreen/LockScreenKaraoke.swift \
+//   swiftc Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+//          Sources/Auralis/LockScreen/LockScreenKaraoke.swift \
 //          Tests/LockScreenKaraoke/main.swift -o lockscreen-karaoke-tests
 //
 // 钉住的是"哪一刻亮到第几个字符"这张表 —— 锁屏那段短片就是按它编帧的：

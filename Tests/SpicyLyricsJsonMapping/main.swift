@@ -4,7 +4,7 @@ import Foundation
 //
 // 为什么要有这个测试：`SpicyLyricsRepository` 从内部 `/query`（SLObjPack 打包格式）
 // 搬到了官方 `GET /v1/lyrics/<trackId>`（**普通 JSON**），中间的桥就是
-// `SLObjPackValue.fromJSON`（`Sources/EeveeSpotify/Lyrics/Repositories/SLObjPack.swift`）。
+// `SLObjPackValue.fromJSON`（`Sources/Auralis/Lyrics/Repositories/SLObjPack.swift`）。
 // 而 `SpicyLyricsRepository` 本身带 Orion / UIKit 依赖，进不了这里 —— 所以把**最容易错、
 // 又完全自洽**的这一步单独钉住。
 //
@@ -15,7 +15,7 @@ import Foundation
 //     那一行就丢了时间轴。
 //
 // 跑法（CI 里就是这条）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Repositories/SLObjPack.swift \
+//   swiftc Sources/Auralis/Lyrics/Repositories/SLObjPack.swift \
 //          Tests/SpicyLyricsJsonMapping/main.swift -o spicy-lyrics-json-mapping-tests
 
 private func require(_ condition: @autoclosure () -> Bool, _ message: String) {

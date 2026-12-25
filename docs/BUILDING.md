@@ -33,7 +33,7 @@ ALLOW_LIQUID_GLASS=0 ./build-ipa-local.sh /path/to/Spotify-vanilla.ipa
 
 ## What ends up in the IPA
 
-- **The tweak itself** is built from `Sources/EeveeSpotify` with Theos and injected with [cyan](https://github.com/asdfzxcvbn/pyzule-rw).
+- **The tweak itself** is built from `Sources/Auralis` with Theos and injected with [cyan](https://github.com/asdfzxcvbn/pyzule-rw).
 - **`Orion.framework`** is bundled into the app, because a sideloaded app has no package manager to resolve the `dev.theos.orion` dependency the `.deb` declares. The pipeline pulls a prebuilt copy (the `orion_url` input, which defaults to this project's mirror) — it is not compiled by the runner.
 - **Patched builds** additionally inject `zxPluginsInject.dylib`, a sideload shim: keychain access-group rebind, iCloud entitlement neutering, app-group `group.*` stubs. It fixes what breaks when an app is re-signed by a different team, so if a sideloaded build misbehaves around login or keychain, try the patched one.
 - **Free profiles** usually have no wildcard, so the Watch app and the native appex have to be stripped (`Tools/strip-ipa.sh`). That is also why the patched builds are smaller.
@@ -41,7 +41,7 @@ ALLOW_LIQUID_GLASS=0 ./build-ipa-local.sh /path/to/Spotify-vanilla.ipa
 
 ## Checking a new Spotify release
 
-Actions → **Spotify Flag Diff** → Run workflow, with the same `ipa_url` the build takes. It extracts the feature-flag tables from that build (`Tools/eevee-hookfinder/extract_flags.py`), diffs them against the committed `docs/reverse-engineering/flag-*.txt` (`Tools/eevee-hookfinder/diff_flag_tables.py`), and puts the differences in the job summary and an artifact. It then runs `Tools/eevee-hookfinder/audit_stale_targets.py --ipa`, which checks every `targetName` / `NSClassFromString` literal in `Sources/` against that build byte for byte.
+Actions → **Spotify Flag Diff** → Run workflow, with the same `ipa_url` the build takes. It extracts the feature-flag tables from that build (`Tools/auralis-hookfinder/extract_flags.py`), diffs them against the committed `docs/reverse-engineering/flag-*.txt` (`Tools/auralis-hookfinder/diff_flag_tables.py`), and puts the differences in the job summary and an artifact. It then runs `Tools/auralis-hookfinder/audit_stale_targets.py --ipa`, which checks every `targetName` / `NSClassFromString` literal in `Sources/` against that build byte for byte.
 
 This is the check that matters for the settings pages: a row keeps rendering after Spotify drops its flag key, and writing an override for a key nobody reads does nothing visible.
 

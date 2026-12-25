@@ -4,7 +4,7 @@ import Foundation
 //
 // 跑法（需要 Swift 工具链，Windows 上不可用）：
 //   swiftc Tests/FlagOverrideStore/main.swift \
-//          Sources/EeveeSpotify/Flags/FlagOverride.swift \
+//          Sources/Auralis/Flags/FlagOverride.swift \
 //          -o /tmp/flag-override-tests && /tmp/flag-override-tests
 //
 // 锁的是"这张表的语义本身"：同 id 覆盖而不是追加、scope 参与 id、Codable 往返、

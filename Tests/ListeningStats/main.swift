@@ -4,8 +4,8 @@ import Foundation
 //
 // 跑法（需要 Swift 工具链）：
 //   swiftc Tests/ListeningStats/main.swift \
-//          Sources/EeveeSpotify/Stats/ListeningStatsModel.swift \
-//          Sources/EeveeSpotify/Stats/ListeningStatsStore.swift \
+//          Sources/Auralis/Stats/ListeningStatsModel.swift \
+//          Sources/Auralis/Stats/ListeningStatsStore.swift \
 //          -o /tmp/listening-stats-tests && /tmp/listening-stats-tests
 //
 // 钉的是「算得对不对」：30 秒才计一次播放、不足 30 秒照样记时长、一拍最多 3 秒、

@@ -1,10 +1,10 @@
 {
-  "id": "eevee-spotify-9.2.6-pixie-1.5",
+  "id": "auralis-spotify-9.2.6-pixie-1.5",
   "spotify_version": "9.2.6",
   "spotify_build": "920602785",
   "uuid": "e6a02ac3684837989354259cb0f381e9",
   "pixie_version": "1.5",
-  "eevee_version": "7.5.0",
+  "auralis_version": "7.5.0",
   "preferred_address": "0x100000000",
   "native": {
     "provider": "0x105f00330",

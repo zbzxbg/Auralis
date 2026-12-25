@@ -1,0 +1,277 @@
+/* MARK: Settings */
+
+patching = "Modyfikacje";
+lyrics = "Teksty utworów";
+experiments = "Eksperymenty";
+appIcon = "Ikona aplikacji";
+
+common_issues_tip_title = "Napotkałeś problem?";
+
+common_issues_tip_message = "Jeśli napotykasz problemy, takie jak brak możliwości odtwarzania utworów, sprawdź";
+common_issues_tip_button = "znane problemy";
+
+reset_data = "Wyczyść pamięć podręczną";
+reset_data_description = "Czyści pamięć cache i ponownie uruchamia aplikację.";
+
+checking_for_update = "Sprawdzanie aktualizacji...";
+update_available = "Dostępna jest aktualizacja";
+
+restart_is_required_description = "Aby zmiany zostały zastosowane, wymagane będzie ponowne uruchomienie aplikacji.";
+
+// Patching
+
+do_not_patch_premium = "Nie używaj łatki premium";
+patching_description = "Łatka przechwytuje żądania danych użytkownika, deserializuje je i modyfikuje parametry w czasie rzeczywistym.
+
+Jeśli masz aktywną subskrypcję premium, możesz włączyć tę opcję. Modyfikacja nie będzie zmieniać żadnych danych ani ograniczać korzystania z funkcji po stronie serwera premium. Po zmianie wymagane jest ponowne uruchomienie aplikacji
+
+%@";
+
+overwrite_configuration = "Nadpisz konfigurację";
+overwrite_configuration_description = "Zastępuje zdalną konfigurację zrzuconą konfiguracją premium. Może to naprawić niektóre problemy, takie jak pojawiające się reklamy, ale nie jest to gwarantowane.";
+
+true_shuffle = "Prawdziwe losowanie";
+true_shuffle_dec = "Blokuje funkcję Smart Shuffle z darmowej wersji Spotify przed dodawaniem polecanych utworów do kolejki. Losowanie pozostaje w obrębie playlisty. ";
+
+// Lyrics
+
+do_not_replace_lyrics = "Nie zastępuj tekstów";												
+lyrics_source = "Źródło tekstów";
+lyrics_additional_info = "Jeśli Auralis nie znajdzie utworu lub tekstu, pojawi się komunikat \"Nie udało się załadować tekstu\". Teksty z Genius mogą być błędne z powodu sposobu wyszukiwania utworów. W większości przypadków działa to poprawnie.";
+// ⛔ `spicylyrics_description` 于 2026-10-13 **从这里删除**（不是改词）：
+//    这条波兰语正文写的是"用 Spotify 的 token 取词、不需要额外配置"，而 2026-10-13 起
+//    Spicy Lyrics 改成「用户自己填客户端密钥、官方 v1 接口、不再抓 Spotify token」——
+//    整句的事实全过期了。按本仓库的 l10n 政策（英文由 en.lproj 单点提供、缺键自动回落），
+//    与其留一句把人带偏的译文，不如删掉让它回落英文；将来要重译就照新的 en 那句来。
+petitlyrics_description = "PetitLyrics: Oferuje wiele zsynchronizowanych tekstów japońskich, ale niewiele międzynarodowych.";
+
+musixmatch_user_token = "Token użytkownika Musixmatch";
+user_token_placeholder = "Podaj token lub dane debugowania";
+
+
+genius_fallback = "Fallback do Genius";
+genius_fallback_description = "Wczytuje tekst z usługi Genius, jeśli wystąpi problem z %@.";
+
+
+
+
+musixmatch_language = "Język tekstów z Musixmatch";
+musixmatch_language_description = "Możesz wprowadzić 2-literowy kod języka Musixmatch. Zobaczysz przetłumaczone teksty Musixmatch, jeśli będą one dostępne.";
+
+// UI
+
+lyrics_background_color_section = "Kolor tła tekstu utworu";
+lyrics_background_color_section_description = "Po włączeniu opcji \"Wyświetlaj oryginalne kolory\", teksty będą wyświetlane w oryginalnych kolorach Spotify dla utworów, które je posiadają.
+
+Możesz ustawić statyczny kolor lub współczynnik normalizacji oparty na kolorze okładki utworu. Współczynnik ten określa stopień rozjaśnienia ciemnych i przyciemnienia jasnych kolorów. Zwykle przy wyższym współczynniku normalizacji kolory będą jaśniejsze.";
+
+display_original_colors = "Wyświetlaj oryginalne kolory";
+
+use_static_color = "Używaj statycznego koloru";
+static_color = "Kolor";
+
+color_normalization_factor = "Współczynnik normalizacji kolorów";
+dark_popups = "Ciemne popup'y";
+
+// Experiments
+
+
+livecontainer_sharing = "Udostępnij do LiveContainer";
+livecontainer_sharing_description = "Umożliwia udostępniane do LiveContainer i skopiuje URL, jeśli wybrane miejsce nie jest obsługiwane.";
+
+
+// Miscellaneous
+
+miscellaneous = "Pozostałe";
+
+clean_share_links = "Oczyść udostępniane linki";
+clean_share_links_description = "Usuwa parametr śledzący \"si\" z udostępnianych linków Spotify, aby nie ujawniały, z jakiego urządzenia lub konta pochodzi link.";
+
+/* MARK: Premium PopUps */
+
+have_premium_popup = "Wygląda na to, że masz aktywną subskrypcję Premium, więc modyfikacja nie będzie zmieniać danych ani ograniczać korzystania z funkcji Premium po stronie serwera. Możesz to zmienić w ustawieniach Auralis";
+
+high_audio_quality_popup = "Bardzo wysoka jakość dźwięku jest kontrolowana po stronie serwera i nie jest dostępna w tej modyfikacji.";
+playlist_downloading_popup = "Natywne pobieranie playlist jest kontrolowane po stronie serwera i nie jest dostępne w tej modyfikacji. Możesz jednak pobierać odcinki podcastów i lokalne listy odtwarzania";
+download_local_playlist = "Pobierz lokalną playlistę";
+
+//
+
+could_not_share_popup = "Nie udało się udostępnić do wybranego miejsca lub LiveContainer. URL zostało skopiowane";
+
+/* MARK: Lyrics */
+
+
+musixmatch_unauthorized_popup = "Modyfikacja nie może załadować tekstów z Musixmatch z powodu błędu autoryzacji. Sprawdź lub zaktualizuj swój token Musixmatch. Jeśli używasz iPada, uzyskaj token z aplikacji Musixmatch na iPady.";
+musixmatch_restricted_popup = "Modyfikacja nie jest w stanie załadować tekstów z Musixmatch, ponieważ są one ograniczone. Jest to prawdopodobnie kwestia praw autorskich ze względu na amerykański adres IP, spróbuj go zmienić, jeśli znajdujesz się w USA lub korzystasz z VPN.";
+
+// Errors Titles
+
+no_such_song = "Nie znaleziono utworu";
+musixmatch_restricted = "Ograniczone";
+invalid_musixmatch_token = "Brak autoryzacji";
+decoding_error = "Błąd dekodowania";
+unknown_error = "Nieznany błąd";
+
+// Instrumental Titles
+
+song_is_instrumental = "Ten utwór jest instrumentalny.";
+let_the_music_play = "♪";
+
+// liked songs title, should match official spotify loc
+
+liked_songs = "Polubione utwory";
+
+contributors = "Współtwórcy";
+
+
+lrclib_api = "Adres serwera";
+
+// Snapshot of your benefits, should match official spotify loc
+
+ad_free_music_listening = "Słuchanie muzyki bez reklam";
+play_songs_in_any_order = "Odtwarzanie w dowolnej kolejności";
+organize_listening_queue = "Zarządzanie swoją kolejką odtwarzania";
+
+payment_notice = "Auralis stosuje modyfikacje, aby odblokować niektóre funkcje Premium. Całkowicie za darmo.";
+
+// Debug
+
+debug_title = "Debugowanie";
+export_debug_log = "Eksportuj dziennik debugowania";
+clear_debug_log = "Wyczyść dziennik debugowania";
+debug_log_cleared = "Dziennik debugowania wyczyszczony.";
+no_debug_log_found = "Nie znaleziono dziennika debugowania. Dziennik zaczyna być zapisywany po uruchomieniu aplikacji.";
+
+// Full reset
+resetButtonTitle = "Pełny reset";
+resetSubtitle = "Czyści pęk kluczy Spotify, katalogi piaskownicy i kontenery grup aplikacji. Wymusza ponowne logowanie. Po zakończeniu aplikacja zostanie zamknięta.";
+resetFooter = "Wymusza ponowne logowanie. Czyści wpisy pęku kluczy Spotify, katalogi piaskownicy i kontenery grup aplikacji. Inne aplikacje instalowane poza App Store pozostają nietknięte. Po zakończeniu aplikacja zostanie zamknięta.";
+
+// Settings Bar
+eevee_inline_subtitle_text = "Modyfikacje, teksty utworów, personalizacja i eksperymenty";
+
+// App Icon Chooser
+appIconTitle = "Wybierz ikonę";
+appIconSubtitle = "iOS wyświetli potwierdzenie przy pierwszej zmianie. Odświeżenie ekranu głównego może potrwać kilka sekund.";
+iconSelected = "Wybrano";
+iconTapToApply = "Stuknij, aby zastosować";
+prettifyIconNames = "Upiększ nazwy ikon";
+prettifyIconNamesDescription = "Zamienia podkreślenia, łączniki i camelCase na spacje";
+
+// SponsorBlock
+categoryOneFooter = "Pomija oznaczone przez społeczność segmenty w odcinkach podcastów.";
+enableSponsorblock = "Włącz SponsorBlock";
+showColoredOverlay = "Pokaż kolorową nakładkę na pasku postępu";
+showToast = "Pokaż powiadomienie przy pomijaniu";
+skipToast = "Przyciski akcji powiadomienia pomijania (głos / cofnij / ukryj)";
+respectManualSeek = "Szanuj ręczne przewijanie (nie pomijaj ponownie)";
+categoriesFooter = "Wył. · Pokaż · Ręcznie · Auto. Stuknij kolorowe kółko, aby zmienić kolor.";
+
+selfpromo_category = "Niepłatna/autopromocja";
+interaction_category = "Przypomnienie o interakcji";
+intro_category = "Przerywnik/intro";
+outro_category = "Outro/napisy końcowe";
+preview_category = "Zapowiedź/podsumowanie";
+hook_category = "Zaczepka/powitanie";
+filler_category = "Dygresja/wypełniacz";
+exclusive_access_category = "Dostęp ekskluzywny";
+
+action_disabled = "Wył.";
+action_show = "Pokaż";
+action_manual = "Ręcznie";
+
+draftsTitle = "Zgłoszenia i szkice";
+errorNoPodcats = "Obecnie nie jest odtwarzany żaden podcast.";
+markSegment = "Oznacz segment bieżącego odcinka";
+advancedTitle = "Zaawansowane";
+howToUseTitle = "Jak używać";
+creditsTitle = "Podziękowania";
+creditsSubtitle = "Dane segmentów pochodzą od społeczności SponsorBlock (sponsor.ajay.app). Integracja przeniesiona z rozszerzenia Spot-SponsorBlock-Extension autorstwa Spot-SponsorBlock.";
+linkButtonTitle = "Spot-SponsorBlock-Extension na GitHubie";
+
+// SponsorBlock reports
+sponsorblock_reports_title = "Zgłoszenia SponsorBlock";
+sponsorblockIDTitle = "Twój identyfikator SponsorBlock";
+sponsorblockIDFooter = "Służy do przypisywania Twoich zgłoszeń i głosów. Traktuj go jak prywatne hasło — nie udostępniaj go.";
+copyButton = "Kopiuj";
+regenerateButton = "Wygeneruj ponownie";
+draftsTitleSB = "Szkice";
+draftsEmpty = "Brak szkiców. Przytrzymaj pasek postępu podcastu, aby zacząć oznaczać segment.";
+hidden_locally_header = "Ukryte lokalnie (%@)";
+hiddenFooter = "Segmenty tutaj nigdy nie będą automatycznie pomijane na tym urządzeniu. Nadal istnieją na serwerze SponsorBlock.";
+hiddenSegmentsEmpty = "Brak ukrytych segmentów.";
+unhideButton = "Odkryj";
+
+popUpRegenerateTitle = "Wygenerować ponownie identyfikator użytkownika?";
+popUpRegenerateSubtitle = "Istniejące zgłoszenia i głosy nie będą już z Tobą powiązane.";
+popUpClearAllButton = "Wyczyść wszystko";
+popUpClearAllTitle = "Wyczyścić wszystkie ukryte segmenty?";
+popUpClearAllSubtitle = "Zaczną być ponownie pomijane zgodnie z regułami kategorii.";
+
+readyButton = "Gotowe";
+incompleteButton = "Niekompletne";
+editSubmit = "Edytuj / wyślij";
+discardButton = "Odrzuć";
+
+// SponsorBlock Advanced
+skipBehaviourTitle = "Zachowanie pomijania";
+autoSkipSubmissionsTitle = "Automatycznie pomijaj moje zgłoszenia";
+logOnlyToggle = "Tylko zapisuj w dzienniku (bez faktycznego przewijania)";
+serverHeader = "Serwer";
+
+tuningTitle = "Dostrajanie";
+minSegmentDuration = "Minimalny czas trwania segmentu: %.1fs";
+toastDuration = "Czas wyświetlania powiadomienia: %.1fs";
+
+trackLogSubtitle = "Zapisuje metadane ścieżki podcastu (URI, isPodcast, isVideo itd.) do dziennika debugowania przy każdym nowym utworze. Włącz tylko wtedy, gdy SponsorBlock nie wykrywa oczekiwanego podcastu.";
+trackLogToggle = "Diagnostyczny dziennik ścieżek";
+resetButtonTrackLog = "Resetuj…";
+
+// SponsorBlock Reset Options Advanced
+resetTitle = "Co zresetować?";
+allResetSB = "Wszystko (wszystkie powyższe)";
+regenerateIDSB = "Wygeneruj ponownie identyfikator użytkownika";
+localSubmissionsSB = "Moje lokalne zgłoszenia (%@)";
+votedRecordsSB = "Oddane głosy (%@)";
+hiddenSegmentsSB = "Ukryte segmenty (%@)";
+draftsCountSB = "Szkic (%@)";
+settingsResetSB = "Ustawienia (przełączniki + kategorie + kolory)";
+
+// SponsorBlock How To Use
+playerGesturesTitle = "Gesty w odtwarzaczu";
+gesturesTitle1 = "Przytrzymaj pasek postępu";
+gesturesDeps1 = "Oznacza początek segmentu. Przytrzymaj ponownie na końcu segmentu, aby ustawić KONIEC i otworzyć formularz zgłoszenia.";
+gesturesTitle2 = "Stuknij segment na pasku";
+gesturesDeps2 = "Zagłosuj, zmień kategorię albo ukryj segment tylko na tym urządzeniu.";
+
+submittingTitle = "Wysyłanie";
+submittingSectionTitle1 = "Formularz zgłoszenia";
+submittingSectionDeps1 = "Suwaki i przyciski korekty pozwalają doprecyzować początek/koniec. Wybierz kategorię. Wysłanie publikuje zgłoszenie na sponsor.ajay.app.";
+submittingSectionTitle2 = "Twoje lokalne zgłoszenia";
+submittingSectionDeps2 = "Są natychmiast automatycznie pomijane na tym urządzeniu. Głosowanie odblokuje się, gdy serwer je opublikuje. Oznacza je plakietka „MOJE”.";
+
+skipToastTitle = "Powiadomienie pomijania";
+skipToastSectionTitle1 = "Cofnij";
+skipToastSectionDeps1 = "Przewija z powrotem do początku segmentu. Tym razem segment zostanie odtworzony. Przewinięcie do przodu i z powrotem resetuje go, więc znów zostanie pominięty.";
+skipToastSectionTitle2 = "Głos w górę / w dół";
+skipToastSectionDeps2 = "👍 zapisuje Twój głos na serwerze. 👎 otwiera menu głosu w dół, ukrycia lokalnego lub zmiany kategorii.";
+skipToastSectionTitle3 = "Pełne menu segmentu";
+skipToastSectionDeps3 = "Te same opcje co po stuknięciu segmentu na pasku postępu.";
+
+managingSegmentsTitle = "Zarządzanie segmentami";
+managingSegmentsSectionTitle1 = "Zarządzaj segmentami…";
+managingSegmentsSectionDeps1 = "Przytrzymaj pasek → „Zarządzaj segmentami” wyświetla każdy segment bieżącego odcinka. Głosuj, ukrywaj, zmieniaj kategorię albo stuknij wiersz, aby przeskoczyć odtwarzacz.";
+managingSegmentsSectionTitle2 = "Zgłoszenia i szkice";
+managingSegmentsSectionDeps2 = "Ustawienia → „Zgłoszenia i szkice” przechowuje robocze szkice (niedokończone oznaczenia) oraz ukryte segmenty. Szkice pozostają po ponownym uruchomieniu.";
+
+categoriesTitle = "Kategorie";
+categoriesSectionTitle1 = "Akcje dla kategorii";
+categoriesSectionDeps1 = "Wył. = ignoruj. Pokaż = tylko rysuj na pasku. Ręcznie = pytaj przed pominięciem. Auto = pomijaj bez pytania.";
+
+/* AUTO-FILLED (untranslated) — keys that exist in en.lproj but were missing in this
+   locale. Values are the English originals (copied verbatim), so runtime behaviour is
+   English rather than a raw key name. Translate one, then move it into the matching
+   section above and delete it from this block. */
+
+

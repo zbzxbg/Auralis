@@ -65,23 +65,23 @@ let swiftFlags: [String] = libFlags + [
 ]
 
 let package = Package(
-    name: "EeveeSpotify",
+    name: "Auralis",
     platforms: [.iOS(deploymentTarget)],
     products: [
         .library(
-            name: "EeveeSpotify",
-            targets: ["EeveeSpotify"]
+            name: "Auralis",
+            targets: ["Auralis"]
         ),
     ],
     targets: [
         .target(
-            name: "EeveeSpotifyC",
+            name: "AuralisC",
             cSettings: [.unsafeFlags(cFlags)],
             cxxSettings: [.unsafeFlags(cxxFlags)]
         ),
         .target(
-            name: "EeveeSpotify",
-            dependencies: ["EeveeSpotifyC"],
+            name: "Auralis",
+            dependencies: ["AuralisC"],
             swiftSettings: [.unsafeFlags(swiftFlags)]
         ),
     ]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把一份 EeveeSpotify 真机调试日志按「未完成事项总表」的条目分诊。
+"""把一份 Auralis 真机调试日志按「未完成事项总表」的条目分诊。
 
 用途：`C:\\dsh\\me\\MEMORY_2026-10-17_Remaining-Work.md` 里 B 组那几件
 （§3 歌单页搜索条 / chips、§4 折叠、§12 关于艺人折不掉、§16 间奏、
@@ -8,7 +8,7 @@
 不用再对着几十万字节的日志手工 grep。
 
 用法：
-    python Tools/log_triage.py "C:\\dsh\\readlog\\eeveespotify_debug_shared 104.log"
+    python Tools/log_triage.py "C:\\dsh\\readlog\\auralis_debug.log"
 
 它只读文件、不联网、不改任何东西。找不到证据的条目会明确写 ✘ + 该看什么，
 所以"日志里没有"与"代码没打"能区分开（这正是过去几轮踩过的坑）。
@@ -443,7 +443,7 @@ class _VerdictOnly:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", help="日志路径（C:\\dsh\\readlog\\eeveespotify_debug_shared NN.log）")
+    parser.add_argument("log", help="日志路径（例如 C:\\dsh\\readlog\\auralis_debug.log）")
     parser.add_argument("--quiet", action="store_true", help="只打小节标题与 ✔/✘ 结论")
     args = parser.parse_args(argv)
 

@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest an idea or improvement for EeveeSpotify
+description: Suggest an idea or improvement for Auralis
 labels: ["enhancement"]
 body:
   - type: markdown
@@ -18,7 +18,7 @@ body:
         If you need downloads or lossless audio, look at [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) or [Taurus](https://github.com/samj-exe/taurus).
 
         Also not accepted:
-        - **Free feature requests in general.** EeveeSpotify is maintained by volunteers. If you need something, feel free to implement it yourself and submit a pull request — or open an issue to discuss paid opportunities.
+        - **Free feature requests in general.** Auralis is maintained by volunteers. If you need something, feel free to implement it yourself and submit a pull request — or open an issue to discuss paid opportunities.
         - "Make it work on Android / Windows / etc." — iOS/iPadOS only by design.
 
   - type: checkboxes

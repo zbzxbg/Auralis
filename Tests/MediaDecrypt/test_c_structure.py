@@ -1,6 +1,6 @@
 """C/ObjC 源码的结构检查（不需要编译器）。
 
-本机与 CI 的 Swift 侧守卫脚本覆盖不到 C/ObjC，而 `Sources/EeveeSpotifyC/MediaDecrypt`
+本机与 CI 的 Swift 侧守卫脚本覆盖不到 C/ObjC，而 `Sources/AuralisC/MediaDecrypt`
 里那段解密代码又只能在带 iOS SDK 的机器上真正编译。这里补一层**结构性**检查：
 它挡不住类型错误，但挡得住最容易犯、且最难在真机上定位的那几类 ——
 
@@ -17,7 +17,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TARGET = ROOT / "Sources/EeveeSpotifyC/MediaDecrypt"
+TARGET = ROOT / "Sources/AuralisC/MediaDecrypt"
 
 failures = []
 

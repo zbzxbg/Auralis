@@ -2,7 +2,7 @@
 """Inventory and ratchet the appearance layer's numeric constants.
 
 Reads every Swift file of the redesign layer — `Design/`, `Screens/`, `Player/`
-and `Chrome/` under `Sources/EeveeSpotify` (except the token file itself),
+and `Chrome/` under `Sources/Auralis` (except the token file itself),
 strips comments and string literals while keeping line numbers stable, and
 reports the constants that decide how the redesigned pages look:
 spacing, radii, sizes, durations, ratios and colours.
@@ -34,7 +34,7 @@ import os
 import re
 import sys
 
-SWIFT_ROOT = os.path.join("Sources", "EeveeSpotify")
+SWIFT_ROOT = os.path.join("Sources", "Auralis")
 LAYER_DIRS = ("Design", "Screens", "Player", "Chrome")
 TOKEN_REL = "Design/DesignTokens.swift"
 BASELINE = os.path.join("Scripts", "appearance-token-baseline.json")
@@ -235,7 +235,7 @@ def main() -> int:
             for fname, allowed, count in sorted(grown):
                 print(f"  {fname}: {allowed} -> {count}")
             print(
-                "Move the number into Sources/EeveeSpotify/Design/DesignTokens.swift "
+                "Move the number into Sources/Auralis/Design/DesignTokens.swift "
                 "and reference the token, or lower the file's baseline in the same commit."
             )
             return 1

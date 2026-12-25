@@ -15,12 +15,12 @@ import Foundation
 // 页面口径已从 MeloX 的 4.0s 改成 15s，见 §9）。
 //
 // 跑法（CI 里就是这条）：
-//   swiftc Sources/EeveeSpotify/Lyrics/AppleMusic/LyricModels.swift \
-//          Sources/EeveeSpotify/Lyrics/AppleMusic/LyricInterlude.swift \
-//          Sources/EeveeSpotify/Lyrics/AppleMusic/LyricInterludeTimeline.swift \
-//          Sources/EeveeSpotify/Lyrics/AppleMusic/LyricVocalDurationEstimator.swift \
-//          Sources/EeveeSpotify/Lyrics/AppleMusic/AppleMusicInterludeMotionProfile.swift \
-//          Sources/EeveeSpotify/Lyrics/AppleMusic/AppleMusicInterludeDotsPresentation.swift \
+//   swiftc Sources/Auralis/Lyrics/AppleMusic/LyricModels.swift \
+//          Sources/Auralis/Lyrics/AppleMusic/LyricInterlude.swift \
+//          Sources/Auralis/Lyrics/AppleMusic/LyricInterludeTimeline.swift \
+//          Sources/Auralis/Lyrics/AppleMusic/LyricVocalDurationEstimator.swift \
+//          Sources/Auralis/Lyrics/AppleMusic/AppleMusicInterludeMotionProfile.swift \
+//          Sources/Auralis/Lyrics/AppleMusic/AppleMusicInterludeDotsPresentation.swift \
 //          Tests/LyricInterludeTimeline/main.swift -o lyric-interlude-tests
 
 private func require(_ condition: @autoclosure () -> Bool, _ message: String) {

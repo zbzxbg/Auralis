@@ -51,14 +51,14 @@ jobs:
           python3 Scripts/bump-version.py --version "$INPUT_VERSION"
 
           # 把脚本**实际写进去**的值带回后面的步骤（输入带 v 时脚本会去掉前缀）。
-          VERSION=$(grep -m1 'static let version = ' Sources/EeveeSpotify/Tweak.x.swift \
+          VERSION=$(grep -m1 'static let version = ' Sources/Auralis/Tweak.x.swift \
             | sed -E 's/.*"([^"]+)".*/\1/')
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Show the diff
         run: |
           git diff --stat
-          git diff -- control Sources/EeveeSpotify/Tweak.x.swift
+          git diff -- control Sources/Auralis/Tweak.x.swift
 
       - name: Commit and push
         if: ${{ inputs.commit }}
@@ -67,7 +67,7 @@ jobs:
           git config user.name "zbzxbg"
           git config user.email "yuanhainigu@outlook.com"
           # 只 add 这两个文件：脚本不应该动别的东西，也不要把 README 带进来。
-          git add control Sources/EeveeSpotify/Tweak.x.swift
+          git add control Sources/Auralis/Tweak.x.swift
           if git diff --cached --quiet; then
             echo "Nothing to commit — control and Tweak.x.swift are already at $VERSION."
             exit 0

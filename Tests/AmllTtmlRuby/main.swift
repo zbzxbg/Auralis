@@ -3,18 +3,18 @@ import Foundation
 // MARK: - AMLL TTML 的 ruby 注音与实际 parser → mapper 回归
 //
 // 跑法（CI 里就是这条，见 `.github/workflows/tests.yml`）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlDocument.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlParser.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Amll/AmllLyricsMapper.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Amll/AmllRomanizationWords.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsError.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsBackgroundVocalDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsLineDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsTranslationDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsRomanizationStatus.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-//          Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+//   swiftc Sources/Auralis/Lyrics/Models/Amll/AmllTtmlDocument.swift \
+//          Sources/Auralis/Lyrics/Models/Amll/AmllTtmlParser.swift \
+//          Sources/Auralis/Lyrics/Models/Amll/AmllLyricsMapper.swift \
+//          Sources/Auralis/Lyrics/Models/Amll/AmllRomanizationWords.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsError.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsBackgroundVocalDto.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsLineDto.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsTranslationDto.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsRomanizationStatus.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+//          Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
 //          Tests/AmllTtmlRuby/main.swift \
 //          -o amll-ttml-ruby-tests
 //   ./amll-ttml-ruby-tests

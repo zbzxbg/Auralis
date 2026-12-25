@@ -3,8 +3,8 @@ import Foundation
 // 「巡演」卡片的解析与消歧回归测试（纯 Foundation，不联网）。
 //
 // 跑法（需要 Swift 工具链；本仓库本机没有，所以由 CI 跑）：
-//   swiftc Sources/EeveeSpotify/Artists/ArtistReleaseDisambiguation.swift \
-//          Sources/EeveeSpotify/Artists/ArtistConcerts.swift \
+//   swiftc Sources/Auralis/Artists/ArtistReleaseDisambiguation.swift \
+//          Sources/Auralis/Artists/ArtistConcerts.swift \
 //          Tests/ArtistConcerts/main.swift \
 //          -o /tmp/artist-concerts-tests && /tmp/artist-concerts-tests
 

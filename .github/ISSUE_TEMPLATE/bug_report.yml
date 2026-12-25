@@ -1,14 +1,14 @@
 name: Bug Report
-description: Report something that doesn't work as expected in EeveeSpotify
+description: Report something that doesn't work as expected in Auralis
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
         **Before you submit:**
-        - Check the [Common Issues / FAQ](https://github.com/zbzxbg/EeveeSpotifyEvolved/blob/main/common_issues.md) — most premium, logout, lyrics, and download questions are answered there.
+        - Check the [Common Issues / FAQ](https://github.com/zbzxbg/Auralis/blob/main/common_issues.md) — most premium, logout, lyrics, and download questions are answered there.
         - Issues about server-sided features (lossless audio, offline downloads, Jam hosting, AI DJ/Playlist, Spotify Connect, homescreen/podcast ads) will be closed without further discussion.
-        - If you can, update to the latest EeveeSpotify and Spotify versions and check whether the bug still happens.
+        - If you can, update to the latest Auralis and Spotify versions and check whether the bug still happens.
 
   - type: dropdown
     id: install-type
@@ -32,11 +32,11 @@ body:
       required: true
 
   - type: input
-    id: eevee-version
+    id: auralis-version
     attributes:
-      label: EeveeSpotify version
-      description: Found in EeveeSpotify settings, e.g. 5.x.x
-      placeholder: e.g. 5.1.0
+      label: Auralis version
+      description: Found in Auralis settings, e.g. 3.x.x
+      placeholder: e.g. 3.0.0
     validations:
       required: true
 
@@ -53,9 +53,9 @@ body:
     attributes:
       label: Pre-submit checks
       options:
-        - label: I have read the [Common Issues / FAQ](https://github.com/zbzxbg/EeveeSpotifyEvolved/blob/main/common_issues.md)
+        - label: I have read the [Common Issues / FAQ](https://github.com/zbzxbg/Auralis/blob/main/common_issues.md)
         - label: This is not a server-sided feature listed in the FAQ or README
-        - label: I am on the latest EeveeSpotify release (or this also happens on it)
+        - label: I am on the latest Auralis release (or this also happens on it)
     validations:
       required: true
 
@@ -101,7 +101,7 @@ body:
     attributes:
       label: Debug log
       description: |
-        Export the debug log from EeveeSpotify settings (Debug → Export Debug Log) and paste it below.
+        Export the debug log from Auralis settings (Debug → Export Debug Log) and paste it below.
         The export is redacted by default: credentials, device identifiers and your listening history
         are removed. Leave "Redact Log Before Sharing" enabled — only turn it off for a log you keep
         to yourself.

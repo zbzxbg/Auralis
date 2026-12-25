@@ -3,13 +3,13 @@ import Foundation
 // MARK: - TTML 的歌手声明与对唱分边（`ttm:agent`）
 //
 // 跑法（CI 里就是这条，见 `.github/workflows/tests.yml`）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlDocument.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/Amll/AmllTtmlParser.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsError.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsWordDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsBackgroundVocalDto.swift \
-//          Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-//          Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+//   swiftc Sources/Auralis/Lyrics/Models/Amll/AmllTtmlDocument.swift \
+//          Sources/Auralis/Lyrics/Models/Amll/AmllTtmlParser.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsError.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsBackgroundVocalDto.swift \
+//          Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+//          Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
 //          Tests/LyricsDuet/main.swift -o lyrics-duet-tests
 //
 // 这一层钉住的是**数据**，不是渲染：

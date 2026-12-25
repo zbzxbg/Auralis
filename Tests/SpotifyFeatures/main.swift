@@ -4,7 +4,7 @@ import Foundation
 //
 // 跑法（需要 Swift 工具链）：
 //   swiftc Tests/SpotifyFeatures/main.swift \
-//          Sources/EeveeSpotify/Flags/SpotifyFeaturesCatalog.swift \
+//          Sources/Auralis/Flags/SpotifyFeaturesCatalog.swift \
 //          -o /tmp/spotify-features-tests && /tmp/spotify-features-tests
 //
 // 钉的是「键没写错」。视图写覆盖时是**按第一个点把 `scope.name` 拆开**的

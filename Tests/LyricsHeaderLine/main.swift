@@ -3,8 +3,8 @@ import Foundation
 // MARK: - 「歌名 - 歌手」页眉行（`LyricsCreditLine.isTitleArtistHeader`）
 //
 // 跑法（CI 里就是这条，见 `.github/workflows/tests.yml`）：
-//   swiftc Sources/EeveeSpotify/Lyrics/Models/LyricsMatch.swift \
-//          Sources/EeveeSpotify/Lyrics/Repositories/LyricsMarkers.swift \
+//   swiftc Sources/Auralis/Lyrics/Models/LyricsMatch.swift \
+//          Sources/Auralis/Lyrics/Repositories/LyricsMarkers.swift \
 //          Tests/LyricsHeaderLine/main.swift -o lyrics-header-line-tests
 //
 // 酷狗 / QQ 的歌词文件第一行常是「歌名 - 歌手」或「歌手 - 歌名」——

@@ -9,7 +9,7 @@ Please use the issue templates.
 - **Bug reports** go through the bug report template. It will ask for:
   - installation type (jailbreak / sideloaded IPA, etc.)
   - Spotify version
-  - EeveeSpotify version
+  - Auralis version
   - iOS / iPadOS version
   - affected area
   - a debug log from the tweak settings if relevant
@@ -20,7 +20,7 @@ If you are reporting a crash or a feature regression, include the Spotify build 
 
 ## Version sensitivity
 
-EeveeSpotify hooks private classes, selectors, and response shapes that can change between Spotify releases. That means:
+Auralis hooks private classes, selectors, and response shapes that can change between Spotify releases. That means:
 
 - A change that works on one Spotify version may not be safe on another.
 - If you are relying on a specific class or selector being present, note that assumption in your change description.

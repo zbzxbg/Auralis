@@ -5,7 +5,7 @@ The repo has two *code* places that must agree:
 
   * ``control`` — ``Version:`` is what the .deb package and both IPA workflows
     read at build time (``grep -E '^Version:' control``);
-  * ``Sources/EeveeSpotify/Tweak.x.swift`` — the runtime ``version`` constant
+  * ``Sources/Auralis/Tweak.x.swift`` — the runtime ``version`` constant
     (the settings page and the startup log show it).
 
 There is no build number in the code: the settings page shows only the
@@ -22,7 +22,7 @@ This script is run by ``.github/workflows/bump-version.yml``
     python3 Scripts/bump-version.py --version 2.0.0-beta --dry-run
 
 A leading ``v`` is accepted and stripped: the settings view renders
-``"v\(EeveeSpotify.version)"``, and the Debian ``Version:`` field does not
+``"v\(Auralis.version)"``, and the Debian ``Version:`` field does not
 use the prefix. A pre-release suffix (``-beta``, ``-beta.1``, ``-rc.1``) is
 written into both files as-is.
 
@@ -40,7 +40,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTROL = ROOT / "control"
-TWEAK = ROOT / "Sources" / "EeveeSpotify" / "Tweak.x.swift"
+TWEAK = ROOT / "Sources" / "Auralis" / "Tweak.x.swift"
 
 # X.Y.Z, optionally followed by -beta / -beta.1 / -rc.1, optionally prefixed
 # with v (normalized away). The settings view parses the same shape and adds

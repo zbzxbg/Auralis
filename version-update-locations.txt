@@ -1,4 +1,4 @@
-EeveeSpotify Version Update Locations
+Auralis Version Update Locations
 =====================================
 
 The authoritative setter for the **code** version is
@@ -9,7 +9,7 @@ The authoritative setter for the **code** version is
    - `Version: X.Y.Z` or `Version: X.Y.Z-beta`
      <- the .deb package version (also the IPA filename)
 
-2. Sources/EeveeSpotify/Tweak.x.swift
+2. Sources/Auralis/Tweak.x.swift
    - `static let version = "X.Y.Z"` (or `"X.Y.Z-beta"`) — the runtime version
 
 There is **no build number in the code**. The settings page shows only
@@ -20,7 +20,7 @@ maintained by hand.
 
 Pre-release versions are supported: `2.0.0-beta`, `2.0.0-beta.1`, `2.0.0-rc.1`.
 The workflow input may include a leading `v` (`v2.0.0-beta`); the script strips
-it because the settings view renders `"v\(EeveeSpotify.version)"` itself and the
+it because the settings view renders `"v\(Auralis.version)"` itself and the
 Debian `Version:` field does not use the prefix. The value stored in both files
 is therefore without `v` (e.g. `2.0.0-beta`).
 

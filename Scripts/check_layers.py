@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = ROOT / "Sources/EeveeSpotify"
+SOURCES = ROOT / "Sources/Auralis"
 
 # ── Layer 1: the audio render path ────────────────────────────────────────
 #
@@ -118,7 +118,7 @@ def main() -> int:
     for name, why in UI_FREE_DIRS.items():
         directory = SOURCES / name
         if not directory.is_dir():
-            problems.append(f"Sources/EeveeSpotify/{name}: missing (it {why})")
+            problems.append(f"Sources/Auralis/{name}: missing (it {why})")
             continue
         for path in sorted(directory.rglob("*.swift")):
             checked += 1

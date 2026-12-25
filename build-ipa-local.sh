@@ -5,10 +5,10 @@
 # Produces an IPA you can sign with Sideloadly/AltStore.
 #
 # Pipeline:
-#   1. Build EeveeSwiftProtobuf.framework from apple/swift-protobuf source
+#   1. Build AuralisSwiftProtobuf.framework from apple/swift-protobuf source
 #      (renamed module — see Tools/SwiftProtobufBuild/).
 #   2. theos `make package FINALPACKAGE=1 NO_JBROOT=1` — produces .deb with
-#      EeveeSpotify.dylib + EeveeSpotify.bundle + framework. NO_JBROOT=1 keeps
+#      Auralis.dylib + Auralis.bundle + framework. NO_JBROOT=1 keeps
 #      libroot (/var/jb/...) out of the dylib: this deb is only a dylib source,
 #      and a load-time libroot dependency crashes a sideloaded app.
 #   3. Build zxPluginsInject.dylib — sideload compat shim (keychain redirect,
@@ -39,20 +39,20 @@ VERSION=$(grep -E '^Version:' control | awk '{print $2}')
 SPOT_VERSION=$(unzip -p "$VANILLA_IPA" 'Payload/Spotify.app/Info.plist' \
     | plutil -extract CFBundleShortVersionString raw - 2>/dev/null || echo "unknown")
 OUT_DIR="Outputs/IPAS"
-OUT_IPA="$OUT_DIR/EeveeSpotify-${VERSION}-${SPOT_VERSION}.ipa"
+OUT_IPA="$OUT_DIR/Auralis-${VERSION}-${SPOT_VERSION}.ipa"
 mkdir -p "$OUT_DIR"
 
 color() { printf '\033[1;32m==> %s\033[0m\n' "$*"; }
 
-color "1/7  EeveeSwiftProtobuf.framework"
-chmod +x Tools/SwiftProtobufBuild/build-eeveeswiftprotobuf.sh
-Tools/SwiftProtobufBuild/build-eeveeswiftprotobuf.sh
+color "1/7  AuralisSwiftProtobuf.framework"
+chmod +x Tools/SwiftProtobufBuild/build-auralis-swiftprotobuf.sh
+Tools/SwiftProtobufBuild/build-auralis-swiftprotobuf.sh
 
 color "2/7  theos make package"
 # NO_JBROOT=1：这份 deb 只当 dylib 的来源，不发布。侧载设备上
 # 没有 /var/jb，而 libroot 是加载期依赖，链上它 App 会直接起不来。
 THEOS_PACKAGE_SCHEME=rootless NO_JBROOT=1 make package FINALPACKAGE=1
-DEB_FILE=$(ls -t packages/com.eevee.spotify_*.deb 2>/dev/null | head -1)
+DEB_FILE=$(ls -t packages/com.auralis_*.deb 2>/dev/null | head -1)
 [ -n "$DEB_FILE" ] || { echo "deb not produced"; exit 1; }
 
 color "3/7  zxPluginsInject.dylib"
@@ -63,9 +63,9 @@ color "4/7  extract deb"
 DEB_EXTRACT="$REPO_DIR/Outputs/deb-extract"
 rm -rf "$DEB_EXTRACT"; mkdir -p "$DEB_EXTRACT"
 dpkg-deb -R "$DEB_FILE" "$DEB_EXTRACT"
-DYLIB_SRC=$(find "$DEB_EXTRACT" -name 'EeveeSpotify.dylib' | head -1)
-BUNDLE_SRC=$(find "$DEB_EXTRACT" -type d -name 'EeveeSpotify.bundle' | head -1)
-FRAMEWORK_SRC=$(find "$DEB_EXTRACT" -type d -name 'EeveeSwiftProtobuf.framework' | head -1)
+DYLIB_SRC=$(find "$DEB_EXTRACT" -name 'Auralis.dylib' | head -1)
+BUNDLE_SRC=$(find "$DEB_EXTRACT" -type d -name 'Auralis.bundle' | head -1)
+FRAMEWORK_SRC=$(find "$DEB_EXTRACT" -type d -name 'AuralisSwiftProtobuf.framework' | head -1)
 [ -n "$DYLIB_SRC" ] || { echo "dylib not in deb"; exit 1; }
 
 color "5/7  cyan inject"
@@ -105,7 +105,7 @@ for IPA in "$(basename "$OUT_IPA")" "$(basename "$PATCHED_IPA")"; do
         echo "已剔除 Watch.app: $IPA"
     fi
 
-    # ★ 液态玻璃开关（**默认开 = 现在的新基线**）。见 Tools/eevee-hookfinder/FLAGS_9186_DESIGN.md。
+    # ★ 液态玻璃开关（**默认开 = 现在的新基线**）。见 Tools/auralis-hookfinder/FLAGS_9186_DESIGN.md。
     # Spotify 自己在 Info.plist 里写了 UIDesignRequiresCompatibility=true —— 那是在要求
     # iOS 26 用**兼容模式**跑它，于是整个 App 不进新设计语言。删掉这个键，界面就进入
     # 新设计语言（导航栏是 SwiftUI Platter、标签栏系统玻璃）—— 2026-10-01 用户实测通过，

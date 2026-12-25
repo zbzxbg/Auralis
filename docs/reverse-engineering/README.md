@@ -13,9 +13,9 @@ for every folder, including this one.
 
 | file | contents | produced by |
 |---|---|---|
-| `objc-classnames.txt` / `objc-classnames-by-image.txt` | Objective-C class names, optionally grouped by image | `Tools/eevee-hookfinder/extract_objc_classnames.py` |
-| `flag-table.txt`, `flag-names.txt`, `flag-scopes.txt`, `flag-design.txt` | the feature-flag keys Spotify ships, their scopes and the curated subset the settings pages use | `Tools/eevee-hookfinder/extract_flags.py` |
-| `view-inventory*.txt` | recorded view trees: class name, frame and accessibility id per row | the in-app tree dumper, summarised by `Tools/eevee-hookfinder/summarize_view_trees.py` |
+| `objc-classnames.txt` / `objc-classnames-by-image.txt` | Objective-C class names, optionally grouped by image | `Tools/auralis-hookfinder/extract_objc_classnames.py` |
+| `flag-table.txt`, `flag-names.txt`, `flag-scopes.txt`, `flag-design.txt` | the feature-flag keys Spotify ships, their scopes and the curated subset the settings pages use | `Tools/auralis-hookfinder/extract_flags.py` |
+| `view-inventory*.txt` | recorded view trees: class name, frame and accessibility id per row | the in-app tree dumper, summarised by `Tools/auralis-hookfinder/summarize_view_trees.py` |
 | | symbol dumps of a Spotify build | `Scripts/dump-spotify-symbols.py` (diff with `Scripts/diff-symbol-dumps.py`) |
 
 ## Where new dumps go
@@ -24,8 +24,8 @@ for every folder, including this one.
 `.spotify-ipa/` directory, which is gitignored:
 
 ```sh
-python Tools/eevee-hookfinder/extract_flags.py "<Spotify IPA>" -o .spotify-ipa --context 600
-python Tools/eevee-hookfinder/extract_objc_classnames.py "<Spotify IPA>" -o .spotify-ipa
+python Tools/auralis-hookfinder/extract_flags.py "<Spotify IPA>" -o .spotify-ipa --context 600
+python Tools/auralis-hookfinder/extract_objc_classnames.py "<Spotify IPA>" -o .spotify-ipa
 ```
 
 Re-dumping a Spotify build produces megabytes of text that only matters while a hook is

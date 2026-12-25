@@ -3,7 +3,7 @@ import Foundation
 // MARK: - 封面取色（`CoverPalette`）
 //
 // 跑法（CI 里就是这条）：
-//   swiftc Sources/EeveeSpotify/Screens/CoverPalette.swift \
+//   swiftc Sources/Auralis/Screens/CoverPalette.swift \
 //          Tests/CoverPalette/main.swift -o cover-palette-tests
 //
 // 钉住的是：
