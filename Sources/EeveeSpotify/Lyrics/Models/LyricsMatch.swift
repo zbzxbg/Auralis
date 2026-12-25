@@ -237,13 +237,24 @@ enum LyricsMatch {
 
     /// 名单里的署名与我们的艺人是否指同一个人。
     ///
-    /// 判据是**互相包含**（去掉标点后），不是相等：曲库会写 `周杰伦`、`Jay Chou`、
+    /// 先比**互相包含**（去掉标点后）：曲库会写 `周杰伦`、`Jay Chou`、
     /// `Jay Chou (周杰倫)`，我们手上可能只有其中一个。
+    ///
+    /// 包含对不上时，再认高词重叠的本地化/罗马字变体：Spotify 的
+    /// `三代目 J SOUL BROTHERS from EXILE TRIBE` 与曲库的
+    /// `J SOUL BROTHERS III from EXILE TRIBE` 共享 7 个词里的 6 个。
+    /// 至少共享 2 个词、且重叠 ≥ 较小一方的 75% 才算；同名的另一组艺人
+    /// 通常只共享冠词或零个词，仍被挡下。
     static func sameArtist(_ credited: String?, _ artist: String?) -> Bool {
         let name = key(credited)
         let lead = key(leadArtist(artist))
         guard !name.isEmpty, !lead.isEmpty else { return false }
-        return name.contains(lead) || lead.contains(name)
+        if name.contains(lead) || lead.contains(name) { return true }
+
+        let candidateWords = Set(words(credited))
+        let wantedWords = Set(words(leadArtist(artist)))
+        let overlap = candidateWords.intersection(wantedWords).count
+        return overlap >= 2 && overlap * 4 >= min(candidateWords.count, wantedWords.count) * 3
     }
 
     /// 时长是否在容差内。

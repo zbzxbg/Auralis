@@ -24,17 +24,85 @@ import Foundation
 /// （`KaraokeLyricsDto.plainText` 的注释写着 "since the flag is forward-looking"）。
 enum SpicySyllableText {
 
+    /// A provider-supplied time in seconds, converted to a bounded
+    /// millisecond offset. Spicy is third-party JSON: NaN, infinity, a
+    /// negative clock or a value past `Int` must not trap in `Int(_:)`.
+    static func safeMs(fromSeconds seconds: Double?) -> Int? {
+        guard let seconds, seconds.isFinite else { return nil }
+        let ms = seconds * 1000.0
+        guard ms.isFinite else { return nil }
+        return Int(max(0.0, min(ms, Double(Int32.max))))
+    }
+
+    /// Rebuild the forward-looking word-boundary flags from `lineText`.
+    ///
+    /// Some Spicy records report every timed unit as a whole word
+    /// (`IsPartOfWord == false` throughout), even though the line's own text
+    /// knows where the spaces are. Align the units against that text and mark
+    /// a unit as continuing the word when the next character is not
+    /// whitespace. If fewer than half of the units can be aligned (another
+    /// script or wording), return nil so the provider's flags are kept.
+    private static func repairedFlags(
+        units rawUnits: [String],
+        original: [Bool],
+        lineText: String?
+    ) -> [Bool]? {
+        guard let lineText, !lineText.isEmpty else { return nil }
+        var flags = original
+        var cursor = lineText.startIndex
+        var matched = 0
+        var usable = 0
+
+        for index in rawUnits.indices {
+            let unit = rawUnits[index].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !unit.isEmpty else { continue }
+            usable += 1
+            while cursor < lineText.endIndex, lineText[cursor].isWhitespace {
+                cursor = lineText.index(after: cursor)
+            }
+            guard cursor < lineText.endIndex else { break }
+            let range = lineText.range(
+                of: unit,
+                options: [.caseInsensitive, .anchored],
+                range: cursor..<lineText.endIndex
+            ) ?? lineText.range(
+                of: unit,
+                options: [.caseInsensitive],
+                range: cursor..<lineText.endIndex
+            )
+            guard let range else { continue }
+            matched += 1
+            cursor = range.upperBound
+            flags[index] = cursor < lineText.endIndex && !lineText[cursor].isWhitespace
+        }
+
+        guard usable > 0, matched * 2 >= usable else { return nil }
+        if let last = rawUnits.indices.last(where: {
+            !rawUnits[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) {
+            flags[last] = false
+        }
+        return flags
+    }
+
     /// 整行文本 —— Spotify 那一行显示的就是它。
-    static func joined(_ syllables: [SLObjPackValue]) -> String {
+    static func joined(_ syllables: [SLObjPackValue], lineText: String? = nil) -> String {
+        let rawPieces = syllables.map { $0["Text"]?.stringValue ?? "" }
+        let originals = syllables.map { $0["IsPartOfWord"]?.boolValue ?? false }
+        let repaired = repairedFlags(units: rawPieces, original: originals, lineText: lineText)
+        let flags = repaired ?? originals
         var text = ""
         var previousIsPartOfWord = false
-        for syllable in syllables {
-            guard let piece = syllable["Text"]?.stringValue else { continue }
+        for (index, syllable) in syllables.enumerated() {
+            guard let rawPiece = syllable["Text"]?.stringValue else { continue }
+            let piece = repaired == nil
+                ? rawPiece
+                : rawPiece.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty && !previousIsPartOfWord {
                 text += " "
             }
             text += piece
-            previousIsPartOfWord = syllable["IsPartOfWord"]?.boolValue ?? false
+            previousIsPartOfWord = flags[index]
         }
         return text
     }
@@ -44,15 +112,22 @@ enum SpicySyllableText {
     ///
     /// ⚠️ 词与词之间的空格前缀**必须**用与 `joined` 同一套判据，否则逐字高亮的位置
     /// 会跟整行文本对不上（一个字错位，整行高亮就跟着错）。
-    static func words(_ syllables: [SLObjPackValue]) -> [LyricsWordDto] {
+    static func words(_ syllables: [SLObjPackValue], lineText: String? = nil) -> [LyricsWordDto] {
+        let rawPieces = syllables.map { $0["Text"]?.stringValue ?? "" }
+        let originals = syllables.map { $0["IsPartOfWord"]?.boolValue ?? false }
+        let repaired = repairedFlags(units: rawPieces, original: originals, lineText: lineText)
+        let flags = repaired ?? originals
         var words: [LyricsWordDto] = []
         var previousIsPartOfWord = false
-        for syllable in syllables {
-            guard let piece = syllable["Text"]?.stringValue else { continue }
+        for (index, syllable) in syllables.enumerated() {
+            guard let rawPiece = syllable["Text"]?.stringValue else { continue }
+            let piece = repaired == nil
+                ? rawPiece
+                : rawPiece.trimmingCharacters(in: .whitespacesAndNewlines)
             let isBlank = piece.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if !isBlank {
-                let start = syllable["StartTime"]?.doubleValue.map { Int($0 * 1000) }
-                let end = syllable["EndTime"]?.doubleValue.map { Int($0 * 1000) }
+                let start = safeMs(fromSeconds: syllable["StartTime"]?.doubleValue)
+                let end = safeMs(fromSeconds: syllable["EndTime"]?.doubleValue)
                 let needsSpace = !words.isEmpty && !previousIsPartOfWord
                 words.append(
                     LyricsWordDto(
@@ -62,7 +137,7 @@ enum SpicySyllableText {
                     )
                 )
             }
-            previousIsPartOfWord = syllable["IsPartOfWord"]?.boolValue ?? false
+            previousIsPartOfWord = flags[index]
         }
         return words
     }
@@ -74,10 +149,14 @@ enum SpicySyllableText {
     /// 所以分写必须跟着转写那位走，不能复用 `IsPartOfWord`。
     ///
     /// 任何一个非空白音节缺转写就返回 nil：宁可整行退回本地转换，也不把半行当官方那份。
-    static func romanization(_ syllables: [SLObjPackValue]) -> String? {
+    static func romanization(_ syllables: [SLObjPackValue], lineText: String? = nil) -> String? {
+        let originals = syllables.map { transliterationContinues(after: $0) }
+        let units = syllables.map { transliteration(of: $0) ?? "" }
+        let repaired = repairedFlags(units: units, original: originals, lineText: lineText)
+        let flags = repaired ?? originals
         var text = ""
         var previousContinues = false
-        for syllable in syllables {
+        for (index, syllable) in syllables.enumerated() {
             guard let piece = syllable["Text"]?.stringValue else { continue }
             let isBlank = piece.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if !isBlank {
@@ -85,9 +164,11 @@ enum SpicySyllableText {
                 if !text.isEmpty && !previousContinues {
                     text += " "
                 }
-                text += transliteration
+                text += repaired == nil
+                    ? transliteration
+                    : transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            previousContinues = transliterationContinues(after: syllable)
+            previousContinues = flags[index]
         }
         return text.isEmpty ? nil : text
     }
@@ -96,18 +177,25 @@ enum SpicySyllableText {
     ///
     /// 前导空格落在「新词」上（判据同上，只看前一个音节的 `TransliteratedIsPartOfWord`）。
     /// 缺任一非空白音节的转写 ⇒ nil（组数再对也不采用半份）。
-    static func romanizationWords(_ syllables: [SLObjPackValue]) -> [String]? {
+    static func romanizationWords(_ syllables: [SLObjPackValue], lineText: String? = nil) -> [String]? {
+        let originals = syllables.map { transliterationContinues(after: $0) }
+        let units = syllables.map { transliteration(of: $0) ?? "" }
+        let repaired = repairedFlags(units: units, original: originals, lineText: lineText)
+        let flags = repaired ?? originals
         var groups: [String] = []
         var previousContinues = false
-        for syllable in syllables {
+        for (index, syllable) in syllables.enumerated() {
             guard let piece = syllable["Text"]?.stringValue else { continue }
             let isBlank = piece.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if !isBlank {
                 guard let transliteration = transliteration(of: syllable) else { return nil }
                 let needsSpace = !groups.isEmpty && !previousContinues
-                groups.append((needsSpace ? " " : "") + transliteration)
+                let resolved = repaired == nil
+                    ? transliteration
+                    : transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
+                groups.append((needsSpace ? " " : "") + resolved)
             }
-            previousContinues = transliterationContinues(after: syllable)
+            previousContinues = flags[index]
         }
         return groups.isEmpty ? nil : groups
     }

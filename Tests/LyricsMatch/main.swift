@@ -54,6 +54,30 @@ require(LyricsMatch.sameArtist("周杰倫", "Jay Chou (周杰倫)"), "ours conta
 require(LyricsMatch.sameArtist("米津玄師 feat. 菅田将暉", "米津玄師"), "a collaboration credit matches its lead")
 require(LyricsMatch.sameArtist("", "周杰倫") == false, "empty credit never matches")
 require(LyricsMatch.sameArtist("周杰倫", "") == false, "empty artist never matches")
+// 本地化 / 罗马字变体：共享足够多的词就能认出来（至少 2 个词，且 ≥ 较小一方的 75%）。
+require(
+    LyricsMatch.sameArtist(
+        "J SOUL BROTHERS III from EXILE TRIBE",
+        "三代目 J SOUL BROTHERS from EXILE TRIBE"
+    ),
+    "a localized/romanized group name with high word overlap matches"
+)
+require(
+    LyricsMatch.sameArtist(
+        "三代目 J SOUL BROTHERS from EXILE TRIBE",
+        "J SOUL BROTHERS III from EXILE TRIBE"
+    ),
+    "the overlap match is symmetric"
+)
+// 只共享一个冠词或完全不同的名字仍然拒绝 —— 不能为了本地化把错配放进来。
+require(
+    LyricsMatch.sameArtist("Taylor Dayne", "Taylor Swift") == false,
+    "one shared first name is not enough"
+)
+require(
+    LyricsMatch.sameArtist("The Chainsmokers", "The Weeknd") == false,
+    "a shared article alone is not enough"
+)
 
 // MARK: - lengthMatches：缺数据不否决
 

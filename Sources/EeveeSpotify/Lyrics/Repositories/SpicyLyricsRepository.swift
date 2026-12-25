@@ -294,13 +294,16 @@ class SpicyLyricsRepository: LyricsRepository {
                   let lead = entry["Lead"] else { continue }
 
             let syllables = lead["Syllables"]?.arrayValue ?? []
+            let providerText = Self.nonEmpty(lead["Text"]?.stringValue)
+            let providerRomanization = Self.nonEmpty(lead["TransliteratedText"]?.stringValue)
             let lineText: String
             var words: [LyricsWordDto]? = nil
             if !syllables.isEmpty {
                 // 拼接规则整体住在 `SpicySyllableText` 里（含「IsPartOfWord 是前瞻的」
-                // 那条坑）。这里只负责取数据，不重复一份规则。
-                lineText = SpicySyllableText.joined(syllables)
-                words = preserveWords ? SpicySyllableText.words(syllables) : nil
+                // 那条坑）。这里只负责取数据，不重复一份规则。提供方自己的
+                // `Text` 是词边界出问题时用来校准的原文（见 `repairedFlags`）。
+                lineText = SpicySyllableText.joined(syllables, lineText: providerText)
+                words = preserveWords ? SpicySyllableText.words(syllables, lineText: providerText) : nil
             } else if let text = lead["Text"]?.stringValue {
                 lineText = text
             } else {
@@ -313,19 +316,19 @@ class SpicyLyricsRepository: LyricsRepository {
                 continue
             }
 
-            let offsetMs = lead["StartTime"]?.doubleValue.map { Int($0 * 1000) }
+            let offsetMs = SpicySyllableText.safeMs(fromSeconds: lead["StartTime"]?.doubleValue)
             var line = LyricsLineDto(content: lineText, offsetMs: offsetMs, words: words)
 
             // 转写：音节级优先（逐词那一行要它）；音节级缺了才退整组那份。
             lineRomanizations.append(
-                SpicySyllableText.romanization(syllables)
-                    ?? Self.nonEmpty(lead["TransliteratedText"]?.stringValue)
+                SpicySyllableText.romanization(syllables, lineText: providerRomanization)
+                    ?? providerRomanization
                     ?? ""
             )
 
             // 逐词罗马字：组数必须与词数一致，否则那一行退回静态画法。
             if let words,
-               let groups = SpicySyllableText.romanizationWords(syllables),
+               let groups = SpicySyllableText.romanizationWords(syllables, lineText: providerRomanization),
                groups.count == words.count {
                 romanizedWordGroups.append(groups)
             } else {
@@ -389,7 +392,7 @@ class SpicyLyricsRepository: LyricsRepository {
 
             var line = LyricsLineDto(
                 content: text,
-                offsetMs: startTime.map { Int($0 * 1000) }
+                offsetMs: SpicySyllableText.safeMs(fromSeconds: startTime)
             )
             lineRomanizations.append(
                 Self.nonEmpty(lead?["TransliteratedText"]?.stringValue)

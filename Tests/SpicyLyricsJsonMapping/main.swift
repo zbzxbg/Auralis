@@ -188,6 +188,38 @@ require(
     "空白音节不该把实词吞掉"
 )
 
+// Some sources time characters/syllables but mark every unit as a whole word.
+// The line's own text still knows where the spaces belong: repair the flags
+// from it instead of splitting every syllable.
+let brokenFlags = syllableValues(
+    #"""
+    [{"Text":"how","IsPartOfWord":false,"StartTime":10.0,"EndTime":10.2},
+     {"Text":"I'm","IsPartOfWord":false,"StartTime":10.2,"EndTime":10.4},
+     {"Text":"feel","IsPartOfWord":false,"StartTime":10.4,"EndTime":10.6},
+     {"Text":"in'","IsPartOfWord":false,"StartTime":10.6,"EndTime":10.8}]
+    """#
+)
+require(
+    SpicySyllableText.joined(brokenFlags, lineText: "how I'm feelin'") == "how I'm feelin'",
+    "all-false flags are rebuilt from the provider line text"
+)
+require(
+    SpicySyllableText.words(brokenFlags, lineText: "how I'm feelin'").map(\.text)
+        == ["how", " I'm", " feel", "in'"],
+    "word boundaries rebuilt from the line text match the normal shape"
+)
+require(
+    SpicySyllableText.words(brokenFlags, lineText: "how I'm feelin'").map(\.text).joined()
+        == SpicySyllableText.joined(brokenFlags, lineText: "how I'm feelin'"),
+    "repaired words and joined still use the same boundaries"
+)
+// A line in another script cannot be aligned: keep the provider's flags.
+require(
+    SpicySyllableText.words(brokenFlags, lineText: "全然違う行").map(\.text)
+        == SpicySyllableText.words(brokenFlags).map(\.text),
+    "an unusable line text leaves the provider flags alone"
+)
+
 // MARK: - 官方转写（`TransliteratedText`）：同样前瞻，但跟着转写那位走
 //
 // `TransliteratedIsPartOfWord` 与 `IsPartOfWord` 是两套标志：日文原文没有空格、罗马字有，
@@ -212,6 +244,23 @@ require(
     SpicySyllableText.romanizationWords(transliteratedLongEnough)?.count
         == SpicySyllableText.words(transliteratedLongEnough).count,
     "转写组数必须与词数一致（显示层按这个挂逐词）"
+)
+let brokenTransliteration = syllableValues(
+    #"""
+    [{"Text":"how","IsPartOfWord":false,"TransliteratedText":"how","TransliteratedIsPartOfWord":false},
+     {"Text":"I'm","IsPartOfWord":false,"TransliteratedText":"I'm","TransliteratedIsPartOfWord":false},
+     {"Text":"feel","IsPartOfWord":false,"TransliteratedText":"feel","TransliteratedIsPartOfWord":false},
+     {"Text":"in'","IsPartOfWord":false,"TransliteratedText":"in'","TransliteratedIsPartOfWord":false}]
+    """#
+)
+require(
+    SpicySyllableText.romanization(brokenTransliteration, lineText: "how I'm feelin'") == "how I'm feelin'",
+    "all-false transliteration flags are repaired from TransliteratedText"
+)
+require(
+    SpicySyllableText.romanizationWords(brokenTransliteration, lineText: "how I'm feelin'")
+        == ["how", " I'm", " feel", "in'"],
+    "repaired transliteration groups follow the same boundaries"
 )
 
 // 日文一行：一个词一个音节，转写是一个整词（没有原文空格可复用）。
@@ -326,5 +375,18 @@ require(dangerous[0].url == nil, "非 http(s) 的 url 必须丢掉")
 // provider 本身（协议里"永远要写出回答的 provider"那一半）。
 require(SpicyLyricsAttribution.providerName == "Spicy Lyrics", "provider 名")
 require(SpicyLyricsAttribution.providerURL?.host == "spicylyrics.org", "provider 站点")
+
+// MARK: - Provider times are untrusted JSON
+//
+// `Int(Double.nan)` / `Int(1e300)` traps. The parser is fed third-party
+// responses, so every seconds -> milliseconds conversion goes through the
+// bounded helper.
+require(SpicySyllableText.safeMs(fromSeconds: 19.794) == 19_794, "normal time")
+require(SpicySyllableText.safeMs(fromSeconds: 0) == 0, "zero time")
+require(SpicySyllableText.safeMs(fromSeconds: -1) == 0, "negative time clamps to zero")
+require(SpicySyllableText.safeMs(fromSeconds: .nan) == nil, "NaN is rejected")
+require(SpicySyllableText.safeMs(fromSeconds: .infinity) == nil, "infinity is rejected")
+require(SpicySyllableText.safeMs(fromSeconds: 1e300) == Int(Int32.max), "huge time is clamped")
+require(SpicySyllableText.safeMs(fromSeconds: nil) == nil, "missing time stays missing")
 
 print("SpicyLyricsJsonMapping tests passed")

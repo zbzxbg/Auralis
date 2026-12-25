@@ -10,9 +10,9 @@ import Foundation
 ///   "lyricsUrl", "timing_type": "word" | "line" | "none"}], "total": N}
 /// → 再 GET `lyricsUrl` 拿 TTML 正文（实际就是 `https://lrc.red/s/<isrc>.ttml`）
 ///
-/// 不带参数打根路径时服务回 `{"detail":"provide one of: q / isrc / track(+artist)"}`，
-/// 这就是它的接口说明。它接受 `isrc=`，但 `LyricsSearchQuery` 里没有 ISRC
-/// （Spotify 的播放器元数据不保证带），所以这里只走名字搜索。
+/// 不带参数打根路径时服务回 `{"detail":"provide one of: q / isrc / track(+artist)"}`。
+/// `LyricsSearchQuery.isrc` 有值（按曲目 id 向 Web API 问到的）时先按 `isrc=`
+/// 直查；没有 ISRC 或不命中，再退回按名字搜索（本地化艺人名可 title-only 重试）。
 ///
 /// ── 为什么必须自己比标题和歌手
 /// 这个库是**模糊搜索**，一次回 20 条，里面混着大量同曲异人的翻唱；只按时长挑的话，
@@ -78,8 +78,30 @@ final class BiniLyricsRepository: LyricsRepository {
             throw LyricsError.noSuchSong
         }
 
-        let candidates = rows.compactMap { Self.candidate(from: $0) }
-        let fittingCandidates = Self.fitting(candidates, for: query)
+        var candidates = rows.compactMap { Self.candidate(from: $0) }
+
+        // The catalogue indexes romanized artist names, so a localized name
+        // (レディー・ガガ / ブルーノ・マーズ) can return zero hits. Retry by
+        // title alone; the title / artist / duration checks below still decide
+        // which hit, if any, is this recording.
+        if candidates.isEmpty, artist.contains(where: { !$0.isASCII }) {
+            writeDebugLog("[LRC] no hits with localized artist \(artist), retrying title-only")
+            if let retryURL = Self.searchURL(title: title, artist: "", query: query),
+               let retryPayload = LyricsSourceHTTP.getJSON(retryURL, tag: "LRC"),
+               let retryRows = LyricsSourceHTTP.dig(retryPayload, ["results"]) as? [Any] {
+                candidates = retryRows.compactMap { Self.candidate(from: $0) }
+            }
+        }
+
+        var fittingCandidates = Self.fitting(candidates, for: query)
+        if fittingCandidates.isEmpty {
+            fittingCandidates = Self.localizedArtistFallback(candidates, for: query)
+            if !fittingCandidates.isEmpty {
+                writeDebugLog(
+                    "[LRC] localized artist \(artist): accepted \(fittingCandidates.count) title + duration hit(s)"
+                )
+            }
+        }
         guard let pick = fittingCandidates.first else {
             writeDebugLog(
                 "[LRC] \"\(title)\" — \(artist): \(candidates.count) candidate(s),"
@@ -136,9 +158,12 @@ final class BiniLyricsRepository: LyricsRepository {
     /// 接口认 `isrc=`（不带参数打根路径时它自己会回 `provide one of: q / isrc /
     /// track(+artist)`），回包形状与按名字搜**完全一样**，所以候选处理走同一套。
     ///
-    /// ⚠️ 这里**不跑** `fitting` 那三道闸：ISRC 相等就是同一条录音，再拿标题去比
-    /// 只会因为一个后缀把它挡掉。但 `timing_type` 那一档排序照旧（同一份录音可能有
-    /// 逐字与逐行两条记录）。
+    /// ISRC 相等就是同一条录音，但这不代表它可以无视记录自己的名字：回包里的
+    /// 标题必须与目标一致，而且 **艺人匹配 或 ISRC 仍相等** 至少成立一个。
+    /// 前者挡住“ISRC 命中却回错歌”；后者照顾本地化艺人名（Spotify 写
+    /// レディー・ガガ、曲库写 Lady Gaga）——同 ISRC 加同标题已经足以确认身份。
+    ///
+    /// `timing_type` 那一档排序照旧（同一份录音可能有逐字与逐行两条记录）。
     private static func lyrics(byISRC query: LyricsSearchQuery) throws -> LyricsDto {
         guard let isrc = query.isrc?.trimmingCharacters(in: .whitespacesAndNewlines),
               !isrc.isEmpty else {
@@ -159,9 +184,15 @@ final class BiniLyricsRepository: LyricsRepository {
         }
 
         let candidates = rows.compactMap { candidate(from: $0) }
+        let verified = candidates.filter { candidate in
+            guard Self.titleVerified(candidate.trackName, for: query) else { return false }
+            let artistAgrees = LyricsMatch.sameArtist(candidate.artistName, query.primaryArtist)
+            let isrcAgrees = candidate.isrc?.caseInsensitiveCompare(isrc) == .orderedSame
+            return artistAgrees || isrcAgrees
+        }
         // 逐字优先，其次保持接口给的顺序 —— 同一份录音可能同时有逐字与逐行两条记录。
-        guard let pick = candidates.first(where: { $0.wordTimed }) ?? candidates.first else {
-            writeDebugLog("[LRC] isrc \(isrc): no candidate")
+        guard let pick = verified.first(where: { $0.wordTimed }) ?? verified.first else {
+            writeDebugLog("[LRC] isrc \(isrc): no verified candidate among \(candidates.count) hit(s)")
             throw LyricsError.noSuchSong
         }
 
@@ -185,10 +216,10 @@ final class BiniLyricsRepository: LyricsRepository {
 
     private static func searchURL(title: String, artist: String, query: LyricsSearchQuery) -> URL? {
         var components = URLComponents(string: endpoint)
-        var items = [
-            URLQueryItem(name: "track", value: title),
-            URLQueryItem(name: "artist", value: artist)
-        ]
+        var items = [URLQueryItem(name: "track", value: title)]
+        if !artist.isEmpty {
+            items.append(URLQueryItem(name: "artist", value: artist))
+        }
 
         // `duration` 是**秒**（接口的 `duration` 字段也是秒）。
         if let durationMs = query.durationMs, durationMs > 0 {
@@ -235,13 +266,30 @@ final class BiniLyricsRepository: LyricsRepository {
         )
     }
 
-    /// 过三道闸，再按 (逐字优先, 时长差更小) 排好。第一条就是最该用的那条。
-    private static func fitting(_ candidates: [Candidate], for query: LyricsSearchQuery) -> [Candidate] {
-        let wantedTitles = Set(
+    private static func wantedTitleKeys(_ query: LyricsSearchQuery) -> Set<String> {
+        Set(
             ([query.title] + query.titleVariants)
                 .map { LyricsMatch.key($0) }
                 .filter { !$0.isEmpty }
         )
+    }
+
+    /// Title identity for the verification paths (ISRC direct and the
+    /// localized-artist fallback). The normal name search keeps its stricter
+    /// `titlesMatch`; here a single suffix such as "- Remastered 2011" must
+    /// not throw away a record that the ISRC says is the same recording.
+    private static func titleVerified(_ candidateTitle: String, for query: LyricsSearchQuery) -> Bool {
+        if Self.titlesMatch(LyricsMatch.key(candidateTitle), wanted: wantedTitleKeys(query)) {
+            return true
+        }
+        return ([query.title] + query.titleVariants).contains {
+            LyricsMatch.sameRecording(candidateTitle, $0)
+        }
+    }
+
+    /// 过三道闸，再按 (逐字优先, 时长差更小) 排好。第一条就是最该用的那条。
+    private static func fitting(_ candidates: [Candidate], for query: LyricsSearchQuery) -> [Candidate] {
+        let wantedTitles = wantedTitleKeys(query)
         let artists = query.allArtistNames
         let trackMs = query.durationMs
 
@@ -260,6 +308,29 @@ final class BiniLyricsRepository: LyricsRepository {
             )
         }
 
+        return passing.sorted { lhs, rhs in
+            if lhs.wordTimed != rhs.wordTimed { return lhs.wordTimed }
+            return offset(lhs, trackMs) < offset(rhs, trackMs)
+        }
+    }
+
+    /// Last resort for a localized artist name the catalogue only knows in
+    /// romanized form (レディー・ガガ vs Lady Gaga). The name cannot match by
+    /// words at all, so accept a title match only when the query artist is
+    /// genuinely non-ASCII and the duration is within 3 seconds. A same-title
+    /// cover by somebody else is normally a different length and still fails;
+    /// this gate only runs after the normal three checks found nothing.
+    private static func localizedArtistFallback(
+        _ candidates: [Candidate],
+        for query: LyricsSearchQuery
+    ) -> [Candidate] {
+        guard query.primaryArtist.contains(where: { !$0.isASCII }),
+              let trackMs = query.durationMs, trackMs > 0 else { return [] }
+        let passing = candidates.filter { candidate in
+            guard Self.titleVerified(candidate.trackName, for: query),
+                  let seconds = candidate.seconds else { return false }
+            return abs(seconds * 1000 - trackMs) <= 3_000
+        }
         return passing.sorted { lhs, rhs in
             if lhs.wordTimed != rhs.wordTimed { return lhs.wordTimed }
             return offset(lhs, trackMs) < offset(rhs, trackMs)
