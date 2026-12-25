@@ -4,6 +4,9 @@
 
 #import "fishhook.h"
 
+// SpeedPitch's rebinder (SpeedPitch/Rebind.m), so AudioTap can limit its own rebind to Spotify's image.
+void *AuralisSpotifyImageHeader(intptr_t *slide);
+
 // 探针的 hook 装在这里：**fishhook 重绑符号指针**，不改代码页。
 //
 // 为什么不能 inline hook：`AudioUnitSetProperty` / `AudioOutputUnitStart` 在系统 framework
@@ -188,7 +191,21 @@ int AuralisAudioTapInstallHooks(void) {
             (void **)&AuralisOrigAudioOutputUnitStart
         },
     };
-    int result = rebind_symbols(rebindings, sizeof(rebindings) / sizeof(rebindings[0]));
+
+    // Only Spotify's image. `rebind_symbols` walks every loaded image and, for each slot it
+    // changes, writes that slot's old value back to `replaced`. Auralis itself imports
+    // AudioUnitSetProperty (TimePitch), and SpeedPitch has already repointed Spotify's slots to
+    // its own wrapper. An all-image rebind would overwrite `AuralisOrigAudioUnitSetProperty`
+    // with Auralis' slot (the raw system function) -> AudioTap would call the system function
+    // directly and SpeedPitch would never see Spotify's connection: tapped() stays false and
+    // the speed slider is permanently unavailable. Limit the rebind to the one image whose
+    // calls both hooks want, so the chain stays Spotify -> AudioTap -> SpeedPitch -> system.
+    intptr_t slide = 0;
+    void *spotify = AuralisSpotifyImageHeader(&slide);
+    if (spotify == NULL) {
+        return 0;
+    }
+    int result = rebind_symbols_image(spotify, slide, rebindings, sizeof(rebindings) / sizeof(rebindings[0]));
     if (result != 0) {
         return -1;
     }

@@ -11,6 +11,10 @@
 // YES when a slot for `symbol` (no leading underscore) was repointed; `original` gets what the first held.
 BOOL AuralisRebindImport(const char *symbol, void *replacement, void **original);
 
+// Spotify's Mach-O image and its slide. Other rebinders use this to touch only Spotify's import slots: rebinding
+// Auralis' own slots as well would make them the "original" function and take the tweak's hooks out of Spotify's chain.
+void *AuralisSpotifyImageHeader(intptr_t *slide);
+
 // where the import page can't be written (Dopamine, iOS 17.5.1): hooks the function itself with the jailbreak's
 // MSHookFunction. every caller then comes through, so `replacement` hands non-Spotify callers to `original`,
 // which must be NULL before. NO without a jailbreak.

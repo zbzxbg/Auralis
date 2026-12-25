@@ -954,14 +954,13 @@ struct Auralis: Tweak {
             // 变速变调：引擎必须在 Spotify 建好自己的音频图**之前**装（已经建好的连接要等下一次
             // 建连才被接管）。
             //
-            // ⚠️ **必须先于 AudioTapService**：AudioTap 的 fishhook 是在后台队列上装的，
-            // 而它和 SpeedPitch 都要重绑 `AudioUnitSetProperty` / `AudioOutputUnitStart`。
-            // 两条安装并发时会出现「fishhook 记下的是原始函数、随后却把重绑写回」的交错：
-            // SpeedPitch 的 `setProperty` 从此不在链上，Spotify 的 `MakeConnection` 一次也
-            // 收不到 ⇒ `output->source` 恒为 NULL、`tapped()` 恒为 false，速度滑杆永久停在
-            // 「开始播放后即可调整」。SpeedPitch 同步装完后再起 AudioTap 的异步安装，
-            // fishhook 读到的"重绑前指针"就是 SpeedPitch 的实现 → 链固定为
-            // AudioTap → SpeedPitch → 系统，两边都收得到。
+            // ⚠️ 它和 AudioTap 都要重绑 `AudioUnitSetProperty` / `AudioOutputUnitStart`。
+            // AudioTap 的 fishhook 现在只改 Spotify 自己的槽（见 AudioTapProbeHooks.c），
+            // SpeedPitch 也一直只改 Spotify 的槽。先装 SpeedPitch 再让 AudioTap 在它上面串一层：
+            // Spotify → AudioTap → SpeedPitch → 系统。用默认的 all-image `rebind_symbols`
+            // 会把 Auralis 自己的 TimePitch 槽也写进 AudioTap 的 original，并把
+            // SpeedPitch 从 Spotify 的调用链上摘掉（2026-12-25 真机日志：没有一条
+            // `audio: …` 行，`tapped()` 恒为 false，速度滑杆永远 unavailable）。
             SpeedPitch.activate()
             // 音频观察服务：fishhook **一个进程只装一次**，只读诊断探针与音频驱动功能
             // （封面律动 / 音乐触感）共用它；装的动作在后台队列上，不压启动窗口。

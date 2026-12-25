@@ -140,6 +140,10 @@ BOOL AuralisRebindImport(const char *symbol, void *replacement, void **original)
     return rebound;
 }
 
+void *AuralisSpotifyImageHeader(intptr_t *slide) {
+    return (void *)spotifyImage(slide);
+}
+
 #pragma mark - the jailbreak's hooker
 
 typedef void (*MSHookFunctionPointer)(void *symbol, void *replace, void **result);
