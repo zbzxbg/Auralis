@@ -36,6 +36,14 @@ private final class UserDefaultCache {
         let resolved: T
         if let cur = currentNSData {
             let decoded = try? JSONDecoder().decode(T.self, from: cur as Data)
+            if decoded == nil {
+                // A silent fallback here once turned a feature off for whole
+                // launches: the stored JSON was missing a newly added field,
+                // decode failed, and the default won with nothing in the log.
+                writeDebugLog(
+                    "[Settings] Decode failed for \(key): falling back to defaults (\(cur.length) bytes stored)"
+                )
+            }
             resolved = decoded ?? defaultValue()
         } else {
             resolved = defaultValue()

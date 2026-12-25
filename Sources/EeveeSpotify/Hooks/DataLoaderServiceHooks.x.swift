@@ -41,6 +41,8 @@ class SPTDataLoaderServiceHook: ClassHook<NSObject>, SpotifySessionDelegate {
         didCompleteWithError error: Error?
     ) {
         if let request = task.currentRequest,
+           let host = request.url?.host?.lowercased(),
+           host == "spotify.com" || host.hasSuffix(".spotify.com"),
            let headers = request.allHTTPHeaderFields,
            let auth = headers["Authorization"] ?? headers["authorization"],
            auth.hasPrefix("Bearer ") {
@@ -62,19 +64,27 @@ class SPTDataLoaderServiceHook: ClassHook<NSObject>, SpotifySessionDelegate {
             CasitaResponseProbe.flush(task, url: url)
         }
 
+        if SpotifyResponsePatcher.consumeSynthesizedLyricsTask(task) {
+            URLSessionHelper.shared.discardData(for: task)
+            return
+        }
+
         if SpotifyResponsePatcher.shouldBlock(url) {
+            URLSessionHelper.shared.discardData(for: task)
             orig.URLSession(session, dataTask: task, didReceiveData: SpotifyResponsePatcher.blockedResponseData(for: url))
             orig.URLSession(session, task: task, didCompleteWithError: nil)
             return
         }
 
         // 304 already served — suppress the second completion.
-        if SpotifyResponsePatcher.consumeCustomizeTask(task.taskIdentifier) {
+        if SpotifyResponsePatcher.consumeCustomizeTask(task) {
+            URLSessionHelper.shared.discardData(for: task)
             orig.URLSession(session, task: task, didCompleteWithError: nil)
             return
         }
 
         guard error == nil, SpotifyResponsePatcher.shouldModify(url) else {
+            URLSessionHelper.shared.discardData(for: task)
             orig.URLSession(session, task: task, didCompleteWithError: error)
             return
         }
@@ -246,7 +256,7 @@ class SPTDataLoaderServiceHook: ClassHook<NSObject>, SpotifySessionDelegate {
             writeDebugLog("[DL] customize 304 -> replaying \(replay.source), \(cached.count) bytes")
             orig.URLSession(session, dataTask: task, didReceiveResponse: synthetic, completionHandler: handler)
             orig.URLSession(session, dataTask: task, didReceiveData: cached)
-            SpotifyResponsePatcher.markCustomizeTaskHandled(task.taskIdentifier)
+            SpotifyResponsePatcher.markCustomizeTaskHandled(task)
             return
         }
 
@@ -289,19 +299,23 @@ class SPTDataLoaderServiceHook: ClassHook<NSObject>, SpotifySessionDelegate {
 
             guard let lyricsData = payload else {
                 // 连占位都构造不出来（序列化失败，几乎不可能）——只能放行原始响应。
-                handler(.allow)
-                orig.URLSession(session, dataTask: task, didReceiveResponse: response, completionHandler: { _ in })
+                DispatchQueue.main.async { [self] in
+                    orig.URLSession(session, dataTask: task, didReceiveResponse: response, completionHandler: handler)
+                }
                 return
             }
 
             guard let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "2.0", headerFields: [:]) else {
-                handler(.allow)
-                orig.URLSession(session, dataTask: task, didReceiveResponse: response, completionHandler: { _ in })
+                DispatchQueue.main.async { [self] in
+                    orig.URLSession(session, dataTask: task, didReceiveResponse: response, completionHandler: handler)
+                }
                 return
             }
 
             DispatchQueue.main.async { [self] in
-                orig.URLSession(session, dataTask: task, didReceiveResponse: ok, completionHandler: handler)
+                SpotifyResponsePatcher.markSynthesizedLyricsTask(task)
+                handler(.cancel)
+                orig.URLSession(session, dataTask: task, didReceiveResponse: ok, completionHandler: { _ in })
                 orig.URLSession(session, dataTask: task, didReceiveData: lyricsData)
                 orig.URLSession(session, task: task, didCompleteWithError: nil)
             }

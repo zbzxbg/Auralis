@@ -192,10 +192,6 @@ enum CleanShareLinks {
         if let url = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSURL.self, from: data) {
             return url as URL
         }
-        if let object = try? NSKeyedUnarchiver.unarchiveTopLevelObjectWithData(data),
-           let url = object as? URL {
-            return url
-        }
         return nil
     }
 }

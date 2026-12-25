@@ -176,7 +176,7 @@ struct LyricsDto {
                     // （这不是罗马化：日文/中文正文里没有可大写的拉丁字母时它是恒等变换，
                     // 而 `romanizedForWordByWordIfEnabled` 对罗马字自己也会做同一步。）
                     $0.content = line.content.capitalizingFirstLetterIfAlphabetic()
-                    $0.offsetMs = Int32(line.offsetMs ?? 0)
+                    $0.offsetMs = Int32(clamping: line.offsetMs ?? 0)
                 }
             }
         }

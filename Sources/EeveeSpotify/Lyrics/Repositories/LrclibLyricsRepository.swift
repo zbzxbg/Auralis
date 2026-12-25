@@ -16,10 +16,10 @@ import Foundation
 // 取词语义（instrumental 的 `isInstrumental` 标记、逐条调试日志、plainLyrics 缺失即
 // `decodingError`）**保持本仓库原样**，没有跟着上游改（见下面 `getLyrics` 里的说明）。
 private class LrclibTLSDelegate: NSObject, URLSessionTaskDelegate {
-    let expectedHost: String
+    private let fallbackHost: String
 
-    init(expectedHost: String) {
-        self.expectedHost = expectedHost
+    init(fallbackHost: String) {
+        self.fallbackHost = fallbackHost
     }
 
     func urlSession(
@@ -33,6 +33,13 @@ private class LrclibTLSDelegate: NSObject, URLSessionTaskDelegate {
             completionHandler(.performDefaultHandling, nil)
             return
         }
+
+        // Follow the host the request actually asked for. The delegate is
+        // created once with the initial URL, while the IPv4-direct retry
+        // changes the URL host and keeps the original name in the Host header.
+        let expectedHost = task.originalRequest?.value(forHTTPHeaderField: "Host")
+            ?? task.originalRequest?.url?.host
+            ?? fallbackHost
 
         // Build a fresh trust object from the peer's certificate chain, evaluated
         // against the original hostname. Re-using and mutating the trust object
@@ -118,11 +125,16 @@ private func resolveIPv4(_ host: String) -> String? {
 }
 
 class LrclibLyricsRepository: LyricsRepository {
-    var apiUrl: String
+    private let apiUrlLock = NSLock()
+    private var _apiUrl: String
+    var apiUrl: String {
+        get { apiUrlLock.lock(); defer { apiUrlLock.unlock() }; return _apiUrl }
+        set { apiUrlLock.lock(); defer { apiUrlLock.unlock() }; _apiUrl = newValue }
+    }
     private let session: URLSession
 
     private init(apiUrl: String) {
-        self.apiUrl = apiUrl
+        self._apiUrl = apiUrl
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpAdditionalHeaders = [
@@ -135,17 +147,12 @@ class LrclibLyricsRepository: LyricsRepository {
         configuration.allowsConstrainedNetworkAccess = true
         configuration.waitsForConnectivity = false
 
-        if let host = URL(string: apiUrl)?.host {
-            session = URLSession(
-                configuration: configuration,
-                delegate: LrclibTLSDelegate(expectedHost: host),
-                delegateQueue: nil
-            )
-        } else {
-            // 设置页里填的 URL 解析不出 host：退回普通会话（请求会按原样子发出去，
-            // 由 `perform` 的 `guard let url` 决定要不要报错）。
-            session = URLSession(configuration: configuration)
-        }
+        let initialHost = URL(string: apiUrl)?.host ?? "lrclib.net"
+        session = URLSession(
+            configuration: configuration,
+            delegate: LrclibTLSDelegate(fallbackHost: initialHost),
+            delegateQueue: nil
+        )
     }
     
     static let originalApiUrl = "https://lrclib.net/api"
@@ -442,13 +449,23 @@ class LrclibLyricsRepository: LyricsRepository {
                 }
             }
             
-            let minute = Int(captures["minute"]!)!
-            let seconds = Float(captures["seconds"]!)!
-            let content = captures["content"]!
+            guard let minuteStr = captures["minute"],
+                  let secondsStr = captures["seconds"],
+                  let content = captures["content"],
+                  let minute = Int(minuteStr),
+                  minute >= 0, minute <= 10_000,
+                  let seconds = Double(secondsStr),
+                  seconds.isFinite, seconds >= 0, seconds <= 600_000 else {
+                return nil
+            }
+
+            let totalMs = Double(minute) * 60_000.0 + seconds * 1000.0
+            guard totalMs.isFinite else { return nil }
+            let clampedMs = Int(min(totalMs, Double(Int32.max)))
             
             return LyricsLineDto(
                 content: content.lyricsNoteIfEmpty,
-                offsetMs: Int(minute * 60 * 1000 + Int(seconds * 1000))
+                offsetMs: clampedMs
             )
         }
     }

@@ -16,8 +16,27 @@ struct WindowHelper {
     }
 
     var window: UIWindow? {
-        let windows = scenes.flatMap(\.windows)
-        return windows.first(where: { $0.isKeyWindow }) ?? windows.first
+        let orderedScenes = scenes.sorted { lhs, rhs in
+            let rank: (UIScene.ActivationState) -> Int = {
+                switch $0 {
+                case .foregroundActive: return 0
+                case .foregroundInactive: return 1
+                default: return 2
+                }
+            }
+            return rank(lhs.activationState) < rank(rhs.activationState)
+        }
+        for scene in orderedScenes {
+            if let key = scene.windows.first(where: { $0.isKeyWindow && $0.rootViewController != nil }) {
+                return key
+            }
+            if let any = scene.windows.first(where: { !$0.isHidden && $0.rootViewController != nil }) {
+                return any
+            }
+        }
+        return UIApplication.shared.windows.first(where: { $0.isKeyWindow && $0.rootViewController != nil })
+            ?? UIApplication.shared.windows.first(where: { $0.rootViewController != nil })
+            ?? UIApplication.shared.windows.first
     }
 
     var rootViewController: UIViewController? {
@@ -25,7 +44,11 @@ struct WindowHelper {
     }
 
     func present(_ viewController: UIViewController) {
-        rootViewController?.present(viewController, animated: true)
+        guard var host = rootViewController else { return }
+        while let presented = host.presentedViewController, !presented.isBeingDismissed {
+            host = presented
+        }
+        host.present(viewController, animated: true)
     }
 
     func dismissCurrentViewController() {
@@ -50,10 +73,11 @@ struct WindowHelper {
     }
 
     func findFirstViewController(_ regex: String) -> UIViewController? {
-        guard let rootView = rootViewController?.view else { return nil }
+        guard let rootView = rootViewController?.viewIfLoaded else { return nil }
         var result: UIViewController?
 
         func searchViews(_ view: UIView) {
+            if result != nil { return }
             if let viewController = self.viewController(for: view) {
                 if NSStringFromClass(type(of: viewController)) ~= regex {
                     result = viewController
@@ -63,6 +87,7 @@ struct WindowHelper {
 
             for subview in view.subviews {
                 searchViews(subview)
+                if result != nil { return }
             }
         }
 

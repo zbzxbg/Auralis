@@ -14,6 +14,8 @@ class HttpClientURLSessionHook: ClassHook<NSObject>, SpotifySessionDelegate {
         didCompleteWithError error: Error?
     ) {
         if let request = task.currentRequest,
+           let host = request.url?.host?.lowercased(),
+           host == "spotify.com" || host.hasSuffix(".spotify.com"),
            let headers = request.allHTTPHeaderFields,
            let auth = headers["Authorization"] ?? headers["authorization"],
            auth.hasPrefix("Bearer ") {
@@ -43,18 +45,26 @@ class HttpClientURLSessionHook: ClassHook<NSObject>, SpotifySessionDelegate {
             CasitaResponseProbe.flush(task, url: url)
         }
 
+        if SpotifyResponsePatcher.consumeSynthesizedLyricsTask(task) {
+            URLSessionHelper.shared.discardData(for: task)
+            return
+        }
+
         if SpotifyResponsePatcher.shouldBlock(url) {
+            URLSessionHelper.shared.discardData(for: task)
             orig.URLSession(session, dataTask: task, didReceiveData: SpotifyResponsePatcher.blockedResponseData(for: url))
             orig.URLSession(session, task: task, didCompleteWithError: nil)
             return
         }
 
-        if SpotifyResponsePatcher.consumeCustomizeTask(task.taskIdentifier) {
+        if SpotifyResponsePatcher.consumeCustomizeTask(task) {
+            URLSessionHelper.shared.discardData(for: task)
             orig.URLSession(session, task: task, didCompleteWithError: nil)
             return
         }
 
         guard error == nil, SpotifyResponsePatcher.shouldModify(url) else {
+            URLSessionHelper.shared.discardData(for: task)
             orig.URLSession(session, task: task, didCompleteWithError: error)
             return
         }
@@ -195,7 +205,7 @@ class HttpClientURLSessionHook: ClassHook<NSObject>, SpotifySessionDelegate {
             writeDebugLog("[HCUS] customize 304 -> replaying \(replay.source), \(cached.count) bytes")
             orig.URLSession(session, dataTask: task, didReceiveResponse: synthetic, completionHandler: handler)
             orig.URLSession(session, dataTask: task, didReceiveData: cached)
-            SpotifyResponsePatcher.markCustomizeTaskHandled(task.taskIdentifier)
+            SpotifyResponsePatcher.markCustomizeTaskHandled(task)
             return
         }
 
@@ -235,16 +245,21 @@ class HttpClientURLSessionHook: ClassHook<NSObject>, SpotifySessionDelegate {
 
             guard let lyricsData = payload,
                   let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "2.0", headerFields: [:]) else {
-                handler(.allow)
-                orig.URLSession(session, dataTask: task, didReceiveResponse: response, completionHandler: { _ in })
+                DispatchQueue.main.async { [self] in
+                    orig.URLSession(session, dataTask: task, didReceiveResponse: response, completionHandler: handler)
+                }
                 return
             }
 
-            orig.URLSession(session, dataTask: task, didReceiveResponse: ok, completionHandler: handler)
-            orig.URLSession(session, dataTask: task, didReceiveData: lyricsData)
-            orig.URLSession(session, task: task, didCompleteWithError: nil)
-            // 404 分支的交付时刻（与上面 200 分支同族；`hasData=` 区分"取到了词"还是"只有占位"）。
-            writeDebugLog("[HCUS] lyrics delivered to Spotify (404 synthesized as 200) - \(lyricsData.count) bytes, hasData=\(data != nil), \(String(format: "%.1f", Date().timeIntervalSince(responseStartedAt)))s since the server 404")
+            DispatchQueue.main.async { [self] in
+                SpotifyResponsePatcher.markSynthesizedLyricsTask(task)
+                handler(.cancel)
+                orig.URLSession(session, dataTask: task, didReceiveResponse: ok, completionHandler: { _ in })
+                orig.URLSession(session, dataTask: task, didReceiveData: lyricsData)
+                orig.URLSession(session, task: task, didCompleteWithError: nil)
+                // 404 分支的交付时刻（与上面 200 分支同族；`hasData=` 区分"取到了词"还是"只有占位"）。
+                writeDebugLog("[HCUS] lyrics delivered to Spotify (404 synthesized as 200) - \(lyricsData.count) bytes, hasData=\(data != nil), \(String(format: "%.1f", Date().timeIntervalSince(responseStartedAt)))s since the server 404")
+            }
         }
     }
 

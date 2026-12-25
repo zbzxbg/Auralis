@@ -56,6 +56,8 @@ class SpotifySessionDelegateBootstrapHook: ClassHook<NSObject>, SpotifySessionDe
             let request = task.currentRequest,
             let url = request.url
         else {
+            URLSessionHelper.shared.discardData(for: task)
+            orig.URLSession(session, task: task, didCompleteWithError: error)
             return
         }
         
@@ -114,6 +116,7 @@ class SpotifySessionDelegateBootstrapHook: ClassHook<NSObject>, SpotifySessionDe
             }
         }
         
+        URLSessionHelper.shared.discardData(for: task)
         orig.URLSession(session, task: task, didCompleteWithError: error)
     }
 }

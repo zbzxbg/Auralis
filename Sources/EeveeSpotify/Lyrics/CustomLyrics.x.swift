@@ -7,6 +7,29 @@
 import Orion
 import SwiftUI
 
+/// Carries the result of a source fetch across the semaphore that bridges
+/// `autoSelectLyrics` and its worker queue. The worker writes on a global
+/// queue while the caller reads here on the delegate thread; plain captured
+/// `var`s would be a data race even though the semaphore usually hides it.
+private final class LyricsFetchOutcomeBox {
+    private let lock = NSLock()
+    private var lyrics: LyricsDto?
+    private var error: Error?
+
+    func set(lyrics: LyricsDto?, error: Error?) {
+        lock.lock()
+        self.lyrics = lyrics
+        self.error = error
+        lock.unlock()
+    }
+
+    func get() -> (lyrics: LyricsDto?, error: Error?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (lyrics, error)
+    }
+}
+
 struct BaseLyricsGroup: HookGroup { }
 struct LegacyLyricsGroup: HookGroup { }
 struct ModernLyricsGroup: HookGroup { }
@@ -517,14 +540,16 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
             )
 
             let semaphore = DispatchSemaphore(value: 0)
-            var resultDto: LyricsDto?
-            var requestError: Error?
+            let outcomeBox = LyricsFetchOutcomeBox()
 
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    resultDto = try lyricsRepository(for: source).getLyrics(searchQuery, options: options)
+                    outcomeBox.set(
+                        lyrics: try lyricsRepository(for: source).getLyrics(searchQuery, options: options),
+                        error: nil
+                    )
                 } catch {
-                    requestError = error
+                    outcomeBox.set(lyrics: nil, error: error)
                 }
                 semaphore.signal()
             }
@@ -535,7 +560,8 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
                 continue
             }
 
-            if let dto = resultDto {
+            let outcome = outcomeBox.get()
+            if let dto = outcome.lyrics {
                 LyricsSourceCooldown.clear(source)
                 // 纯音乐是**结论**，不是"没有词" —— 立刻收工，不必再问后面的源：
                 // 后面的源就算答上来也不会有词，只会白花一次请求。
@@ -589,7 +615,7 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
                     )
                     if better { best = pick }
                 }
-            } else if let requestError {
+            } else if let requestError = outcome.error {
                 if requestError is LyricsRequestLimitError {
                     LyricsSourceCooldown.recordRateLimit(for: source)
                 }

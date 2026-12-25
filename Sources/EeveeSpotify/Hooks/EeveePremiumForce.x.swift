@@ -200,7 +200,8 @@ class CoreProductStateHook: ClassHook<NSObject> {
         orig.setOverrides(enableDictRewrite ? rewritePremiumDict(dict) : dict)
     }
 
-    func initWithValuesDict(_ dict: NSDictionary, scheduler: UnsafeRawPointer) -> Any {
+    func initWithValuesDict(_ dict: NSDictionary?, scheduler: UnsafeRawPointer) -> Any {
+        guard let dict else { return orig.initWithValuesDict(nil, scheduler: scheduler) }
         // 补：**初始那一次也要打**。
         //
         // 以前只有 `setOriginalValues:` / `setOverrides:` 会打 —— 于是"启动之后没再被改过"
@@ -211,15 +212,15 @@ class CoreProductStateHook: ClassHook<NSObject> {
         return orig.initWithValuesDict(d, scheduler: scheduler)
     }
 
-    func stringForKey(_ key: NSString) -> NSString? {
-        if enableDirectGetters, let forced = forcedDirectGetterString(forKey: key as String) {
+    func stringForKey(_ key: NSString?) -> NSString? {
+        if enableDirectGetters, let key, let forced = forcedDirectGetterString(forKey: key as String) {
             return forced as NSString
         }
         return orig.stringForKey(key)
     }
 
-    func objectForKeyedSubscript(_ key: NSString) -> Any? {
-        if enableDirectGetters, let forced = forcedDirectGetterString(forKey: key as String) {
+    func objectForKeyedSubscript(_ key: NSString?) -> Any? {
+        if enableDirectGetters, let key, let forced = forcedDirectGetterString(forKey: key as String) {
             return forced as NSString
         }
         return orig.objectForKeyedSubscript(key)
