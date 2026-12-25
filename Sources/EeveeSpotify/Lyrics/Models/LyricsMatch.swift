@@ -251,7 +251,7 @@ enum LyricsMatch {
         guard !name.isEmpty, !lead.isEmpty else { return false }
         if name.contains(lead) || lead.contains(name) { return true }
 
-        let candidateWords = Set(words(credited))
+        let candidateWords = Set(words(credited ?? ""))
         let wantedWords = Set(words(leadArtist(artist)))
         let overlap = candidateWords.intersection(wantedWords).count
         return overlap >= 2 && overlap * 4 >= min(candidateWords.count, wantedWords.count) * 3

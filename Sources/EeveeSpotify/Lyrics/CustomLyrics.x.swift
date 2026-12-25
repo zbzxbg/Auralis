@@ -544,10 +544,8 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
 
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    outcomeBox.set(
-                        lyrics: try lyricsRepository(for: source).getLyrics(searchQuery, options: options),
-                        error: nil
-                    )
+                    let fetched = try lyricsRepository(for: source).getLyrics(searchQuery, options: options)
+                    outcomeBox.set(lyrics: fetched, error: nil)
                 } catch {
                     outcomeBox.set(lyrics: nil, error: error)
                 }

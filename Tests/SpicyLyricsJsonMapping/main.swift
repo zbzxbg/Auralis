@@ -384,8 +384,8 @@ require(SpicyLyricsAttribution.providerURL?.host == "spicylyrics.org", "provider
 require(SpicySyllableText.safeMs(fromSeconds: 19.794) == 19_794, "normal time")
 require(SpicySyllableText.safeMs(fromSeconds: 0) == 0, "zero time")
 require(SpicySyllableText.safeMs(fromSeconds: -1) == 0, "negative time clamps to zero")
-require(SpicySyllableText.safeMs(fromSeconds: .nan) == nil, "NaN is rejected")
-require(SpicySyllableText.safeMs(fromSeconds: .infinity) == nil, "infinity is rejected")
+require(SpicySyllableText.safeMs(fromSeconds: Double.nan) == nil, "NaN is rejected")
+require(SpicySyllableText.safeMs(fromSeconds: Double.infinity) == nil, "infinity is rejected")
 require(SpicySyllableText.safeMs(fromSeconds: 1e300) == Int(Int32.max), "huge time is clamped")
 require(SpicySyllableText.safeMs(fromSeconds: nil) == nil, "missing time stays missing")
 
