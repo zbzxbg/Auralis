@@ -8,6 +8,11 @@ extension URL {
     var isPlanOverview: Bool {
         self.path.contains("GetPlanOverview")
     }
+
+    /// 9.2.10's "Your Premium" page replaced the old PlanOverview RPC.
+    var isShowValuePlanOverview: Bool {
+        self.path.contains("GetShowValuePlanOverview")
+    }
     
     var isShuffle: Bool {
         self.path.contains("shuffle")

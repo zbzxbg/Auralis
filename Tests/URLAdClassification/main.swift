@@ -18,5 +18,11 @@ require(url("https://doubleclick.net/v1/content").isAdRelated,
         "known ad hosts must be blocked")
 require(!url("https://spclient.wg.spotify.com/collection/v1/library/items").isAdRelated,
         "ordinary library endpoint must not be blocked")
+require(url("https://spclient.wg.spotify.com/pam-view-service/spotify.pam.v2.PamViewService/GetShowValuePlanOverview")
+            .isShowValuePlanOverview,
+        "Spotify 9.2.10 Your Premium show-value RPC must be recognised")
+require(!url("https://spclient.wg.spotify.com/pam-view-service/spotify.pam.v2.PamViewService/GetAvailablePlans")
+            .isShowValuePlanOverview,
+        "other pam-view-service RPCs must not be treated as Your Premium")
 
 print("URL ad classification regression tests passed")

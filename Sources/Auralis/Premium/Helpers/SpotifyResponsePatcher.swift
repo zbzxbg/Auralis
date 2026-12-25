@@ -751,7 +751,7 @@ enum SpotifyResponsePatcher {
             || (shouldPatchPremium && (
                 url.isBootstrap || url.isCustomize ||
                 url.isRemoteConfiguration || url.isAccountAttributes ||
-                url.isPremiumPlanRow || url.isPremiumBadge || url.isPlanOverview ||
+                url.isPremiumPlanRow || url.isPremiumBadge || url.isPlanOverview || url.isShowValuePlanOverview ||
                 isDAC
             ))
             || BrowsitaSectionStripper.shouldHandle(url)
@@ -812,6 +812,7 @@ enum SpotifyResponsePatcher {
         case planRow     = "PremiumPlanRow"
         case planBadge   = "YourPremiumBadge"
         case planOverview = "PlanOverview"
+        case showValuePlanOverview = "ShowValuePlanOverview"
         case dacEmpty    = "dac"
         case casitaStrip = "casitaStrip"
         case lyricsCardElement = "LyricsCardElement"
@@ -889,6 +890,9 @@ enum SpotifyResponsePatcher {
         }
         if url.isPlanOverview {
             return PatchResult(data: try getPlanOverviewData(), tag: .planOverview)
+        }
+        if url.isShowValuePlanOverview {
+            return PatchResult(data: ShowValueYourPremiumResponse.make(), tag: .showValuePlanOverview)
         }
         if url.path.lowercased().contains("/dac/view/v1/") {
             // Empty body = "no ad to render" to the DAC consumer.

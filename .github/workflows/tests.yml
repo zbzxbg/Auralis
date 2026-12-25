@@ -267,6 +267,13 @@ jobs:
                  -o url-ad-tests
           ./url-ad-tests
 
+      - name: Your Premium — 9.2.10 ShowValue response
+        run: |
+          swiftc Sources/Auralis/Premium/ShowValueYourPremiumResponse.swift \
+                 Tests/ShowValueYourPremium/main.swift \
+                 -o your-premium-response-tests
+          ./your-premium-response-tests
+
       # ── 下面这四条**本来只有 `builddeb.yml`（手动、要填 tag）会跑** ──
       #
       # 为什么必须搬到这里：本仓库没有 Mac，`builddeb.yml` 是 `workflow_dispatch` 手动的 ⇒
