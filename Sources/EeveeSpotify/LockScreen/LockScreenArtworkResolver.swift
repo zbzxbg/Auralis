@@ -44,6 +44,15 @@ final class LockScreenArtworkResolver {
     private var lastNowPlaying = ""
     private var generation: UInt64 = 0
 
+    /// The locally generated cover loop has its own cache identity: the
+    /// style (lift / rim) is part of the name, so changing a setting does
+    /// not replay an old video, while remote Canvas / Apple clips keep
+    /// sharing their style-independent key.
+    private func generatedCacheKey(base key: String) -> String? {
+        guard LockScreenArtwork.wantsGeneratedCover else { return nil }
+        return "\(key)-cover-\(LockScreenArtwork.generatedCoverStyle.tag)"
+    }
+
     private init() {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
@@ -117,6 +126,10 @@ final class LockScreenArtworkResolver {
         if let cached = AnimatedArtworkCache.preview(key: key) {
             return ArtworkImageScaling.fill(cached, to: size)
         }
+        if let generatedKey = generatedCacheKey(base: key),
+           let cached = AnimatedArtworkCache.preview(key: generatedKey) {
+            return ArtworkImageScaling.fill(cached, to: size)
+        }
         guard let still else { return nil }
         return ArtworkImageScaling.fill(still, to: size)
     }
@@ -139,6 +152,10 @@ final class LockScreenArtworkResolver {
             aspect: aspect
         )
         if let existing = AnimatedArtworkCache.existing(key: key) {
+            return existing
+        }
+        if let generatedKey = generatedCacheKey(base: key),
+           let existing = AnimatedArtworkCache.existing(key: generatedKey) {
             return existing
         }
         // 系统可能在切歌之后才来要上一首的素材；旧 artwork 对象还活着，但那首歌已经不是
@@ -266,7 +283,8 @@ final class LockScreenArtworkResolver {
         let attempts = candidates(for: aspect, from: resolved)
 
         for asset in attempts {
-            guard isCurrent(stamp), !Task.isCancelled, Date() < deadline else { return nil }
+            guard isCurrent(stamp), !Task.isCancelled else { return nil }
+            guard Date() < deadline else { break }
 
             let temporary = FileManager.default.temporaryDirectory
                 .appendingPathComponent("eevee-lockart-\(UUID().uuidString).mp4")
@@ -313,8 +331,82 @@ final class LockScreenArtworkResolver {
             }
         }
 
+        if #available(iOS 26.0, *) {
+            if let generated = await produceGeneratedCover(
+                key: key,
+                stamp: stamp,
+                title: title,
+                artist: artist,
+                aspect: aspect,
+                size: size
+            ) {
+                return generated
+            }
+        }
+
         reportMissOnce(key: key, title: title)
         return nil
+    }
+
+    /// Last fallback after Canvas and Apple Music: make a loop from the cover
+    /// that is already in the still cache (Vision lifts the subject when it
+    /// can; otherwise the whole cover drifts). The studio caches its own
+    /// output; we move the finished file into the shared animated-artwork
+    /// cache so trimming, clearing and the preview frame all use one place.
+    @available(iOS 26.0, *)
+    private func produceGeneratedCover(
+        key: String,
+        stamp: UInt64,
+        title: String,
+        artist: String,
+        aspect: LockScreenArtwork.Aspect,
+        size: CGSize
+    ) async -> URL? {
+        guard LockScreenArtwork.wantsGeneratedCover,
+              let still = cachedStill(title: title, artist: artist),
+              let generatedKey = generatedCacheKey(base: key) else { return nil }
+        guard isCurrent(stamp), !Task.isCancelled else { return nil }
+        if let existing = AnimatedArtworkCache.existing(key: generatedKey) {
+            return existing
+        }
+
+        let style = LockScreenArtwork.generatedCoverStyle
+        let studio = LockArtworkStudio(id: generatedKey, cover: still, style: style)
+        let started = Date()
+        let url: URL? = await withCheckedContinuation { (continuation: CheckedContinuation<URL?, Never>) in
+            studio.video(size: aspect.renderSize) { result in
+                continuation.resume(returning: result)
+            }
+        }
+        guard let url else {
+            writeDebugLog(
+                "[\(LockScreenArtwork.logTag)] cover loop unavailable (low power or generator failure) —"
+                    + " \(aspect.rawValue), \"\(title)\""
+            )
+            return nil
+        }
+        guard isCurrent(stamp), !Task.isCancelled else { return nil }
+
+        do {
+            let stored = try AnimatedArtworkCache.store(url, key: generatedKey)
+            await writePreview(of: stored, key: generatedKey, size: aspect.renderSize)
+            AnimatedArtworkCache.trimIfNeeded()
+
+            let bytes = (try? stored.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
+            writeDebugLog(
+                "[\(LockScreenArtwork.logTag)] generated cover \(style.tag) ready —"
+                    + " \(aspect.rawValue), \(bytes / 1024) KB in \(seconds)s,"
+                    + " asked \(Int(size.width))x\(Int(size.height)), \"\(title)\""
+            )
+            return stored
+        } catch {
+            writeDebugLog(
+                "[\(LockScreenArtwork.logTag)] generated cover failed —"
+                    + " \(aspect.rawValue), \(error.localizedDescription)"
+            )
+            return nil
+        }
     }
 
     private func download(

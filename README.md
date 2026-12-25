@@ -43,7 +43,7 @@ A derivative work based on [EeveeSpotifyReincarnated](https://github.com/Sideloa
 - Apple Music–style album, playlist and artist pages. The artist page swaps the plain name for Apple Music's designed wordmark when the catalogue carries one, and keeps the name for every other artist; Settings → Interface → Pages & library → Artist page (Artist logo).
 - A single cover for playlists instead of the four-up mosaic.
 - Liquid-glass tab bar and mini player.
-- **Animated lock screen** (iOS 26+) — a short looping video in place of the still cover: Spotify's Canvas when the track has one, Apple Music's editorial video otherwise. With neither, the lock screen keeps the still cover. Settings → Interface → Lock screen artwork.
+- **Animated lock screen** (iOS 26+) — a short looping video in place of the still cover: Spotify's Canvas when the track has one, Apple Music's editorial video otherwise. If both are unavailable, an opt-in on-device fallback can generate a loop from the cover (Vision lifts the main subject; no network video needed). Settings → Interface → Lock screen artwork.
 - **Lock screen lyrics** (iOS 26+) — the line being sung takes over the lock screen's full-screen artwork, with the next line dimmed under it. Every line is drawn once as a short clip and cached per track, so changes cost no network. Uses the same lyrics source as the in-app views. Settings → Interface → Lock screen lyrics.
 - **Listening stats** — plays and listening time are recorded on the device, with 7-day, 30-day, 1-year and all-time views plus top songs and artists. A play counts after 30 seconds; history starts when the feature first runs. Settings → Premium & playback → Listening stats.
 

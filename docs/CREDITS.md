@@ -37,6 +37,7 @@ The following projects shaped this one. Some of their code was modified to fit; 
 - The moving artwork comes from the services' own data, never from a file we ship: Spotify's **Canvas** (the `canvas.url` in track metadata, which the player only fills while Spotify's `canvas_enabled` flag is on) and Apple Music's **editorial video** (the album-level `editorialVideo` objects from `amp-api.music.apple.com`, read with the same web-player developer token credited above — Apple hangs them on albums, so a single often has none).
 - Everything that is drawn or muxed is ours: the per-line lyric clip (`LyricClipRenderer`), the crop/transcode step (`AnimatedArtworkVideo`) and the hand-rolled HLS reassembly (`HLSVideoDownloader`).
 - How a lyric clip reaches the lock screen — one clip per line, a fresh `artworkID` per line, the quarter-second GCD tick, the clock derived from elapsed time and rate, and the now-playing rewrite on each line — follows Taurus, reimplemented from scratch. See below.
+- The opt-in locally generated cover loop (`LockScreen/LockArtworkStudio.swift`) is ported from [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) (`c81316b`, GPL-3.0): Vision subject lift, the 12 s parallax loop with shadow and rim, and the HEVC writer are upstream's. In this fork it is a third fallback after Canvas and Apple Music's editorial video, with its own settings key and cache namespace.
 
 ## Taurus (PolyForm Strict 1.0.0)
 

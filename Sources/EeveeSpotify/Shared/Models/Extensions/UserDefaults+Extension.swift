@@ -29,6 +29,9 @@ extension UserDefaults {
     private static let blockRatingPromptsKey = "blockRatingPrompts"
     private static let lockScreenArtworkEnabledKey = "lockScreenAnimatedArtwork"
     private static let lockScreenArtworkCanvasKey = "lockScreenAnimatedArtworkCanvas"
+    private static let lockScreenArtworkGeneratedKey = "lockScreenAnimatedArtworkGenerated"
+    private static let lockScreenArtworkGeneratedLiftKey = "lockScreenAnimatedArtworkGeneratedLift"
+    private static let lockScreenArtworkGeneratedRimKey = "lockScreenAnimatedArtworkGeneratedRim"
     /// 锁屏全屏封面区的逐行歌词（独立于动态封面：它自己就是一对动画键的使用者）。
     private static let lockScreenLyricsKey = "lockScreenLyrics"
     private static let lockScreenWordByWordKey = "lockScreenWordByWord"
@@ -152,6 +155,9 @@ extension UserDefaults {
         blockRatingPromptsKey,
         lockScreenArtworkEnabledKey,
         lockScreenArtworkCanvasKey,
+        lockScreenArtworkGeneratedKey,
+        lockScreenArtworkGeneratedLiftKey,
+        lockScreenArtworkGeneratedRimKey,
         lockScreenLyricsKey,
         lockScreenWordByWordKey,
         sleepTimerMinutesKey,
@@ -473,6 +479,37 @@ extension UserDefaults {
         }
         set {
             container.set(newValue, forKey: lockScreenArtworkCanvasKey)
+        }
+    }
+
+    /// 用封面本地生成一段循环短片（Canvas 与 Apple Music 都没有时兜底）。
+    /// 默认关：上一版 Fill 的效果不够好，现在是显式选择开启。
+    static var lockScreenAnimatedArtworkGenerated: Bool {
+        get {
+            container.object(forKey: lockScreenArtworkGeneratedKey) as? Bool ?? false
+        }
+        set {
+            container.set(newValue, forKey: lockScreenArtworkGeneratedKey)
+        }
+    }
+
+    /// 本地生成时用 Vision 把主体从封面上抬起来；默认开。
+    static var lockScreenAnimatedArtworkGeneratedLift: Bool {
+        get {
+            container.object(forKey: lockScreenArtworkGeneratedLiftKey) as? Bool ?? true
+        }
+        set {
+            container.set(newValue, forKey: lockScreenArtworkGeneratedLiftKey)
+        }
+    }
+
+    /// 抬起的主体带一圈淡淡的封面同色轮廓光；只在抬主体时生效，默认开。
+    static var lockScreenAnimatedArtworkGeneratedRim: Bool {
+        get {
+            container.object(forKey: lockScreenArtworkGeneratedRimKey) as? Bool ?? true
+        }
+        set {
+            container.set(newValue, forKey: lockScreenArtworkGeneratedRimKey)
         }
     }
 

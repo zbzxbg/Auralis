@@ -52,6 +52,20 @@ enum LockScreenArtwork {
     /// Canvas 那条源要不要参与。总开关关着时它也不该去动账号属性。
     static var wantsCanvas: Bool { isEnabled && UserDefaults.lockScreenAnimatedArtworkCanvas }
 
+    /// 本地生成那条源要不要参与（Canvas 与 Apple Music 都没有时）。
+    static var wantsGeneratedCover: Bool {
+        isEnabled && UserDefaults.lockScreenAnimatedArtworkGenerated
+    }
+
+    /// 生成器的外观选项。轮廓光只在抬主体时才有意义。
+    static var generatedCoverStyle: GeneratedCoverStyle {
+        let lift = UserDefaults.lockScreenAnimatedArtworkGeneratedLift
+        return GeneratedCoverStyle(
+            lift: lift,
+            rim: lift && UserDefaults.lockScreenAnimatedArtworkGeneratedRim
+        )
+    }
+
     /// 缓存上限。锁屏短片都是十几秒的循环，单条通常 2–6 MB；给到 120 MB 是为了
     /// 让"最近听的一批歌"都能秒开，同时不至于把用户的 Caches 吃掉。
     static let cacheByteLimit: Int64 = 120 * 1024 * 1024
