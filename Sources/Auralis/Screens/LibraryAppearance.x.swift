@@ -206,6 +206,7 @@ enum LibraryAppearance {
     // │  ├ YourLibraryHeader.title                                    ← 标题（挪到左沿）
     // │  ├ (spacer)
     // │  ├ YourLibraryHeader.recents （这个账号上隐藏）
+    // │  ├ YourLibraryHeader.downloadCenter （9.2.10 的下载中心；不是每个账号都有）
     // │  ├ YourLibraryHeader.search
     // │  └ YourLibraryHeader.plus
     // └ YourLibraryHeaderContentFiltersView            ← 筛选 chips：原样保留，一个字不动
@@ -226,6 +227,9 @@ enum LibraryAppearance {
     /// 靠右打包的次序（读起来从左到右）；**头像排在最后 = 最右**，与 pw 的 Home/Library 一致。
     private static let headerTrailingIdentifiers = [
         "YourLibraryHeader.recents",
+        // 9.2.10 的下载中心。宽度是 40pt（其它按钮 48pt），所以必须按实际 bounds 宽度
+        // 一起打包；漏掉它时它留在原槽位，会被挪到同一位置的搜索按钮压住。
+        "YourLibraryHeader.downloadCenter",
         "YourLibraryHeader.search",
         "YourLibraryHeader.plus",
     ]
