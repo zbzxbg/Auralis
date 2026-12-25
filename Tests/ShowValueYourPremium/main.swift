@@ -29,7 +29,8 @@ private func lengthFields(_ data: Data) -> [Int: [Data]] {
         precondition(wire == 2, "field \(number) is not length-delimited")
         let length = Int(readVarint(data, &cursor))
         precondition(cursor + length <= data.count, "truncated field \(number)")
-        result[number, default: []].append(data.subdata(in: cursor..<(cursor + length)))
+        let start = data.startIndex + cursor
+        result[number, default: []].append(Data(data[start..<(start + length)]))
         cursor += length
     }
     return result
