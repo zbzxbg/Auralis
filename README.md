@@ -5,8 +5,6 @@
 An independently maintained Spotify experience layer for iOS.
 
 > Formerly known as **EeveeSpotifyEvolved**. Auralis has its own brand,
-> product direction and maintenance process while retaining the required
-> GPL-3.0 notices and upstream attribution.
 
 [![iOS](https://img.shields.io/badge/iOS-16.1%2B-000000?style=for-the-badge&logo=ios&logoColor=white)](#requirements)
 [![Spotify](https://img.shields.io/badge/Spotify-9.2.2%20%7C%209.2.6-1ED760?style=for-the-badge&logo=spotify&logoColor=white)](#requirements)
