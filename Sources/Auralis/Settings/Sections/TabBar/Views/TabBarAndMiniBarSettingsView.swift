@@ -43,6 +43,7 @@ struct TabBarAndMiniBarSettingsView: View {
         var tabBarHideLabels = UserDefaults.tabBarHideLabels
         var tabBarHideCreate = UserDefaults.tabBarHideCreate
         var tabBarSystemGlass = UserDefaults.tabBarSystemGlass
+        var tabBarCollapseOnScroll = UserDefaults.tabBarCollapseOnScroll
         var miniBarGlass = UserDefaults.miniBarGlass
         var miniBarRoundArtwork = UserDefaults.miniBarRoundArtwork
     }
@@ -108,6 +109,19 @@ struct TabBarAndMiniBarSettingsView: View {
                     }
                 )
                 .disabled(!GlassLayout.isEligible)
+
+                Toggle(
+                    "tab_bar_collapse_on_scroll".localized,
+                    isOn: settingsShadowBinding($shadow.tabBarCollapseOnScroll) { value in
+                        UserDefaults.tabBarCollapseOnScroll = value
+                        onMainThreadSync { TabBarDockCollapse.settingsDidChange() }
+                    }
+                )
+                .disabled(
+                    !GlassCapsule.hasSystemGlass
+                        || UIDevice.current.isIpad
+                        || !GlassLayout.tabBarSystemGlassEnabled
+                )
             }
 
             // 迷你播放条：点名要的。
@@ -205,6 +219,7 @@ struct TabBarAndMiniBarSettingsView: View {
                     // 重置把值改回默认之后，页底的「立即重启」负责落地。
                     TabBarGlassPlate.refreshCreateTabVisibility()
                     MiniBarGlassPlate.reconcileNow()
+                    onMainThreadSync { TabBarDockCollapse.settingsDidChange() }
                 }
             )
         }
@@ -221,6 +236,7 @@ struct TabBarAndMiniBarSettingsView: View {
         "tabBarSystemGlass",
         "tabBarHideLabels",
         "tabBarHideCreate",
+        "tabBarCollapseOnScroll",
         "miniBarGlass",
         "miniBarRoundArtwork",
     ]

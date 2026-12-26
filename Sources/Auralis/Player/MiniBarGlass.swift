@@ -47,6 +47,10 @@ enum MiniBarGlassPlate {
 
     /// 兜底守卫盯的那一个内容视图（`reconcileCoverColor` 用；weak，视图换掉自动失效）。
     private static weak var colorGuardTarget: UIView?
+    /// 滚动收起期间由 dock 接管中间迷你条：原生迷你条暂时透明，展开时按原值恢复。
+    private static var dockHiddenRequested = false
+    private static weak var dockHiddenHost: UIView?
+    private static var dockSavedHostAlpha: CGFloat?
     /// 一轮"短促重试"的占位截止时间：每次布局不重复排队。
     /// 布局回调一秒能来几十次，不节流就变成变相轮询了（仓库纪律不允许）。
     private static var guardBurstUntil: CFAbsoluteTime = 0
@@ -59,10 +63,77 @@ enum MiniBarGlassPlate {
     private static var lastReportedFrame: CGRect = .null
     private static var reportCount = 0
 
+    // MARK: - 滚动收起期间的原生迷你条
+
+    /// 收起态能否把原生迷你条换下来：要求它真实在屏、可见且够高。
+    /// 收起后我们把它按成透明，但判定仍按**按下去之前**记录的原 alpha，所以收起中调用也稳定。
+    @MainActor
+    static var dockVisibleHost: UIView? {
+        if dockHiddenRequested {
+            guard let host = dockHiddenHost,
+                  host.window != nil,
+                  !host.isHidden,
+                  (dockSavedHostAlpha ?? DockCollapseMetrics.visibleAlphaThreshold)
+                    >= DockCollapseMetrics.visibleAlphaThreshold,
+                  host.bounds.height >= DockCollapseMetrics.minMiniBarHeight else { return nil }
+            return host
+        }
+        guard let host = lastHost,
+              host.window != nil,
+              !host.isHidden,
+              host.alpha >= DockCollapseMetrics.visibleAlphaThreshold,
+              host.bounds.height >= DockCollapseMetrics.minMiniBarHeight else { return nil }
+        return host
+    }
+
+    /// 原生迷你条的宿主，忽略 dock 自己按下的透明；收起态点击整条播放器时用它转发原生 tap。
+    @MainActor
+    static var dockSourceHost: UIView? {
+        dockHiddenRequested ? dockHiddenHost : lastHost
+    }
+
+    @MainActor
+    static func setDockHidden(_ hidden: Bool) {
+        if hidden {
+            dockHiddenRequested = true
+            if let host = lastHost ?? lastContent?.superview {
+                armDockHide(on: host)
+            }
+        } else {
+            dockHiddenRequested = false
+            if let host = dockHiddenHost, let saved = dockSavedHostAlpha {
+                host.alpha = saved
+            }
+            dockHiddenHost = nil
+            dockSavedHostAlpha = nil
+        }
+    }
+
+    @MainActor
+    static func enforceDockHidden() {
+        guard dockHiddenRequested, let host = dockHiddenHost else { return }
+        if host.alpha != 0 { host.alpha = 0 }
+    }
+
+    @MainActor
+    private static func armDockHide(on host: UIView) {
+        if dockHiddenHost === host {
+            if host.alpha != 0 { host.alpha = 0 }
+            return
+        }
+        if let previous = dockHiddenHost, let saved = dockSavedHostAlpha {
+            previous.alpha = saved
+        }
+        dockHiddenHost = host
+        dockSavedHostAlpha = host.alpha
+        host.alpha = 0
+    }
+
     /// 给迷你条铺/撤玻璃。**幂等**：位置没变就一个字节都不碰。
     @MainActor
     static func apply(to host: UIView) {
         lastHost = host
+        if dockHiddenRequested { armDockHide(on: host) }
         let content = findContent(in: host)
 
         // 封面圆角独立于这条玻璃开关（由 `miniBarRoundArtwork` 自己管），

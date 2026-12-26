@@ -83,6 +83,11 @@ enum TabBarSystemGlass {
     private static var lastSelectionIndex = -1
     private static var lastSelectionSignal = ""
     private static var didLogLayout = false
+    /// 滚动收起期间：系统玻璃宿主暂时透明且不接触摸；展开时按进入前的原值恢复。
+    private static var dockCollapsed = false
+    private static var dockSavedHostAlpha: CGFloat = 1
+    private static var dockSavedHostInteraction = true
+    private static var dockSavedBarInteraction = false
 
     /// 上一次打出去的"玻璃几何"那一行（只在变了的时候打，别刷屏）。
     private static var lastGeometryLine = ""
@@ -160,12 +165,92 @@ enum TabBarSystemGlass {
         reportGlassGeometry(systemBar, in: bar)
 
         logLayoutOnce(bar: bar, items: items, systemBar: systemBar, mirrored: mirrored)
+        if dockCollapsed { enforceDockCollapsedPresentation() }
     }
 
     /// 设置页切开关 / 复查节拍用：手里那次记下的栏还在窗口里就当场重来一次。
     static func reapply() {
         guard let bar = lastBar, bar.window != nil else { return }
         apply(to: bar)
+    }
+
+    // MARK: - 滚动收起：暂时让位给 dock overlay
+
+    /// 展开态玻璃胶囊在窗口里的锚点矩形；收起态以它的垂直中线排成一行。
+    /// 标签栏被隐藏、换窗或不再紧凑时返回 nil，调度器据此放弃收起或立刻展开。
+    static func dockAnchorRect(in window: UIWindow) -> CGRect? {
+        guard let bar = lastBar,
+              bar.window === window,
+              !bar.isHidden,
+              bar.alpha >= DockCollapseMetrics.visibleAlphaThreshold,
+              bar.bounds.width > 1 else { return nil }
+        guard let target = TabBarGlassPlate.targetCapsuleRect(in: bar), target.width > 1 else { return nil }
+        let rect = bar.convert(target, to: window)
+        guard rect.width > 1, rect.height > 1, window.bounds.intersects(rect) else { return nil }
+        return rect
+    }
+
+    static func setDockCollapsed(_ collapsed: Bool, animated: Bool) {
+        guard let bar = lastBar, let host = hostView(for: bar) else {
+            dockCollapsed = collapsed
+            return
+        }
+        let systemBar = objc_getAssociatedObject(bar, &systemBarKey) as? UITabBar
+        if collapsed {
+            guard !dockCollapsed else { return }
+            dockSavedHostAlpha = host.alpha
+            dockSavedHostInteraction = host.isUserInteractionEnabled
+            dockSavedBarInteraction = systemBar?.isUserInteractionEnabled ?? false
+            dockCollapsed = true
+            let apply = {
+                host.alpha = 0
+                host.isUserInteractionEnabled = false
+                systemBar?.isUserInteractionEnabled = false
+            }
+            if animated, !UIAccessibility.isReduceMotionEnabled {
+                UIView.animate(
+                    withDuration: DockCollapseMetrics.fadeDuration,
+                    delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState],
+                    animations: apply
+                )
+            } else {
+                apply()
+            }
+        } else {
+            guard dockCollapsed else { return }
+            dockCollapsed = false
+            let savedAlpha = dockSavedHostAlpha
+            let savedHostInteraction = dockSavedHostInteraction
+            let savedBarInteraction = dockSavedBarInteraction
+            let apply = {
+                host.alpha = savedAlpha
+                host.isUserInteractionEnabled = savedHostInteraction
+                systemBar?.isUserInteractionEnabled = savedBarInteraction
+            }
+            if animated, !UIAccessibility.isReduceMotionEnabled {
+                UIView.animate(
+                    withDuration: DockCollapseMetrics.fadeDuration,
+                    delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState],
+                    animations: apply
+                ) { _ in
+                    if !dockCollapsed { reapply() }
+                }
+            } else {
+                apply()
+            }
+        }
+    }
+
+    static func enforceDockCollapsedPresentation() {
+        guard dockCollapsed, let bar = lastBar, let host = hostView(for: bar) else { return }
+        if host.alpha != 0 { host.alpha = 0 }
+        if host.isUserInteractionEnabled { host.isUserInteractionEnabled = false }
+        if let systemBar = objc_getAssociatedObject(bar, &systemBarKey) as? UITabBar,
+           systemBar.isUserInteractionEnabled {
+            systemBar.isUserInteractionEnabled = false
+        }
     }
 
     /// 拿走（关开关 / 页面走了）。**精确还原三件事**：系统栏与宿主、内容 alpha、`additionalSafeAreaInsets`。
@@ -208,6 +293,10 @@ enum TabBarSystemGlass {
         lastSelectionSignal = ""
         lastGeometryLine = ""
         forwardedTaps = 0
+        dockCollapsed = false
+        dockSavedHostAlpha = 1
+        dockSavedHostInteraction = true
+        dockSavedBarInteraction = false
     }
 
     // MARK: - ① 藏 Spotify 自己的内容（**不藏 item 本身**）
@@ -669,6 +758,71 @@ enum TabBarSystemGlass {
     private static func item(at index: Int, on systemBar: UITabBar) -> UITabBarItem? {
         guard index >= 0 else { return nil }
         return systemBar.items?.first { $0.tag == index }
+    }
+
+    enum DockTab {
+        case home
+        case search
+    }
+
+    /// 收起态的 Home / 搜索圆钮。Home 是占位列表里最左边的有效项；搜索优先按
+    /// 各语言的标签文字认，文字取不到时退回第二颗有效项（Spotify 的固定顺序）。
+    static func selectDockTab(_ tab: DockTab) -> Bool {
+        guard let bar = lastBar,
+              let stack = TabBarGlassPlate.findTabsStack(in: bar),
+              let systemBar = objc_getAssociatedObject(bar, &systemBarKey) as? UITabBar else { return false }
+        let items = TabBarGlassPlate.visibleItems(in: stack)
+        let active = items.enumerated().filter { !TabBarGlassPlate.isMutedTabItem($0.element) }
+        let slot: Int?
+        switch tab {
+        case .home:
+            slot = active.first?.offset
+        case .search:
+            slot = active.first(where: { looksLikeSearchTab($0.element) })?.offset
+                ?? (active.count > 1 ? active[1].offset : nil)
+        }
+        guard let slot, slot < items.count else { return false }
+        forwardTap(to: items[slot], index: slot, systemBar: systemBar)
+        return true
+    }
+
+    private static func looksLikeSearchTab(_ item: UIView) -> Bool {
+        var texts: [String] = []
+        if let identifier = item.accessibilityIdentifier { texts.append(identifier) }
+        if let label = item.accessibilityLabel { texts.append(label) }
+        for label in labelViews(in: item) {
+            if let text = label.text { texts.append(text) }
+        }
+        let haystack = texts.joined(separator: " ").lowercased()
+        let hints = [
+            "search", "搜索", "搜尋", "検索", "검색", "поиск", "пошук", "recherche", "buscar",
+            "busca", "suche", "cerca", "ara", "zoek", "szukaj", "pretra", "traži", "hledat",
+            "hľadať", "keres", "căutare", "tìm", "axtar", "جستجو", "بحث", "खोज"
+        ]
+        return hints.contains { haystack.contains($0) }
+    }
+
+    /// 收起态点击紧凑迷你条时，借原生迷你条自己的 tap 识别器打开播放页。
+    /// 只找识别器并走它原本的 target/action，不合成触摸、不改原生手势状态。
+    static func simulateNativeTap(in root: UIView) -> Bool {
+        for view in subtree(of: root, maxDepth: DockCollapseMetrics.nativeTapSearchDepth) {
+            for recognizer in view.gestureRecognizers ?? [] {
+                guard recognizer is UITapGestureRecognizer, recognizer.isEnabled else { continue }
+                if fire(recognizer) { return true }
+            }
+        }
+        // 透明宿主自己不一定挂手势：有些版本的整条点击识别器在紧邻的父视图上。
+        var ancestor = root.superview
+        var hops = 0
+        while let current = ancestor, hops < DockCollapseMetrics.nativeTapAncestorDepth {
+            for recognizer in current.gestureRecognizers ?? [] {
+                guard recognizer is UITapGestureRecognizer, recognizer.isEnabled else { continue }
+                if fire(recognizer) { return true }
+            }
+            ancestor = current.superview
+            hops += 1
+        }
+        return false
     }
 
     // MARK: - 把系统栏上的选择**转发**成 Spotify 那一颗的点击

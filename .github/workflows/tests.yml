@@ -203,6 +203,14 @@ jobs:
                  -o layout-geometry-tests
           ./layout-geometry-tests
 
+      # 滚动收起标签栏：三段式几何与方向累积状态机，纯 CoreGraphics / Foundation。
+      - name: Dock collapse geometry and scroll state
+        run: |
+          swiftc Sources/Auralis/Design/DockCollapseGeometry.swift \
+                 Tests/DockCollapse/main.swift \
+                 -o dock-collapse-tests
+          ./dock-collapse-tests
+
       # 封面取色（`CoverPalette`）：5-bit 直方图聚簇 + OKLab 打分与定稿。
       # 纯 Foundation，所以能在这里真编真跑；UIKit 那一半（把 `UIImage` 缩成样本）进不来。
       - name: Cover palette (OKLab clusters)

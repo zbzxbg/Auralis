@@ -531,6 +531,9 @@ enum DeclutterChrome {
         // 它要同步 item / 选中态 / 让高度，而**关掉菜单或切歌之后这条栏不一定再布局**。
         // 开关关着时开销 = 一次 bool 读。
         onMainThreadSync { TabBarSystemGlass.reapply() }
+
+        // 滚动收起态的刷新节拍：只在已收起时读播放器快照并维持原生栏透明，展开时立即返回。
+        onMainThreadSync { TabBarDockCollapse.reconcile() }
     }
 
     // MARK: 目标登记

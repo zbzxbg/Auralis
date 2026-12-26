@@ -93,6 +93,7 @@ extension UserDefaults {
     private static let tabBarSystemGlassKey = "tabBarSystemGlass"
     private static let tabBarHideLabelsKey = "tabBarHideLabels"
     private static let tabBarHideCreateKey = "tabBarHideCreate"
+    private static let tabBarCollapseOnScrollKey = "tabBarCollapseOnScroll"
     private static let miniBarGlassKey = "miniBarGlass"
     private static let playlistSingleCoverKey = "playlistSingleCover"
     /// 「修改 Spotify 听歌页布局」总开关，见 `nowPlayingLayout`。
@@ -203,6 +204,7 @@ extension UserDefaults {
         tabBarSystemGlassDefaultMigratedKey,
         tabBarHideLabelsKey,
         tabBarHideCreateKey,
+        tabBarCollapseOnScrollKey,
         miniBarGlassKey,
         playlistSingleCoverKey,
         nowPlayingLayoutKey,
@@ -1359,6 +1361,18 @@ extension UserDefaults {
         }
         set {
             container.set(newValue, forKey: tabBarHideCreateKey)
+        }
+    }
+
+    /// 「滚动时收起标签栏」：内容足够长且离开顶部时，把系统玻璃标签栏与原生迷你条
+    /// 换成 Home 圆钮、紧凑迷你条、搜索圆钮的一行；向上滚够或回到顶部即展开。
+    /// 只在有系统玻璃的 iPhone 上生效，默认开。
+    static var tabBarCollapseOnScroll: Bool {
+        get {
+            container.object(forKey: tabBarCollapseOnScrollKey) as? Bool ?? true
+        }
+        set {
+            container.set(newValue, forKey: tabBarCollapseOnScrollKey)
         }
     }
 
