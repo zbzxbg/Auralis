@@ -803,14 +803,14 @@ enum TabBarSystemGlass {
     /// 自绘栏要画的图标与标题，顺序按 Spotify 真实槽位；被隐藏的「创建」不返回。
     static func dockTabSnapshots() -> [DockTabSnapshot] {
         guard let bar = lastBar,
-              let stack = TabBarGlassPlate.findTabsStack(in: bar),
-              let systemBar = objc_getAssociatedObject(bar, &systemBarKey) as? UITabBar else { return [] }
+              let stack = TabBarGlassPlate.findTabsStack(in: bar) else { return [] }
+        let systemBar = objc_getAssociatedObject(bar, &systemBarKey) as? UITabBar
         let items = TabBarGlassPlate.visibleItems(in: stack)
         var snapshots: [DockTabSnapshot] = []
         for (index, item) in items.enumerated() {
             guard !TabBarGlassPlate.isMutedTabItem(item) else { continue }
             let isCreate = TabBarGlassPlate.isCreateTab(item)
-            let mirrored = systemBar.items?.first { $0.tag == index }?.image
+            let mirrored = systemBar?.items?.first { $0.tag == index }?.image
             let image = mirrored ?? fallbackDockIcon(position: snapshots.count, isCreate: isCreate)
             snapshots.append(
                 DockTabSnapshot(

@@ -180,18 +180,33 @@ enum TabBarDockCollapse {
             teardown(reason: "disabled")
             return
         }
-        guard let window = keyWindow(),
-              window.rootViewController?.presentedViewController == nil,
-              !fullPlayerIsVisible(in: window),
-              DockCollapseGeometry.isCompact(width: window.bounds.width),
-              let anchor = TabBarSystemGlass.dockAnchorRect(in: window),
-              isAnchored(anchor, in: window) else {
-            teardown(reason: "conditions ended")
+        guard let window = keyWindow() else {
+            teardown(reason: "no key window")
+            return
+        }
+        guard window.rootViewController?.presentedViewController == nil else {
+            teardown(reason: "a controller is presented")
+            return
+        }
+        guard !fullPlayerIsVisible(in: window) else {
+            teardown(reason: "full player is visible")
+            return
+        }
+        guard DockCollapseGeometry.isCompact(width: window.bounds.width) else {
+            teardown(reason: "window is not compact")
+            return
+        }
+        guard let anchor = TabBarSystemGlass.dockAnchorRect(in: window) else {
+            teardown(reason: "tab bar anchor unavailable")
+            return
+        }
+        guard isAnchored(anchor, in: window) else {
+            teardown(reason: "tab bar anchor moved off-center")
             return
         }
         let items = TabBarSystemGlass.dockTabSnapshots()
         guard !items.isEmpty else {
-            teardown(reason: "conditions ended")
+            teardown(reason: "no tab items")
             return
         }
 
@@ -523,7 +538,8 @@ enum TabBarDockCollapse {
     }
 
     /// 全屏播放页可能以导航 push 的方式盖住标签栏，而底下的 TabBar 视图仍在窗口里。
-    /// 只认真正挂在窗口上的 NPV / NowPlaying 控制器，避免把别的 tab 里离屏的实例算进来。
+    /// 预加载但被盖住的 NPV / NowPlaying 控制器同样会挂着窗口、hidden=false、alpha=1，
+    /// 所以还要量它是否覆盖屏幕主体，并且窗口中心点的命中确实落在它的视图里。
     private static func fullPlayerIsVisible(in window: UIWindow) -> Bool {
         guard let root = window.rootViewController else { return false }
         var queue: [UIViewController] = [root]
@@ -534,14 +550,30 @@ enum TabBarDockCollapse {
             let name = NSStringFromClass(type(of: controller))
             if name.contains("NPVScrollViewController") || name.contains("NowPlayingViewController") {
                 if let view = controller.viewIfLoaded,
-                   view.window === window,
-                   !view.isHidden,
-                   view.alpha >= DockCollapseMetrics.visibleAlphaThreshold {
-                    return true
+                   isEffectivelyVisible(view, in: window) {
+                    let frame = view.convert(view.bounds, to: window)
+                    let coversScreen = frame.width >= window.bounds.width * DockCollapseMetrics.fullPlayerMinWidthRatio
+                        && frame.height >= window.bounds.height * DockCollapseMetrics.fullPlayerMinHeightRatio
+                    let probe = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+                    let hit = window.hitTest(probe, with: nil)
+                    if coversScreen, let hit, hit.isDescendant(of: view) {
+                        return true
+                    }
                 }
             }
             queue.append(contentsOf: controller.children)
             if let presented = controller.presentedViewController { queue.append(presented) }
+        }
+        return false
+    }
+
+    private static func isEffectivelyVisible(_ view: UIView, in window: UIWindow) -> Bool {
+        guard view.window === window else { return false }
+        var current: UIView? = view
+        while let node = current {
+            if node.isHidden || node.alpha < DockCollapseMetrics.visibleAlphaThreshold { return false }
+            if node === window { return true }
+            current = node.superview
         }
         return false
     }

@@ -17,6 +17,8 @@ enum DockCollapseMetrics {
     static let topExpandDistance: CGFloat = 12
     static let collapseMinTopDistance: CGFloat = 28
     static let maxAnchorOffsetFromCenter: CGFloat = 44
+    static let fullPlayerMinWidthRatio: CGFloat = 0.8
+    static let fullPlayerMinHeightRatio: CGFloat = 0.6
     static let bottomBounceGuard: CGFloat = 8
     static let collapseAccumulatedDistance: CGFloat = 38
     static let expandAccumulatedDistance: CGFloat = -28
