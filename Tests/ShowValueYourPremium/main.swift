@@ -82,8 +82,8 @@ require(card[5]?.count == 1, "one plan member")
 let member = lengthFields(card[5]!.first!)
 require(text(member, 1) == "Auralis", "member name")
 require(member[2] == nil, "empty member image URI is omitted")
-require(text(card, 6) == "Auralis", "expiration text")
-require(boolValue(card, field: 7) == true, "display Premium logo")
+require(boolValue(card, field: 6) == true, "display Premium logo")
+require(text(card, 7) == "Auralis", "expiration text")
 
 // A string longer than 127 UTF-8 bytes needs a multi-byte length varint.
 let longTitle = String(repeating: "é", count: 200)
@@ -98,7 +98,7 @@ let withoutOptional = ShowValueYourPremiumResponse.make(
     displayPremiumLogo: false
 )
 let optionalCard = lengthFields(lengthFields(lengthFields(withoutOptional)[3]!.first!)[2]!.first!)
-require(optionalCard[6] == nil, "nil expiration text is omitted")
-require(boolValue(optionalCard, field: 7) == nil, "false bool is omitted")
+require(boolValue(optionalCard, field: 6) == nil, "false bool is omitted")
+require(optionalCard[7] == nil, "nil expiration text is omitted")
 
 print("ShowValue YourPremium response tests passed")

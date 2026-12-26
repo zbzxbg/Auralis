@@ -23,8 +23,8 @@ import Foundation
 ///       string primary_color = 3;
 ///       string secondary_color = 4;
 ///       repeated Member members = 5;
-///       optional string expiration_text = 6;
-///       bool display_premium_logo = 7;
+///       bool display_premium_logo = 6;
+///       optional string expiration_text = 7;
 ///     }
 ///     message Member {
 ///       string name = 1;
@@ -55,20 +55,20 @@ enum ShowValueYourPremiumResponse {
         appendString(field: 3, primaryColor, to: &card)
         appendString(field: 4, secondaryColor, to: &card)
 
-        // Field 5 lists the plan's members, field 6 is the expiration line and
-        // field 7 controls the Premium logo. The 9.2.10 subscription-card view
-        // reads all three, so emit every field even though they are optional
-        // in the schema.
+        // Field 5 lists the plan's members, field 6 controls the Premium logo
+        // and field 7 is the optional expiration line. Field 6 is a varint while
+        // field 7 is length-delimited: swapping them makes the generated decoder
+        // reject the card on a wire-type mismatch.
         var member = Data()
         appendString(field: 1, memberName, to: &member)
         if !memberImageURI.isEmpty {
             appendString(field: 2, memberImageURI, to: &member)
         }
         appendMessage(field: 5, member, to: &card)
+        appendBool(field: 6, displayPremiumLogo, to: &card)
         if let expirationText {
-            appendString(field: 6, expirationText, to: &card)
+            appendString(field: 7, expirationText, to: &card)
         }
-        appendBool(field: 7, displayPremiumLogo, to: &card)
 
         var section = Data()
         appendString(field: 1, "subscription-card", to: &section)
