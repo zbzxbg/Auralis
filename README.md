@@ -29,20 +29,6 @@ An independently maintained Spotify experience layer for iOS.
   <sub>Lock screen lyrics · album page sliding into the player · lyrics with romanization and translation · artist page with the artist's wordmark</sub>
 </p>
 
-## Project history
-
-Auralis is an independent derivative project inspired by the Eevee project
-family. It incorporates code, ideas and technical work from EeveeSpotify,
-EeveeSpotify-ng, EeveeSpotifyReincarnated and other credited projects. See
-[CREDITS.md](docs/CREDITS.md) for the detailed attribution and license notes.
-
-The public and internal product identities use Auralis. The custom icon
-collection keeps its Eevee artwork and naming as a credited upstream-inspired
-feature.
-
-Version 3.0.0 uses Auralis package and storage identities. On first launch it
-migrates existing settings, listening stats, imported lyrics and custom EQ
-files from the previous EeveeSpotify storage names.
 
 ## Features
 
