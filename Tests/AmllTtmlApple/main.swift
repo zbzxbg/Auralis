@@ -622,6 +622,21 @@ for raw in invalidTimeCases {
     }
 }
 
+// 众包 TTML 的 HTML 实体与裸 `&`：严格 XML 首次失败后只修实体再重试，歌词文本保留字面量。
+let entityTolerantTTML = """
+<tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+  <p begin="0s" end="1s">We&nbsp;&amp; You & raw</p>
+</div></body></tt>
+"""
+do {
+    let parsed = try AmllTtmlParser.parse(entityTolerantTTML)
+    requireEqual(parsed.lines.count, 1, "实体容错后仍只有一行")
+    requireEqual(parsed.lines.first?.plainText ?? "", "We & You & raw", "nbsp 与裸 & 都按普通文本保留")
+} catch {
+    failures += 1
+    print("  FAIL 实体容错 — XML 解析抛错 \(error)")
+}
+
 if failures == 0 {
     print("AmllTtmlApple: all assertions passed")
 } else {

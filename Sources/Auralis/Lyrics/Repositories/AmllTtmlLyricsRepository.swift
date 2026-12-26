@@ -55,6 +55,11 @@ class AmllTtmlLyricsRepository: LyricsRepository {
     }
 
     private let lyricsCache = NSCache<NSString, CachedLyrics>()
+    /// 官方 API 明确回了 404（且本地直连库里也没有）的曲目在本会话内不再重复请求。
+    private let missLock = NSLock()
+    private var definitiveMisses = Set<String>()
+    private static let rawDatabaseBase = "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/refs/heads/main"
+    private static let rawIndexLifetime: TimeInterval = 86_400
 
     /// 重试策略：最多 2 次尝试，退避 0.5s。
     /// 单源模式下这次调用发生在歌词加载的阻塞路径上（与其它源一致），
@@ -74,6 +79,13 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         let trackId = query.spotifyTrackId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trackId.isEmpty else {
             writeDebugLog("[AMLL] empty Spotify track ID — noSuchSong")
+            throw LyricsError.noSuchSong
+        }
+        missLock.lock()
+        let knownMiss = definitiveMisses.contains(trackId)
+        missLock.unlock()
+        if knownMiss {
+            writeDebugLog("[AMLL] \(trackId) was a definitive miss earlier this session — skipping network")
             throw LyricsError.noSuchSong
         }
 
@@ -103,12 +115,26 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             lyricsCache.setObject(CachedLyrics(dto: dto), forKey: cacheKey)
             return dto
         } catch let exactError {
+            // 官方 API 未收录或暂时不可用时，直连 AMLL TTML DB：先按 Spotify id 取固定路径，
+            // 404 再查按 ISRC / 歌名+艺人匹配的 raw 索引。解析、译文、罗马音与对唱仍走同一条流水线。
+            if let rawDTO = rawDatabaseFallback(
+                trackId: trackId,
+                query: query,
+                translationLanguage: preferredTranslationLanguage
+            ) {
+                lyricsCache.setObject(CachedLyrics(dto: rawDTO), forKey: cacheKey)
+                return rawDTO
+            }
+
             // ② **模糊**（「歌词 → AMLL 模糊搜索」，默认关）：精确查不到时按歌名再搜一次。
             //
             // ⚠️ 判据放在**仓库层**而不是调用方：这个仓库只在两种情况被叫到 ——
             // 「AMLL 优先」那一跳，或者用户把来源直接选成 AMLL ⇒ 设置页那句
             // "需要开启 AMLL 优先或歌词来源选择 AMLL"自动成立，不用再判一次。
-            guard UserDefaults.experimentsOptions.amllFuzzySearch else { throw exactError }
+            guard UserDefaults.experimentsOptions.amllFuzzySearch else {
+                rememberDefinitiveMiss(trackId, error: exactError)
+                throw exactError
+            }
 
             writeDebugLog("[AMLL] exact lookup failed (\(exactError)) — fuzzy search is ON, searching by name")
 
@@ -130,6 +156,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             }
             guard let picked else {
                 writeDebugLog("[AMLL] fuzzy search produced no usable candidate — noSuchSong")
+                rememberDefinitiveMiss(trackId, error: exactError)
                 throw exactError
             }
 
@@ -193,6 +220,141 @@ class AmllTtmlLyricsRepository: LyricsRepository {
 
         logSummary(item: item, parsed: parsed, dto: dto)
         return dto
+    }
+
+    // MARK: - 直连 AMLL TTML DB（官方 API 的后备）
+
+    private func rememberDefinitiveMiss(_ trackId: String, error: Error) {
+        guard case LyricsError.noSuchSong = error else { return }
+        missLock.lock()
+        definitiveMisses.insert(trackId)
+        missLock.unlock()
+    }
+
+    private func rawDatabaseFallback(
+        trackId: String,
+        query: LyricsSearchQuery,
+        translationLanguage: String
+    ) -> LyricsDto? {
+        guard trackId.count == 22,
+              trackId.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+
+        var path = "spotify-lyrics/\(trackId).ttml"
+        var fetched = fetchRawDatabaseFile(path)
+        if fetched?.status == 404, let indexed = indexedRawFile(for: query) {
+            path = "raw-lyrics/\(indexed)"
+            writeDebugLog("[AMLL] raw database: spotify id missed, index matched \(indexed)")
+            fetched = fetchRawDatabaseFile(path)
+        }
+        guard let fetched, fetched.status == 200 else {
+            if let status = fetched?.status, status != 404 {
+                writeDebugLog("[AMLL] raw database answered \(status) for \(path)")
+            }
+            return nil
+        }
+        guard let ttml = String(data: fetched.data, encoding: .utf8),
+              let parsed = try? AmllTtmlParser.parse(ttml, translationLanguage: translationLanguage) else {
+            writeDebugLog("[AMLL] raw database file \(path) did not parse as TTML")
+            return nil
+        }
+        let dto = AmllLyricsMapper.makeDto(parsed, authorUsername: parsed.authorLogin)
+        guard !dto.lines.isEmpty else { return nil }
+        writeDebugLog(
+            "[AMLL] raw database served \(path): \(dto.lines.count) line(s),"
+                + " author=\(parsed.authorLogin ?? "?")"
+        )
+        return dto
+    }
+
+    private func fetchRawDatabaseFile(_ path: String) -> (data: Data, status: Int)? {
+        guard let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "\(Self.rawDatabaseBase)/\(encoded)") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue(Auralis.identifyingUserAgent, forHTTPHeaderField: "User-Agent")
+
+        let semaphore = DispatchSemaphore(value: 0)
+        var responseData: Data?
+        var statusCode = 0
+        session.dataTask(with: request) { data, response, _ in
+            responseData = data
+            if let http = response as? HTTPURLResponse { statusCode = http.statusCode }
+            semaphore.signal()
+        }.resume()
+        if semaphore.wait(timeout: .now() + 15) == .timedOut {
+            writeDebugLog("[AMLL] raw database timed out for \(path)")
+            return nil
+        }
+        guard let responseData else { return nil }
+        return (responseData, statusCode)
+    }
+
+    /// `metadata/raw-lyrics-index.jsonl` 较大，只缓存到 Caches 24h；按需逐行匹配，
+    /// 不把整份索引解析成常驻对象图。只接受纯文件名，防止索引内容把请求带出固定目录。
+    private func indexedRawFile(for query: LyricsSearchQuery) -> String? {
+        guard let data = rawIndexData(),
+              let text = String(data: data, encoding: .utf8) else { return nil }
+        let wantedTitle = Self.normalized(query.title.strippedTrackTitle)
+        let wantedArtists = query.allArtistNames.map(Self.normalized).filter { !$0.isEmpty }
+        let wantedISRC = (query.isrc ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !wantedTitle.isEmpty, !wantedArtists.isEmpty else { return nil }
+        let rawTitle = query.title.strippedTrackTitle.lowercased()
+        var found: String?
+        text.enumerateLines { line, stop in
+            guard line.contains("\"rawLyricFile\"") else { return }
+            let lower = line.lowercased()
+            let isrcHint = !wantedISRC.isEmpty && lower.contains(wantedISRC)
+            guard isrcHint || (!rawTitle.isEmpty && lower.contains(rawTitle)) else { return }
+            guard let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let rawFile = entry["rawLyricFile"] as? String,
+                  !rawFile.isEmpty,
+                  rawFile.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == ".") }),
+                  !rawFile.contains("..") else { return }
+
+            var metadata: [String: [String]] = [:]
+            if let pairs = entry["metadata"] as? [[Any]] {
+                for pair in pairs where pair.count == 2 {
+                    if let key = pair[0] as? String, let values = pair[1] as? [String] {
+                        metadata[key] = values
+                    }
+                }
+            } else if let dictionary = entry["metadata"] as? [String: [String]] {
+                metadata = dictionary
+            }
+
+            let names = (metadata["musicName"] ?? []).map(Self.normalized)
+            let titleHit = names.contains(wantedTitle)
+            let artists = (metadata["artists"] ?? []).map(Self.normalized)
+            let artistHit = artists.contains { artist in
+                wantedArtists.contains { wanted in artist.contains(wanted) || wanted.contains(artist) }
+            }
+            let indexedISRCs = (metadata["isrc"] ?? metadata["isrcs"] ?? []).map { $0.lowercased() }
+            let isrcHit = !wantedISRC.isEmpty && (isrcHint && indexedISRCs.isEmpty
+                ? true
+                : indexedISRCs.contains(wantedISRC))
+            guard isrcHit || (titleHit && artistHit) else { return }
+            found = rawFile
+            stop = true
+        }
+        return found
+    }
+
+    private func rawIndexData() -> Data? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let file = caches.appendingPathComponent("auralis-amll-raw-lyrics-index.jsonl")
+        let modified = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+        if let modified, Date().timeIntervalSince(modified) < Self.rawIndexLifetime,
+           let cached = try? Data(contentsOf: file) {
+            return cached
+        }
+        guard let fetched = fetchRawDatabaseFile("metadata/raw-lyrics-index.jsonl"),
+              fetched.status == 200, !fetched.data.isEmpty else {
+            return try? Data(contentsOf: file)
+        }
+        try? fetched.data.write(to: file, options: .atomic)
+        return fetched.data
     }
 
     // MARK: - 网络

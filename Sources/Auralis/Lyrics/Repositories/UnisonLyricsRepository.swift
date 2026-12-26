@@ -1,6 +1,6 @@
 import Foundation
 
-/// Unison（`unison.boidu.dev`）—— Better Lyrics 的众包歌词库，人工打轴的 TTML。
+/// Unison（`unison.betterlyrics.org`）—— Better Lyrics 的众包歌词库，人工打轴的 TTML。
 ///
 /// GET /lyrics?song=<曲名>&artist=<艺人>[&album=<专辑>][&duration=<秒>]
 /// → {"success": true,
@@ -18,6 +18,8 @@ import Foundation
 ///
 /// 客户端只做三件事：确认 `success`、只收 `format == "ttml"`、能解析出至少一行。
 /// 它也会回 LRC 和纯文本，那两样别的源都有，没有理由用它。
+/// 服务端按共享署名匹配时可能过宽，所以再核对响应里的 `song` 与本曲是否指同一首；
+/// 完整的多艺人署名查不到时用第一艺人重试一次。署名读取 `submitter` 与 `videoId`。
 ///
 /// ── 为什么不用 `syncType` 定时
 /// `richsync` 只说明它自己认为这份是逐字；最终逐字还是逐行由 `hasUsableWordLevelData`
@@ -27,7 +29,8 @@ final class UnisonLyricsRepository: LyricsRepository {
     static let shared = UnisonLyricsRepository()
     private init() {}
 
-    private static let endpoint = "https://unison.boidu.dev/lyrics"
+    private static let endpoint = "https://unison.betterlyrics.org/lyrics"
+    private static let site = "https://unison.betterlyrics.org"
 
     // MARK: - 取词
 
@@ -39,11 +42,21 @@ final class UnisonLyricsRepository: LyricsRepository {
             throw LyricsError.noSuchSong
         }
 
-        guard let url = Self.searchURL(title: title, artist: artist, query: query) else {
-            throw LyricsError.decodingError
+        var data: [String: Any]?
+        if let url = Self.searchURL(title: title, artist: artist, query: query) {
+            data = Self.fetchData(url, title: title, artist: artist)
         }
+        if data == nil {
+            let lead = Self.leadArtist(artist)
+            if lead != artist, let retryURL = Self.searchURL(title: title, artist: lead, query: query) {
+                writeDebugLog("[Unison] retrying with lead artist \"\(lead)\"")
+                data = Self.fetchData(retryURL, title: title, artist: lead)
+            }
+        }
+        guard let data else { throw LyricsError.noSuchSong }
 
-        guard let data = Self.fetchData(url, title: title, artist: artist) else {
+        if let served = data["song"] as? String, !Self.titlesAgree(served, title) {
+            writeDebugLog("[Unison] rejected \"\(served)\" for requested \"\(title)\"")
             throw LyricsError.noSuchSong
         }
 
@@ -52,10 +65,11 @@ final class UnisonLyricsRepository: LyricsRepository {
             throw LyricsError.noSuchSong
         }
 
-        guard let dto = Self.makeDto(fromTTML: ttml) else {
+        guard var dto = Self.makeDto(fromTTML: ttml) else {
             writeDebugLog("[Unison] \"\(title)\": TTML would not parse into lines")
             throw LyricsError.noSuchSong
         }
+        Self.applyAttribution(to: &dto, from: data)
 
         writeDebugLog(
             "[Unison] \"\(title)\" — \(artist): \(dto.lines.count) line(s), \(Self.describe(data))"
@@ -128,6 +142,43 @@ final class UnisonLyricsRepository: LyricsRepository {
         guard let parsed = try? AmllTtmlParser.parse(ttml) else { return nil }
         let dto = AmllLyricsMapper.makeDto(parsed, logTag: "Unison")
         return dto.lines.isEmpty ? nil : dto
+    }
+
+    private static func leadArtist(_ artist: String) -> String {
+        artist.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? artist
+    }
+
+    /// 服务端匹配较宽松时，标题至少要共享完整主名；版本后缀（Live / Remaster）不否决。
+    static func titlesAgree(_ served: String, _ requested: String) -> Bool {
+        let a = LyricsMatch.key(served)
+        let b = LyricsMatch.key(requested)
+        guard !a.isEmpty, !b.isEmpty else { return true }
+        if a == b || a.contains(b) || b.contains(a) { return true }
+        return LyricsMatch.sameRecording(served, requested)
+    }
+
+    private static func applyAttribution(to dto: inout LyricsDto, from data: [String: Any]) {
+        dto.providerName = "Unison"
+        dto.providerCredit = "Unison"
+        dto.providerURL = URL(string: site)
+
+        let videoId = data["videoId"] as? String
+        if let videoId, !videoId.isEmpty,
+           let songURL = URL(string: "\(site)/song/\(videoId)") {
+            dto.providerURL = songURL
+        }
+
+        guard let submitter = data["submitter"] as? [String: Any] else { return }
+        let name = (submitter["displayName"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !name.isEmpty else { return }
+        let keyId = (submitter["keyId"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let curatorURL = keyId.isEmpty ? nil : URL(string: "\(site)/curator/\(keyId)")
+        dto.providerCredit = "Unison · \(name)"
+        dto.providerContributors = [
+            LyricsContributor(role: .uploader, name: name, url: curatorURL)
+        ]
     }
 
     private static func describe(_ data: [String: Any]) -> String {

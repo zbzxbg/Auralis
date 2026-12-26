@@ -133,6 +133,16 @@ enum AmllTtmlDocument {
     /// 解析 TTML 字符串；失败返回 nil。
     static func parse(_ source: String) -> AmllTtmlNode? {
         guard let data = source.data(using: .utf8) else { return nil }
+        if let root = attempt(data) { return root }
+        // 众包 TTML 里偶尔出现 HTML 的 `&nbsp;` 或未转义的裸 `&`，严格 XML 会整份拒收。
+        // 只修这两类实体问题后重试一次，不改变标签结构、属性与命名空间。
+        let sanitized = sanitizingEntities(source)
+        guard sanitized != source, let retryData = sanitized.data(using: .utf8) else { return nil }
+        writeDebugLog("[AMLL] XMLParser rejected raw entities — retrying sanitized TTML")
+        return attempt(retryData)
+    }
+
+    private static func attempt(_ data: Data) -> AmllTtmlNode? {
         let builder = AmllTtmlDocumentBuilder()
         let parser = XMLParser(data: data)
         parser.delegate = builder
@@ -140,6 +150,20 @@ enum AmllTtmlDocument {
         parser.shouldReportNamespacePrefixes = true
         guard parser.parse() else { return nil }
         return builder.root
+    }
+
+    private static func sanitizingEntities(_ source: String) -> String {
+        var result = source.replacingOccurrences(of: "&nbsp;", with: " ")
+        guard result.contains("&"),
+              let regex = try? NSRegularExpression(
+                  pattern: "&(?!(amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)"
+              ) else { return result }
+        result = regex.stringByReplacingMatches(
+            in: result,
+            range: NSRange(location: 0, length: (result as NSString).length),
+            withTemplate: "&amp;"
+        )
+        return result
     }
 }
 

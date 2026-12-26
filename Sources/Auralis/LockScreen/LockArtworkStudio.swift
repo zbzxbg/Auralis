@@ -97,6 +97,11 @@ final class LockArtworkStudio {
                     writeDebugLog("[LockArtwork] video failed \(error)")
                 }
             }
+            // 一帧的 CIImage / 像素缓冲都是临时对象；生成结束后不把图层和中间结果留在
+            // 常驻 studio 上，也清掉共享 CIContext 的缓存，避免连续生成锁屏封面时内存累积。
+            self.layers = nil
+            self.original = nil
+            Self.context.clearCaches()
             Self.prune()
             let waiting = self.pending.removeValue(forKey: key) ?? []
             waiting.forEach { $0(result) }
@@ -351,15 +356,20 @@ final class LockArtworkStudio {
         let frames = Int(Self.period * Double(Self.fps))
         let canvas = CGRect(origin: .zero, size: size)
         for index in 0..<frames {
-            while !input.isReadyForMoreMediaData { usleep(2000) }
-            guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-            guard let buffer else { throw CocoaError(.fileWriteUnknown) }
-            let image = frame(layers, at: Double(index) / Double(Self.fps), size: size)
-            Self.context.render(image, to: buffer, bounds: canvas, colorSpace: Self.colorSpace)
-            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: Self.fps)) else {
-                throw writer.error ?? CocoaError(.fileWriteUnknown)
+            try autoreleasepool {
+                while !input.isReadyForMoreMediaData {
+                    guard writer.status == .writing else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+                    usleep(2000)
+                }
+                guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+                var buffer: CVPixelBuffer?
+                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+                guard let buffer else { throw CocoaError(.fileWriteUnknown) }
+                let image = frame(layers, at: Double(index) / Double(Self.fps), size: size)
+                Self.context.render(image, to: buffer, bounds: canvas, colorSpace: Self.colorSpace)
+                guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: Self.fps)) else {
+                    throw writer.error ?? CocoaError(.fileWriteUnknown)
+                }
             }
         }
         input.markAsFinished()
