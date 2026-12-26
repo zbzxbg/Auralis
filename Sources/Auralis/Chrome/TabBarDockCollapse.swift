@@ -22,6 +22,10 @@ enum TabBarDockCollapse {
     private static var lastToggleTime: CFTimeInterval = 0
     private static var trackerKey: UInt8 = 0
     private static var didReportOpenFailure = false
+    private static weak var observedScrollView: UIScrollView?
+    private static var scrollObservation: NSKeyValueObservation?
+    private static var didLogFirstScrollSample = false
+    private static var reportedSkipReasons = Set<String>()
 
     static var isCollapsed: Bool { collapsed }
 
@@ -50,26 +54,38 @@ enum TabBarDockCollapse {
     // MARK: - 滚动输入
 
     static func handleScroll(_ scrollView: UIScrollView, offset: CGPoint) {
-        guard isEnabled else { return }
+        if !didLogFirstScrollSample {
+            didLogFirstScrollSample = true
+            writeDebugLog(
+                "\(logPrefix) first scroll sample from \(NSStringFromClass(type(of: scrollView)))"
+                    + " y=\(Int(offset.y)) enabled=\(isEnabled)"
+            )
+        }
+        guard isEnabled else { return noteSkip("feature disabled") }
         guard !(scrollView is UITextView) else { return }
-        guard scrollView.isDragging || scrollView.isTracking || scrollView.isDecelerating else { return }
+        guard scrollView.isDragging || scrollView.isTracking || scrollView.isDecelerating else {
+            return noteSkip("not a user-driven scroll")
+        }
         guard let window = scrollView.window, DockCollapseGeometry.isCompact(width: window.bounds.width) else {
+            noteSkip("window is not compact")
             if collapsed { expand(animated: false, reason: "not compact") }
             return
         }
         guard scrollView.contentSize.height > scrollView.bounds.height + DockCollapseMetrics.minContentOverflow else {
-            return
+            return noteSkip("content is too short")
         }
         guard scrollView.bounds.height >= window.bounds.height * DockCollapseMetrics.minViewportHeightRatio else {
-            return
+            return noteSkip("viewport is a horizontal shelf or too short")
         }
         guard window.rootViewController?.presentedViewController == nil else {
+            noteSkip("a controller is presented")
             if collapsed { expand(animated: false, reason: "presented above") }
             return
         }
         guard let anchor = TabBarSystemGlass.dockAnchorRect(in: window),
               isAnchored(anchor, in: window),
               MiniBarGlassPlate.dockVisibleHost != nil else {
+            noteSkip("anchor or mini player unavailable")
             if collapsed { expand(animated: false, reason: "dock unavailable") }
             return
         }
@@ -116,6 +132,7 @@ enum TabBarDockCollapse {
     /// 蹭 `DeclutterChrome.reconcile` 既有的约 0.3s 节拍：只在收起期间做功课。
     /// 负责刷新歌名 / 播放态、重排改变的窗口尺寸、以及发现宿主失效时立刻还原。
     static func reconcile() {
+        refreshScrollObservation()
         guard collapsed else { return }
         guard isEnabled, let window = activeWindow, let view = overlay else {
             expand(animated: false, reason: "conditions ended")
@@ -148,6 +165,73 @@ enum TabBarDockCollapse {
             return
         }
         updatePlayer(view, snapshot: snapshot)
+    }
+
+    private static func noteSkip(_ reason: String) {
+        guard reportedSkipReasons.insert(reason).inserted else { return }
+        writeDebugLog("\(logPrefix) scroll sample skipped: \(reason)")
+    }
+
+    // MARK: - KVO 观察当前页面的主滚动视图
+
+    /// `UIScrollView` 的 `contentOffset` 是 KVO 兼容的；每个节拍重新挑一次当前页面
+    /// 可见面积最大的纵向滚动视图，页面切换后观察自动搬过去。相比只挂 setter，
+    /// 拖拽、减速与不同的 UIKit 版本走哪条内部更新路径都不影响采样。
+    private static func refreshScrollObservation() {
+        guard isEnabled, let window = keyWindow() else {
+            scrollObservation = nil
+            observedScrollView = nil
+            return
+        }
+        guard let best = bestScrollView(in: window) else {
+            scrollObservation = nil
+            observedScrollView = nil
+            return
+        }
+        observe(best)
+    }
+
+    private static func observe(_ scrollView: UIScrollView) {
+        guard observedScrollView !== scrollView || scrollObservation == nil else { return }
+        observedScrollView = scrollView
+        scrollObservation = scrollView.observe(\.contentOffset, options: [.new]) { [weak scrollView] _, _ in
+            guard let scrollView else { return }
+            onMainThreadSync {
+                TabBarDockCollapse.handleScroll(scrollView, offset: scrollView.contentOffset)
+            }
+        }
+        writeDebugLog(
+            "\(logPrefix) observing \(NSStringFromClass(type(of: scrollView)))"
+                + " contentSize=\(Int(scrollView.contentSize.width))x\(Int(scrollView.contentSize.height))"
+                + " bounds=\(Int(scrollView.bounds.width))x\(Int(scrollView.bounds.height))"
+        )
+    }
+
+    private static func bestScrollView(in window: UIWindow) -> UIScrollView? {
+        var best: (view: UIScrollView, area: CGFloat)?
+        var visited = 0
+        var stack: [(UIView, Int)] = [(window, 0)]
+        while let (view, depth) = stack.popLast() {
+            visited += 1
+            if visited > 6000 { break }
+            if let scroll = view as? UIScrollView, isEligibleMainScroll(scroll) {
+                let area = scroll.bounds.width * min(scroll.bounds.height, 900)
+                if best == nil || area > best!.area { best = (scroll, area) }
+            }
+            if depth < 40 {
+                for sub in view.subviews where !sub.isHidden && sub.alpha > DockCollapseMetrics.visibleAlphaThreshold {
+                    stack.append((sub, depth + 1))
+                }
+            }
+        }
+        return best?.view
+    }
+
+    private static func isEligibleMainScroll(_ scroll: UIScrollView) -> Bool {
+        guard scroll.window != nil, !scroll.isHidden,
+              scroll.alpha >= DockCollapseMetrics.visibleAlphaThreshold else { return false }
+        guard scroll.bounds.width > 120, scroll.bounds.height > 120 else { return false }
+        return scroll.alwaysBounceVertical || scroll.contentSize.height > scroll.bounds.height + 1
     }
 
     // MARK: - 收起 / 展开
