@@ -22,6 +22,13 @@ import Foundation
 ///       string short_plan_name = 2;
 ///       string primary_color = 3;
 ///       string secondary_color = 4;
+///       repeated Member members = 5;
+///       optional string expiration_text = 6;
+///       bool display_premium_logo = 7;
+///     }
+///     message Member {
+///       string name = 1;
+///       string image_uri = 2;
 ///     }
 ///
 /// A free account's real reply has no plan to show, so the page cannot render.
@@ -36,13 +43,32 @@ enum ShowValueYourPremiumResponse {
         planName: String = "Auralis",
         shortPlanName: String = "Auralis",
         primaryColor: String = "#FFD2D7",
-        secondaryColor: String = "#FFD2D7"
+        secondaryColor: String = "#FFD2D7",
+        memberName: String = "Auralis",
+        memberImageURI: String = "",
+        expirationText: String? = "Auralis",
+        displayPremiumLogo: Bool = true
     ) -> Data {
         var card = Data()
         appendString(field: 1, planName, to: &card)
         appendString(field: 2, shortPlanName, to: &card)
         appendString(field: 3, primaryColor, to: &card)
         appendString(field: 4, secondaryColor, to: &card)
+
+        // Field 5 lists the plan's members, field 6 is the expiration line and
+        // field 7 controls the Premium logo. The 9.2.10 subscription-card view
+        // reads all three, so emit every field even though they are optional
+        // in the schema.
+        var member = Data()
+        appendString(field: 1, memberName, to: &member)
+        if !memberImageURI.isEmpty {
+            appendString(field: 2, memberImageURI, to: &member)
+        }
+        appendMessage(field: 5, member, to: &card)
+        if let expirationText {
+            appendString(field: 6, expirationText, to: &card)
+        }
+        appendBool(field: 7, displayPremiumLogo, to: &card)
 
         var section = Data()
         appendString(field: 1, "subscription-card", to: &section)
@@ -78,5 +104,11 @@ enum ShowValueYourPremiumResponse {
         appendVarint(UInt64(field << 3 | 2), to: &data)
         appendVarint(UInt64(value.count), to: &data)
         data.append(value)
+    }
+
+    private static func appendBool(field: Int, _ value: Bool, to data: inout Data) {
+        guard value else { return }
+        appendVarint(UInt64(field << 3), to: &data)
+        appendVarint(1, to: &data)
     }
 }
