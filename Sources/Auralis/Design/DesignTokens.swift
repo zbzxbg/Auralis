@@ -15,7 +15,7 @@ import UIKit
 ///   不进这里。
 ///
 /// 值与迁移前逐字相同：这一层先只建立出处，不改观感。哪些值应当合并、哪些应当保留两档，
-/// 记在 `docs/appearance-tokens.md` 的待定表里；动它们要真机比对。
+/// 动它们要真机比对。
 ///
 /// 纪律：只放**跨页共用**的值。单页参数、Spotify 版面的观测值（行高 49、cell 标识符）
 /// 不进来 —— 前者留在页面的 metrics，后者标成观测常量。
@@ -86,7 +86,7 @@ enum AMField {
     /// 取色底开始转黑的起点，占窗口高度的比例。
     ///
     /// 两档是两种页面：实体页（专辑 / 歌单 / 艺人）从 55% 起，听歌页从 50% 起。
-    /// 是否应当合并成一档见 `docs/appearance-tokens.md`。
+    /// 是否应当合并成一档要真机比对。
     static let blackFromPage: CGFloat = 0.55
     static let blackFromPlayer: CGFloat = 0.50
 
