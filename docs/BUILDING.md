@@ -2,7 +2,7 @@
 
 You supply your own decrypted Spotify IPA. This repository never ships one and never says where to get one — see [LEGAL.md](LEGAL.md).
 
-Two paths: **CI** (nothing installed locally) and **a local build on macOS**. Both take your decrypted Spotify IPA (9.2.2 or 9.2.6; the cache-export observation points are only located against 9.2.2 and the build skips them for any other version) and produce an unsigned `-patched.ipa` / `.ipa` to sign yourself.
+Two paths: **CI** (nothing installed locally) and **a local build on macOS**. Both take your decrypted Spotify IPA (9.2.2, 9.2.6 or 9.2.10; the cache-export observation points are only located against 9.2.2 and 9.2.6, so the build skips them for 9.2.10 and any other version) and produce an unsigned `-patched.ipa` / `.ipa` to sign yourself.
 
 ## CI (nothing installed locally)
 

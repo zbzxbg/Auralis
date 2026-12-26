@@ -7,7 +7,7 @@ An independently maintained Spotify experience layer for iOS.
 > Formerly known as **EeveeSpotifyEvolved**.
 
 [![iOS](https://img.shields.io/badge/iOS-16.1%2B-000000?style=for-the-badge&logo=ios&logoColor=white)](#requirements)
-[![Spotify](https://img.shields.io/badge/Spotify-9.2.2%20%7C%209.2.6-1ED760?style=for-the-badge&logo=spotify&logoColor=white)](#requirements)
+[![Spotify](https://img.shields.io/badge/Spotify-9.2.2%20%7C%209.2.6%20%7C%209.2.10-1ED760?style=for-the-badge&logo=spotify&logoColor=white)](#requirements)
 [![License](https://img.shields.io/badge/License-GPL--3.0-2C6EDB?style=for-the-badge)](LICENSE)
 
 [Download](https://github.com/zbzxbg/Auralis/releases/latest) · [Features](#features) · [Install](#install) · [Build](docs/BUILDING.md) · [Credits](#credits)
@@ -15,7 +15,7 @@ An independently maintained Spotify experience layer for iOS.
 </div>
 
 > [!NOTE]
-> Built for Spotify 9.2.2 and 9.2.6. This repository does not do offline downloads, and does not do lossless audio. I can't maintain that feature and I'm not taking the legal risk. So not now, and not ever. If you consider it essential, look at [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) or [Taurus](https://github.com/samj-exe/taurus).
+> Built for Spotify 9.2.2, 9.2.6 and 9.2.10. This repository does not do offline downloads, and does not do lossless audio. I can't maintain that feature and I'm not taking the legal risk. So not now, and not ever. If you consider it essential, look at [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) or [Taurus](https://github.com/samj-exe/taurus).
 
 <p align="center">
   <img src="docs/screenshots/lock.webp" width="30%" alt="Lock screen lyrics: the line being sung takes over the artwork">
@@ -110,7 +110,7 @@ imported lyrics and custom EQ files on first launch.
 | LiveContainer | `.ipa` (no patch) | [side-load source](https://zbzxbg.github.io/Auralis-AltSource/) |
 | Anything a certificate signs — paid, free or enterprise, including SideStore, AltStore and Sideloadly | `-patched.ipa` | [side-load source](https://zbzxbg.github.io/Auralis-AltSource/) |
 
-Releases carries the `.deb` packages — the tweak itself, with no Spotify binary inside (see [Legal](#legal)). The two IPAs are built around your own copy of Spotify, so they are served by the side-load source rather than attached here. Building it yourself — from your own decrypted Spotify IPA (9.2.2 or 9.2.6; either decrypted IPA builds), with GitHub Actions or on a Mac — is covered in **[docs/BUILDING.md](docs/BUILDING.md)**.
+Releases carries the `.deb` packages — the tweak itself, with no Spotify binary inside (see [Legal](#legal)). The two IPAs are built around your own copy of Spotify, so they are served by the side-load source rather than attached here. Building it yourself — from your own decrypted Spotify IPA (9.2.2, 9.2.6 or 9.2.10; any of these decrypted IPAs builds), with GitHub Actions or on a Mac — is covered in **[docs/BUILDING.md](docs/BUILDING.md)**.
 
 Side-load source (AltStore, SideStore, Sideloadly): <https://zbzxbg.github.io/Auralis-AltSource/>. Every release is also posted to the Telegram channel as a file: <https://t.me/zbzxbg>.
 
@@ -141,11 +141,11 @@ Common issues, a longer FAQ, and why some Premium features stay locked: **[commo
   below it.
 - Karaoke vocal separation needs iOS 18 and a recent iPhone (the model only keeps up on
   newer chips); everything else runs on the 16.1 floor.
-- Spotify **9.2.2** or **9.2.6** — releases are built from either decrypted IPA, and every
-  layer that hooks Spotify resolves its class names at runtime, falling back to the other
-  build's name when a class moved. Earlier 9.x builds still install, but they are not
-  re-tested each release: every layer is guarded, so a class Spotify renamed turns that
-  layer off instead of crashing the app.
+- Spotify **9.2.2**, **9.2.6** or **9.2.10** — IPA builds take any of these decrypted
+  IPAs, and every layer that hooks Spotify resolves its class names at runtime, falling
+  back to another build's name when a class moved. Earlier 9.x builds still install, but
+  they are not re-tested each release: every layer is guarded, so a class Spotify renamed
+  turns that layer off instead of crashing the app.
 
 Latest release: [releases/latest](https://github.com/zbzxbg/Auralis/releases/latest) · every build: [all releases](https://github.com/zbzxbg/Auralis/releases)
 
