@@ -185,9 +185,12 @@ enum TabBarDockCollapse {
               !fullPlayerIsVisible(in: window),
               DockCollapseGeometry.isCompact(width: window.bounds.width),
               let anchor = TabBarSystemGlass.dockAnchorRect(in: window),
-              isAnchored(anchor, in: window),
-              let items = TabBarSystemGlass.dockTabSnapshots(),
-              !items.isEmpty else {
+              isAnchored(anchor, in: window) else {
+            teardown(reason: "conditions ended")
+            return
+        }
+        let items = TabBarSystemGlass.dockTabSnapshots()
+        guard !items.isEmpty else {
             teardown(reason: "conditions ended")
             return
         }
@@ -340,7 +343,8 @@ enum TabBarDockCollapse {
         }
         guard let host = MiniBarGlassPlate.dockVisibleHost, host.window === window else { return }
         guard let snapshot = currentSnapshot() else { return }
-        guard let items = TabBarSystemGlass.dockTabSnapshots(), !items.isEmpty else { return }
+        let items = TabBarSystemGlass.dockTabSnapshots()
+        guard !items.isEmpty else { return }
 
         let view = overlay ?? makeOverlay()
         overlay = view
