@@ -33,6 +33,7 @@ enum TabBarDockCollapse {
     private static var scrollObservation: NSKeyValueObservation?
     private static var didLogFirstScrollSample = false
     private static var didLogFirstPanSample = false
+    private static var didLogActiveCustomDock = false
     private static var reportedSkipReasons = Set<String>()
     private static var optimisticSelectionSlot: Int?
     private static var optimisticSelectionUntil: CFTimeInterval = 0
@@ -220,6 +221,13 @@ enum TabBarDockCollapse {
         }
         if !TabBarSystemGlass.isDockHidden {
             TabBarSystemGlass.setDockCollapsed(true, animated: false)
+        }
+        if !didLogActiveCustomDock {
+            didLogActiveCustomDock = true
+            writeDebugLog(
+                "\(logPrefix) custom dock active — expanded bar \(frameText(anchor))"
+                    + " items=\(items.count) slots=\(items.map(\.slot))"
+            )
         }
         view.updateContent(items: items, selectedSlot: effectiveSelectedSlot())
 
@@ -417,6 +425,7 @@ enum TabBarDockCollapse {
         activeWindow = nil
         if hadDock {
             lastToggleTime = CACurrentMediaTime()
+            didLogActiveCustomDock = false
             writeDebugLog("\(logPrefix) custom dock removed (\(reason))")
         }
     }
@@ -587,10 +596,16 @@ enum TabBarDockCollapse {
 private final class DockScrollPanWatcher: NSObject {
     private weak var scrollView: UIScrollView?
     private(set) var isPanActive = false
+    private var displayLink: CADisplayLink?
+    private var lastActivityTime: CFTimeInterval = 0
 
     init(scrollView: UIScrollView) {
         self.scrollView = scrollView
         super.init()
+    }
+
+    deinit {
+        displayLink?.invalidate()
     }
 
     @objc func panStateDidChange(_ recognizer: UIPanGestureRecognizer) {
@@ -602,6 +617,42 @@ private final class DockScrollPanWatcher: NSObject {
         default:
             return
         }
+        lastActivityTime = CACurrentMediaTime()
+        startDisplayLink()
+        sample()
+    }
+
+    /// pan 的回调在不同 UIKit 版本上不保证每帧都送；拖拽期间用 display link 按帧读
+    /// `contentOffset`，松手后再跟一小段减速，采样不依赖 `isDragging` 或 KVO 的时序。
+    private func startDisplayLink() {
+        guard displayLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(displayTick))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    @objc private func displayTick() {
+        guard let scrollView else {
+            stopDisplayLink()
+            return
+        }
+        let active = isPanActive
+            || scrollView.isDragging
+            || scrollView.isTracking
+            || scrollView.isDecelerating
+        if !active, CACurrentMediaTime() - lastActivityTime > DockCollapseMetrics.panDisplayLinkGrace {
+            stopDisplayLink()
+            return
+        }
+        sample()
+    }
+
+    private func stopDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    private func sample() {
         guard let scrollView else { return }
         onMainThreadSync {
             TabBarDockCollapse.handleScroll(

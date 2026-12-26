@@ -52,6 +52,7 @@ enum DockCollapseMetrics {
     static let appearScale: CGFloat = 0.82
     static let stateRefreshDelay: TimeInterval = 0.20
     static let selectionEchoTimeout: TimeInterval = 0.6
+    static let panDisplayLinkGrace: TimeInterval = 0.18
 
     // MARK: 紧凑迷你条
 
