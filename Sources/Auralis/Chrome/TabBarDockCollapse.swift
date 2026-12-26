@@ -5,6 +5,12 @@ import QuartzCore
 import ObjectiveC.runtime
 import Orion
 
+fileprivate enum DockScrollSampleSource {
+    case offsetObserver
+    case contentOffsetHook
+    case panGesture
+}
+
 /// 滚动时把标签栏收成「Home 圆钮 + 紧凑迷你条 + 搜索圆钮」的调度器。
 ///
 /// 展开态仍由 `TabBarSystemGlass` 与 `MiniBarGlassPlate` 负责；这里只在收起期间
@@ -21,10 +27,12 @@ enum TabBarDockCollapse {
     private static var currentLayout: DockCollapseLayout?
     private static var lastToggleTime: CFTimeInterval = 0
     private static var trackerKey: UInt8 = 0
+    private static var panWatcherKey: UInt8 = 0
     private static var didReportOpenFailure = false
     private static weak var observedScrollView: UIScrollView?
     private static var scrollObservation: NSKeyValueObservation?
     private static var didLogFirstScrollSample = false
+    private static var didLogFirstPanSample = false
     private static var reportedSkipReasons = Set<String>()
 
     static var isCollapsed: Bool { collapsed }
@@ -53,17 +61,35 @@ enum TabBarDockCollapse {
 
     // MARK: - 滚动输入
 
-    static func handleScroll(_ scrollView: UIScrollView, offset: CGPoint) {
+    fileprivate static func handleScroll(
+        _ scrollView: UIScrollView,
+        offset: CGPoint,
+        source: DockScrollSampleSource
+    ) {
         if !didLogFirstScrollSample {
             didLogFirstScrollSample = true
             writeDebugLog(
                 "\(logPrefix) first scroll sample from \(NSStringFromClass(type(of: scrollView)))"
-                    + " y=\(Int(offset.y)) enabled=\(isEnabled)"
+                    + " y=\(Int(offset.y)) source=\(source) enabled=\(isEnabled)"
+            )
+        }
+        if source == .panGesture, !didLogFirstPanSample {
+            didLogFirstPanSample = true
+            writeDebugLog(
+                "\(logPrefix) pan sampling from \(NSStringFromClass(type(of: scrollView)))"
+                    + " y=\(Int(offset.y)) dragging=\(scrollView.isDragging)"
             )
         }
         guard isEnabled else { return noteSkip("feature disabled") }
         guard !(scrollView is UITextView) else { return }
-        guard scrollView.isDragging || scrollView.isTracking || scrollView.isDecelerating else {
+        let panActive = (objc_getAssociatedObject(scrollView, &panWatcherKey) as? DockScrollPanWatcher)?
+            .isPanActive ?? false
+        let userDriven = source == .panGesture
+            || scrollView.isDragging
+            || scrollView.isTracking
+            || scrollView.isDecelerating
+            || panActive
+        guard userDriven else {
             return noteSkip("not a user-driven scroll")
         }
         guard let window = scrollView.window, DockCollapseGeometry.isCompact(width: window.bounds.width) else {
@@ -172,11 +198,11 @@ enum TabBarDockCollapse {
         writeDebugLog("\(logPrefix) scroll sample skipped: \(reason)")
     }
 
-    // MARK: - KVO 观察当前页面的主滚动视图
+    // MARK: - 跟踪当前页面的主滚动视图
 
-    /// `UIScrollView` 的 `contentOffset` 是 KVO 兼容的；每个节拍重新挑一次当前页面
-    /// 可见面积最大的纵向滚动视图，页面切换后观察自动搬过去。相比只挂 setter，
-    /// 拖拽、减速与不同的 UIKit 版本走哪条内部更新路径都不影响采样。
+    /// 每个节拍重新挑一次当前页面可见面积最大的纵向滚动视图，页面切换后观察自动搬过去。
+    /// 拖拽样本由滚动视图自己的 pan 手势逐次驱动，不依赖 `setContentOffset` 被调用，
+    /// 也不依赖回调时 `isDragging` 已经翻转；KVO 的 `contentOffset` 负责减速段与兜底。
     private static func refreshScrollObservation() {
         guard isEnabled, let window = keyWindow() else {
             scrollObservation = nil
@@ -197,14 +223,29 @@ enum TabBarDockCollapse {
         scrollObservation = scrollView.observe(\.contentOffset, options: [.new]) { [weak scrollView] _, _ in
             guard let scrollView else { return }
             onMainThreadSync {
-                TabBarDockCollapse.handleScroll(scrollView, offset: scrollView.contentOffset)
+                TabBarDockCollapse.handleScroll(
+                    scrollView,
+                    offset: scrollView.contentOffset,
+                    source: .offsetObserver
+                )
             }
         }
+        installPanWatcher(on: scrollView)
         writeDebugLog(
             "\(logPrefix) observing \(NSStringFromClass(type(of: scrollView)))"
                 + " contentSize=\(Int(scrollView.contentSize.width))x\(Int(scrollView.contentSize.height))"
                 + " bounds=\(Int(scrollView.bounds.width))x\(Int(scrollView.bounds.height))"
         )
+    }
+
+    /// UIScrollView 的 pan 手势在每次拖拽更新时都会回调所有 target。挂一个只读观察者，
+    /// 直接拿当前 `contentOffset` 喂给状态机：UIKit 在 iOS 27 上不经过
+    /// `setContentOffset(_:)`，KVO 回调也可能早于 `isDragging` 变真。
+    private static func installPanWatcher(on scrollView: UIScrollView) {
+        guard objc_getAssociatedObject(scrollView, &panWatcherKey) == nil else { return }
+        let watcher = DockScrollPanWatcher(scrollView: scrollView)
+        objc_setAssociatedObject(scrollView, &panWatcherKey, watcher, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        scrollView.panGestureRecognizer.addTarget(watcher, action: #selector(DockScrollPanWatcher.panStateDidChange(_:)))
     }
 
     private static func bestScrollView(in window: UIWindow) -> UIScrollView? {
@@ -467,6 +508,36 @@ enum TabBarDockCollapse {
     }
 }
 
+/// 挂在 UIScrollView 自带 pan 手势上的只读采样器，不改手势状态、delegate 或触摸分发。
+private final class DockScrollPanWatcher: NSObject {
+    private weak var scrollView: UIScrollView?
+    private(set) var isPanActive = false
+
+    init(scrollView: UIScrollView) {
+        self.scrollView = scrollView
+        super.init()
+    }
+
+    @objc func panStateDidChange(_ recognizer: UIPanGestureRecognizer) {
+        switch recognizer.state {
+        case .began, .changed:
+            isPanActive = true
+        case .ended, .cancelled, .failed:
+            isPanActive = false
+        default:
+            return
+        }
+        guard let scrollView else { return }
+        onMainThreadSync {
+            TabBarDockCollapse.handleScroll(
+                scrollView,
+                offset: scrollView.contentOffset,
+                source: .panGesture
+            )
+        }
+    }
+}
+
 // MARK: - 滚动挂点
 
 struct TabBarDockScrollGroup: HookGroup {}
@@ -479,7 +550,11 @@ class TabBarDockScrollHook: ClassHook<UIScrollView> {
         orig.setContentOffset(contentOffset)
         let scrollView = self.target
         onMainThreadSync {
-            TabBarDockCollapse.handleScroll(scrollView, offset: contentOffset)
+            TabBarDockCollapse.handleScroll(
+                scrollView,
+                offset: contentOffset,
+                source: .contentOffsetHook
+            )
         }
     }
 }
