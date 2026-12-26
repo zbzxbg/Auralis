@@ -34,6 +34,8 @@ enum TabBarDockCollapse {
     private static var didLogFirstScrollSample = false
     private static var didLogFirstPanSample = false
     private static var reportedSkipReasons = Set<String>()
+    private static var optimisticSelectionSlot: Int?
+    private static var optimisticSelectionUntil: CFTimeInterval = 0
 
     static var isCollapsed: Bool { collapsed }
 
@@ -45,7 +47,11 @@ enum TabBarDockCollapse {
     static var isEnabled: Bool {
         isSupported
             && GlassLayout.tabBarSystemGlassEnabled
-            && UserDefaults.tabBarCollapseOnScroll
+    }
+
+    /// 收起动作只由滚动开关控制；关掉后仍保留自绘展开栏。
+    static var isCollapseEnabled: Bool {
+        isEnabled && UserDefaults.tabBarCollapseOnScroll
     }
 
     private struct PlayerSnapshot {
@@ -70,7 +76,7 @@ enum TabBarDockCollapse {
             didLogFirstScrollSample = true
             writeDebugLog(
                 "\(logPrefix) first scroll sample from \(NSStringFromClass(type(of: scrollView)))"
-                    + " y=\(Int(offset.y)) source=\(source) enabled=\(isEnabled)"
+                    + " y=\(Int(offset.y)) source=\(source) enabled=\(isCollapseEnabled)"
             )
         }
         if source == .panGesture, !didLogFirstPanSample {
@@ -80,7 +86,7 @@ enum TabBarDockCollapse {
                     + " y=\(Int(offset.y)) dragging=\(scrollView.isDragging)"
             )
         }
-        guard isEnabled else { return noteSkip("feature disabled") }
+        guard isCollapseEnabled else { return noteSkip("collapse disabled") }
         guard !(scrollView is UITextView) else { return }
         let panActive = (objc_getAssociatedObject(scrollView, &panWatcherKey) as? DockScrollPanWatcher)?
             .isPanActive ?? false
@@ -94,7 +100,7 @@ enum TabBarDockCollapse {
         }
         guard let window = scrollView.window, DockCollapseGeometry.isCompact(width: window.bounds.width) else {
             noteSkip("window is not compact")
-            if collapsed { expand(animated: false, reason: "not compact") }
+            teardown(reason: "not compact")
             return
         }
         guard scrollView.contentSize.height > scrollView.bounds.height + DockCollapseMetrics.minContentOverflow else {
@@ -105,14 +111,18 @@ enum TabBarDockCollapse {
         }
         guard window.rootViewController?.presentedViewController == nil else {
             noteSkip("a controller is presented")
-            if collapsed { expand(animated: false, reason: "presented above") }
+            teardown(reason: "presented above")
             return
         }
         guard let anchor = TabBarSystemGlass.dockAnchorRect(in: window),
-              isAnchored(anchor, in: window),
-              MiniBarGlassPlate.dockVisibleHost != nil else {
-            noteSkip("anchor or mini player unavailable")
-            if collapsed { expand(animated: false, reason: "dock unavailable") }
+              isAnchored(anchor, in: window) else {
+            noteSkip("anchor unavailable")
+            teardown(reason: "dock unavailable")
+            return
+        }
+        guard MiniBarGlassPlate.dockVisibleHost != nil else {
+            noteSkip("mini player unavailable")
+            if collapsed { expand(animated: false, reason: "mini player unavailable") }
             return
         }
 
@@ -151,46 +161,87 @@ enum TabBarDockCollapse {
     // MARK: - 设置与节拍
 
     static func settingsDidChange() {
-        guard !isEnabled else { return }
-        expand(animated: false, reason: "switch off")
+        guard isEnabled else {
+            teardown(reason: "switch off")
+            return
+        }
+        if collapsed, !isCollapseEnabled {
+            expand(animated: false, reason: "switch off")
+            return
+        }
+        reconcile()
     }
 
-    /// 蹭 `DeclutterChrome.reconcile` 既有的约 0.3s 节拍：只在收起期间做功课。
-    /// 负责刷新歌名 / 播放态、重排改变的窗口尺寸、以及发现宿主失效时立刻还原。
+    /// 蹭 `DeclutterChrome.reconcile` 既有的约 0.3s 节拍：展开态刷新自绘栏的图标 / 选中项，
+    /// 收起态另外刷新歌名 / 播放态并重排窗口尺寸；条件失效时撤下自绘栏、还原原生玻璃。
     static func reconcile() {
         refreshScrollObservation()
-        guard collapsed else { return }
-        guard isEnabled, let window = activeWindow, let view = overlay else {
-            expand(animated: false, reason: "conditions ended")
+        guard isEnabled else {
+            teardown(reason: "disabled")
             return
         }
-        guard window.rootViewController?.presentedViewController == nil,
+        guard let window = keyWindow(),
+              window.rootViewController?.presentedViewController == nil,
+              !fullPlayerIsVisible(in: window),
               DockCollapseGeometry.isCompact(width: window.bounds.width),
               let anchor = TabBarSystemGlass.dockAnchorRect(in: window),
-              !fullPlayerIsVisible(in: window),
               isAnchored(anchor, in: window),
-              MiniBarGlassPlate.dockVisibleHost != nil,
-              let layout = DockCollapseGeometry.layout(windowSize: window.bounds.size, anchor: anchor) else {
-            expand(animated: false, reason: "conditions ended")
+              let items = TabBarSystemGlass.dockTabSnapshots(),
+              !items.isEmpty else {
+            teardown(reason: "conditions ended")
             return
         }
-        if currentLayout != layout || view.superview !== window {
-            view.frame = window.bounds
-            view.apply(layout: layout)
-            currentLayout = layout
-            if view.superview !== window {
-                window.addSubview(view)
-                window.bringSubviewToFront(view)
+
+        let view = overlay ?? makeOverlay()
+        overlay = view
+        activeWindow = window
+        view.frame = window.bounds
+        if view.superview !== window {
+            window.addSubview(view)
+            window.bringSubviewToFront(view)
+        }
+        if !TabBarSystemGlass.isDockHidden {
+            TabBarSystemGlass.setDockCollapsed(true, animated: false)
+        }
+        view.updateContent(items: items, selectedSlot: effectiveSelectedSlot())
+
+        if collapsed {
+            if let layout = DockCollapseGeometry.layout(windowSize: window.bounds.size, anchor: anchor),
+               MiniBarGlassPlate.dockVisibleHost != nil {
+                if currentLayout != layout {
+                    view.apply(layout: layout)
+                    currentLayout = layout
+                }
+                MiniBarGlassPlate.enforceDockHidden()
+                TabBarSystemGlass.enforceDockCollapsedPresentation()
+
+                if let snapshot = currentSnapshot() {
+                    updatePlayer(view, snapshot: snapshot)
+                    return
+                }
+                expand(animated: false, reason: "no track metadata")
+            } else {
+                expand(animated: false, reason: "mini player unavailable")
             }
         }
-        MiniBarGlassPlate.enforceDockHidden()
-        TabBarSystemGlass.enforceDockCollapsedPresentation()
+        let blocking = DockCollapseGeometry.expandedBlockingRegion(
+            windowSize: window.bounds.size,
+            anchor: anchor
+        )
+        view.applyExpanded(anchor: anchor, blocking: blocking)
+        currentLayout = nil
+    }
 
-        guard let snapshot = currentSnapshot() else {
-            expand(animated: false, reason: "no track metadata")
-            return
+    private static func effectiveSelectedSlot() -> Int? {
+        let now = CACurrentMediaTime()
+        if let pending = optimisticSelectionSlot {
+            if now < optimisticSelectionUntil, TabBarSystemGlass.selectedDockSlot != pending {
+                return pending
+            }
+            optimisticSelectionSlot = nil
         }
-        updatePlayer(view, snapshot: snapshot)
+        let slot = TabBarSystemGlass.selectedDockSlot
+        return slot >= 0 ? slot : nil
     }
 
     private static func noteSkip(_ reason: String) {
@@ -278,7 +329,7 @@ enum TabBarDockCollapse {
     // MARK: - 收起 / 展开
 
     private static func collapse(animated: Bool, reason: String) {
-        guard isEnabled, !collapsed else { return }
+        guard isCollapseEnabled, !collapsed else { return }
         guard let window = keyWindow() else { return }
         guard window.rootViewController?.presentedViewController == nil else { return }
         guard !fullPlayerIsVisible(in: window),
@@ -289,45 +340,32 @@ enum TabBarDockCollapse {
         }
         guard let host = MiniBarGlassPlate.dockVisibleHost, host.window === window else { return }
         guard let snapshot = currentSnapshot() else { return }
+        guard let items = TabBarSystemGlass.dockTabSnapshots(), !items.isEmpty else { return }
 
         let view = overlay ?? makeOverlay()
         overlay = view
         activeWindow = window
         currentLayout = layout
         view.frame = window.bounds
+        if view.superview !== window {
+            window.addSubview(view)
+            window.bringSubviewToFront(view)
+        }
+        view.applyExpanded(
+            anchor: anchor,
+            blocking: DockCollapseGeometry.expandedBlockingRegion(windowSize: window.bounds.size, anchor: anchor)
+        )
         view.apply(layout: layout)
+        view.updateContent(items: items, selectedSlot: effectiveSelectedSlot())
         updatePlayer(view, snapshot: snapshot)
-        window.addSubview(view)
-        window.bringSubviewToFront(view)
+        view.layoutIfNeeded()
+        let nativeMiniFrame = host.convert(host.bounds, to: window)
 
         collapsed = true
         lastToggleTime = CACurrentMediaTime()
         TabBarSystemGlass.setDockCollapsed(true, animated: animated)
         MiniBarGlassPlate.setDockHidden(true)
-
-        if animated, !UIAccessibility.isReduceMotionEnabled {
-            let scale = DockCollapseMetrics.appearScale
-            view.alpha = 0
-            view.homeButton.transform = CGAffineTransform(scaleX: scale, y: scale)
-            view.searchButton.transform = CGAffineTransform(scaleX: scale, y: scale)
-            view.isUserInteractionEnabled = true
-            UIView.animate(
-                withDuration: DockCollapseMetrics.enterDuration,
-                delay: 0,
-                usingSpringWithDamping: DockCollapseMetrics.springDamping,
-                initialSpringVelocity: DockCollapseMetrics.springVelocity,
-                options: [.allowUserInteraction, .beginFromCurrentState]
-            ) {
-                view.alpha = 1
-                view.homeButton.transform = .identity
-                view.searchButton.transform = .identity
-            }
-        } else {
-            view.alpha = 1
-            view.homeButton.transform = .identity
-            view.searchButton.transform = .identity
-            view.isUserInteractionEnabled = true
-        }
+        view.collapse(animated: animated, nativeMiniFrame: nativeMiniFrame)
         writeDebugLog(
             "\(logPrefix) collapsed (\(reason)) — home \(frameText(layout.homeButton))"
                 + " player \(frameText(layout.player)) search \(frameText(layout.searchButton))"
@@ -339,39 +377,29 @@ enum TabBarDockCollapse {
         collapsed = false
         currentLayout = nil
         lastToggleTime = CACurrentMediaTime()
-
-        let closing = overlay
-        closing?.isUserInteractionEnabled = false
         MiniBarGlassPlate.setDockHidden(false)
-        TabBarSystemGlass.setDockCollapsed(false, animated: animated)
-
-        guard let closing else {
-            writeDebugLog("\(logPrefix) expanded (\(reason))")
-            return
-        }
-        let finish: () -> Void = {
-            closing.removeFromSuperview()
-            if overlay === closing { overlay = nil }
-        }
-        if animated, !UIAccessibility.isReduceMotionEnabled,
-           closing.alpha >= DockCollapseMetrics.visibleAlphaThreshold {
-            let scale = DockCollapseMetrics.appearScale
-            UIView.animate(
-                withDuration: DockCollapseMetrics.exitDuration,
-                delay: 0,
-                options: [.allowUserInteraction, .beginFromCurrentState]
-            ) {
-                closing.alpha = 0
-                closing.homeButton.transform = CGAffineTransform(scaleX: scale, y: scale)
-                closing.searchButton.transform = CGAffineTransform(scaleX: scale, y: scale)
-            } completion: { _ in
-                finish()
-            }
-        } else {
-            closing.alpha = 0
-            finish()
-        }
+        overlay?.expand(animated: animated)
         writeDebugLog("\(logPrefix) expanded (\(reason))")
+    }
+
+    /// 撤下自绘栏并恢复原生系统玻璃；设置关闭、全屏播放页、模态页或几何失效时走这里。
+    private static func teardown(reason: String) {
+        let hadDock = overlay != nil || collapsed
+        collapsed = false
+        currentLayout = nil
+        optimisticSelectionSlot = nil
+        MiniBarGlassPlate.setDockHidden(false)
+        TabBarSystemGlass.setDockCollapsed(false, animated: false)
+        if let view = overlay {
+            view.dismiss()
+            view.removeFromSuperview()
+            overlay = nil
+        }
+        activeWindow = nil
+        if hadDock {
+            lastToggleTime = CACurrentMediaTime()
+            writeDebugLog("\(logPrefix) custom dock removed (\(reason))")
+        }
     }
 
     // MARK: - 收起态动作
@@ -387,6 +415,16 @@ enum TabBarDockCollapse {
         expand(animated: true, reason: "search tapped")
         if !TabBarSystemGlass.selectDockTab(.search) {
             writeDebugLog("\(logPrefix) Search tab could not be resolved")
+        }
+    }
+
+    private static func expandedTabTapped(_ slot: Int) {
+        guard !collapsed, let view = overlay else { return }
+        view.setSelectedSlot(slot)
+        optimisticSelectionSlot = slot
+        optimisticSelectionUntil = CACurrentMediaTime() + DockCollapseMetrics.selectionEchoTimeout
+        if !TabBarSystemGlass.selectDockSlot(slot) {
+            writeDebugLog("\(logPrefix) expanded tab #\(slot) could not be forwarded")
         }
     }
 
@@ -425,6 +463,7 @@ enum TabBarDockCollapse {
         )
         view.onHome = { homeTapped() }
         view.onSearch = { searchTapped() }
+        view.onSelectTab = { slot in expandedTabTapped(slot) }
         view.playerView.onOpen = { openPlayer() }
         view.playerView.onPlayPause = { togglePlayback() }
         return view

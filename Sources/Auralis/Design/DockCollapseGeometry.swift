@@ -36,6 +36,7 @@ enum DockCollapseMetrics {
     static let minSpanWidth: CGFloat = 200
     static let minInlineWidth: CGFloat = 140
     static let playerHeight: CGFloat = 60
+    static let expandedBlockingTopInset: CGFloat = 8
 
     // MARK: 动效
 
@@ -48,6 +49,7 @@ enum DockCollapseMetrics {
     static let pressScale: CGFloat = 0.92
     static let appearScale: CGFloat = 0.82
     static let stateRefreshDelay: TimeInterval = 0.20
+    static let selectionEchoTimeout: TimeInterval = 0.6
 
     // MARK: 紧凑迷你条
 
@@ -132,6 +134,12 @@ enum DockCollapseGeometry {
             searchButton: search,
             blockingRegion: blocking
         )
+    }
+
+    /// 自绘展开栏占住的底部整带：胶囊下方到窗口底都吞掉，避免触摸穿到透明的原生栏。
+    static func expandedBlockingRegion(windowSize: CGSize, anchor: CGRect) -> CGRect {
+        let top = min(max(0, anchor.minY - DockCollapseMetrics.expandedBlockingTopInset), windowSize.height)
+        return CGRect(x: 0, y: top, width: windowSize.width, height: max(0, windowSize.height - top))
     }
 }
 

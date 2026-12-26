@@ -61,6 +61,14 @@ guard let regular = DockCollapseGeometry.layout(windowSize: regularWindow, ancho
 expect(nearlyEqual(regular.homeButton.midY, regularAnchor.midY), "anchor midY should center the row")
 expect(nearlyEqual(regular.player.midX, 414 / 2), "player should sit on the window center")
 
+let expandedBlock = DockCollapseGeometry.expandedBlockingRegion(windowSize: regularWindow, anchor: regularAnchor)
+expect(nearlyEqual(expandedBlock.minY, regularAnchor.minY - DockCollapseMetrics.expandedBlockingTopInset),
+       "expanded dock blocking band starts just above the capsule")
+expect(expandedBlock.width == regularWindow.width, "expanded dock blocking band spans the window")
+expect(nearlyEqual(expandedBlock.maxY, regularWindow.height), "expanded dock blocking band reaches the bottom")
+expect(!expandedBlock.contains(CGPoint(x: 200, y: regularAnchor.minY - 20)),
+       "content above the expanded dock stays touchable")
+
 guard let bottomClamped = DockCollapseGeometry.layout(
     windowSize: CGSize(width: 414, height: 896),
     anchor: CGRect(x: 27, y: 890, width: 360, height: 60)

@@ -286,25 +286,42 @@ final class DockCompactPlayerView: UIControl {
 @MainActor
 final class TabBarDockCollapsedView: UIView {
 
+    let expandedBar = DockExpandedBarView()
     let homeButton = DockCircleButton(symbolName: "house.fill", identifier: "auralis-dock-home")
     let searchButton = DockCircleButton(symbolName: "magnifyingglass", identifier: "auralis-dock-search")
     let playerView = DockCompactPlayerView()
 
     var onHome: (() -> Void)?
     var onSearch: (() -> Void)?
+    var onSelectTab: ((Int) -> Void)?
 
     private var blockingRegion: CGRect = .zero
+    private var expandedAnchor: CGRect = .zero
+    private var expandedBlockingRegion: CGRect = .zero
+    private var showsCollapsedControls = false
+    private var dismissed = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         clipsToBounds = false
+        expandedBar.isHidden = true
+        expandedBar.isUserInteractionEnabled = false
+        addSubview(expandedBar)
         addSubview(playerView)
         addSubview(homeButton)
         addSubview(searchButton)
+        for control in [homeButton, searchButton, playerView] as [UIView] {
+            control.isHidden = true
+            control.alpha = 0
+            control.isUserInteractionEnabled = false
+        }
 
         homeButton.addTarget(self, action: #selector(homeTapped), for: .touchUpInside)
         searchButton.addTarget(self, action: #selector(searchTapped), for: .touchUpInside)
+        expandedBar.onSelect = { [weak self] slot in
+            self?.onSelectTab?(slot)
+        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -315,6 +332,24 @@ final class TabBarDockCollapsedView: UIView {
         searchButton.frame = layout.searchButton
         blockingRegion = layout.blockingRegion
         setNeedsLayout()
+    }
+
+    func updateContent(items: [DockTabSnapshot], selectedSlot: Int?) {
+        expandedBar.configure(items: items, selectedSlot: selectedSlot)
+    }
+
+    func setSelectedSlot(_ slot: Int) {
+        expandedBar.setSelectedSlot(slot, animated: true)
+    }
+
+    /// 展开态：自绘胶囊贴在原生胶囊的几何位置，底部整带由 overlay 吞掉。
+    func applyExpanded(anchor: CGRect, blocking: CGRect) {
+        expandedAnchor = anchor
+        expandedBlockingRegion = blocking
+        expandedBar.frame = anchor
+        if !showsCollapsedControls, expandedBar.isHidden {
+            showExpandedControls()
+        }
     }
 
     func configureButtons(homeLabel: String, searchLabel: String) {
@@ -328,7 +363,156 @@ final class TabBarDockCollapsedView: UIView {
         if let hit = super.hitTest(point, with: event), hit !== self {
             return hit
         }
-        return blockingRegion.contains(point) ? self : nil
+        if showsCollapsedControls {
+            return blockingRegion.contains(point) ? self : nil
+        }
+        return expandedBlockingRegion.contains(point) ? self : nil
+    }
+
+    /// 从展开胶囊收成「Home 圆钮 + 紧凑迷你条 + 搜索圆钮」。
+    func collapse(animated: Bool, nativeMiniFrame: CGRect?) {
+        dismissed = false
+        showsCollapsedControls = true
+        expandedBar.isHidden = false
+        expandedBar.isUserInteractionEnabled = false
+        expandedBar.alpha = 1
+        expandedBar.transform = .identity
+
+        for control in [homeButton, searchButton, playerView] as [UIView] {
+            control.isHidden = false
+            control.alpha = 0
+            control.transform = .identity
+            control.isUserInteractionEnabled = false
+        }
+
+        let homeStart = expandedBar.itemCenter(ordinal: 0)
+            ?? CGPoint(x: expandedAnchor.midX, y: expandedAnchor.midY)
+        let searchStart = expandedBar.itemCenter(ordinal: 1) ?? homeStart
+        homeButton.transform = sourceTransform(from: homeStart, for: homeButton)
+        searchButton.transform = sourceTransform(from: searchStart, for: searchButton)
+        let miniCenter = nativeMiniFrame.map { CGPoint(x: $0.midX, y: $0.midY) } ?? playerView.center
+        let miniScaleX = nativeMiniFrame.map { $0.width / max(playerView.bounds.width, 1) } ?? 1
+        let miniScaleY = nativeMiniFrame.map { $0.height / max(playerView.bounds.height, 1) } ?? 1
+        playerView.transform = CGAffineTransform(
+            translationX: miniCenter.x - playerView.center.x,
+            y: miniCenter.y - playerView.center.y
+        ).scaledBy(x: max(miniScaleX, 0.5), y: max(miniScaleY, 0.5))
+
+        guard animated, !UIAccessibility.isReduceMotionEnabled else {
+            finishCollapsed()
+            return
+        }
+        UIView.animate(
+            withDuration: DockCollapseMetrics.enterDuration,
+            delay: 0,
+            usingSpringWithDamping: DockCollapseMetrics.springDamping,
+            initialSpringVelocity: DockCollapseMetrics.springVelocity,
+            options: [.allowUserInteraction, .beginFromCurrentState]
+        ) {
+            self.expandedBar.alpha = 0
+            self.expandedBar.transform = CGAffineTransform(scaleX: 0.94, y: 0.82)
+            for control in [self.homeButton, self.searchButton, self.playerView] as [UIView] {
+                control.alpha = 1
+                control.transform = .identity
+            }
+        } completion: { _ in
+            guard self.showsCollapsedControls, !self.dismissed else { return }
+            self.finishCollapsed()
+        }
+    }
+
+    /// 从收起态展开回自绘标签栏；原生迷你条由控制器恢复。
+    func expand(animated: Bool) {
+        guard showsCollapsedControls else { return }
+        dismissed = false
+        showsCollapsedControls = false
+        expandedBar.isHidden = false
+        expandedBar.isUserInteractionEnabled = false
+        expandedBar.alpha = 0
+        expandedBar.transform = CGAffineTransform(scaleX: 0.94, y: 0.82)
+        for control in [homeButton, searchButton, playerView] as [UIView] {
+            control.isUserInteractionEnabled = false
+        }
+
+        guard animated, !UIAccessibility.isReduceMotionEnabled else {
+            showExpandedControls()
+            return
+        }
+        UIView.animate(
+            withDuration: DockCollapseMetrics.exitDuration,
+            delay: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState]
+        ) {
+            self.expandedBar.alpha = 1
+            self.expandedBar.transform = .identity
+            self.homeButton.alpha = 0
+            self.homeButton.transform = CGAffineTransform(
+                scaleX: DockCollapseMetrics.appearScale,
+                y: DockCollapseMetrics.appearScale
+            )
+            self.searchButton.alpha = 0
+            self.searchButton.transform = CGAffineTransform(
+                scaleX: DockCollapseMetrics.appearScale,
+                y: DockCollapseMetrics.appearScale
+            )
+            self.playerView.alpha = 0
+            self.playerView.transform = CGAffineTransform(scaleX: 0.88, y: 0.9)
+        } completion: { _ in
+            guard !self.showsCollapsedControls, !self.dismissed else { return }
+            self.showExpandedControls()
+        }
+    }
+
+    /// 立刻收起自绘栏与收起控件；供关闭功能 / 条件失效时清理。
+    func dismiss() {
+        dismissed = true
+        showsCollapsedControls = false
+        expandedBar.isHidden = true
+        expandedBar.isUserInteractionEnabled = false
+        expandedBar.alpha = 0
+        expandedBar.transform = .identity
+        for control in [homeButton, searchButton, playerView] as [UIView] {
+            control.isHidden = true
+            control.alpha = 0
+            control.transform = .identity
+            control.isUserInteractionEnabled = false
+        }
+    }
+
+    private func showExpandedControls() {
+        dismissed = false
+        showsCollapsedControls = false
+        expandedBar.isHidden = false
+        expandedBar.alpha = 1
+        expandedBar.transform = .identity
+        expandedBar.isUserInteractionEnabled = true
+        for control in [homeButton, searchButton, playerView] as [UIView] {
+            control.isHidden = true
+            control.alpha = 0
+            control.transform = .identity
+            control.isUserInteractionEnabled = false
+        }
+    }
+
+    private func finishCollapsed() {
+        expandedBar.isHidden = true
+        expandedBar.alpha = 0
+        expandedBar.transform = .identity
+        expandedBar.isUserInteractionEnabled = false
+        for control in [homeButton, searchButton, playerView] as [UIView] {
+            control.isHidden = false
+            control.alpha = 1
+            control.transform = .identity
+            control.isUserInteractionEnabled = true
+        }
+    }
+
+    private func sourceTransform(from sourceCenter: CGPoint, for control: UIView) -> CGAffineTransform {
+        let scale: CGFloat = 0.72
+        return CGAffineTransform(
+            translationX: sourceCenter.x - control.center.x,
+            y: sourceCenter.y - control.center.y
+        ).scaledBy(x: scale, y: scale)
     }
 
     @objc private func homeTapped() {
