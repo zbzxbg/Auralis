@@ -4,14 +4,6 @@ import UIKit
 import QuartzCore
 import ObjectiveC.runtime
 
-/// 自绘展开栏的一颗标签：`slot` 对齐 Spotify 原生四格里的下标。
-struct DockTabSnapshot {
-    let slot: Int
-    let image: UIImage?
-    let isCreate: Bool
-    let title: String?
-}
-
 /// 标签栏：**把 Spotify 那条栏的内容藏起来，在它上面叠一条系统 `UITabBar`** ——
 /// iOS 26 会把它画成真·液态玻璃（选中气泡、折射、明暗自适应），一行玻璃 API 都不用我们写。
 ///
@@ -182,10 +174,10 @@ enum TabBarSystemGlass {
         apply(to: bar)
     }
 
-    /// 原生系统栏是否正被自绘 dock 顶替（宿主透明、系统栏不可点）。
+    /// 原生系统栏是否正因滚动收起而让位（宿主透明、系统栏不可点）。
     static var isDockHidden: Bool { dockCollapsed }
 
-    // MARK: - 滚动收起：暂时让位给 dock overlay
+    // MARK: - 滚动收起：让位给收起态的圆钮与迷你条
 
     /// 展开态玻璃胶囊在窗口里的锚点矩形；收起态以它的垂直中线排成一行。
     /// 标签栏被隐藏、换窗或不再紧凑时返回 nil，调度器据此放弃收起或立刻展开。
@@ -797,58 +789,6 @@ enum TabBarSystemGlass {
         return true
     }
 
-    /// 当前选中的槽位（`visibleItems` 下标），自绘栏据此移动镜片与着色。
-    static var selectedDockSlot: Int { lastSelectionIndex }
-
-    /// 自绘栏要画的图标与标题，顺序按 Spotify 真实槽位；被隐藏的「创建」不返回。
-    static func dockTabSnapshots() -> [DockTabSnapshot] {
-        guard let bar = lastBar,
-              let stack = TabBarGlassPlate.findTabsStack(in: bar) else { return [] }
-        let systemBar = objc_getAssociatedObject(bar, &systemBarKey) as? UITabBar
-        let items = TabBarGlassPlate.visibleItems(in: stack)
-        var snapshots: [DockTabSnapshot] = []
-        for (index, item) in items.enumerated() {
-            guard !TabBarGlassPlate.isMutedTabItem(item) else { continue }
-            let isCreate = TabBarGlassPlate.isCreateTab(item)
-            let mirrored = systemBar?.items?.first { $0.tag == index }?.image
-            let image = mirrored ?? fallbackDockIcon(position: snapshots.count, isCreate: isCreate)
-            snapshots.append(
-                DockTabSnapshot(
-                    slot: index,
-                    image: image?.withRenderingMode(.alwaysTemplate),
-                    isCreate: isCreate,
-                    title: labelText(of: item)
-                )
-            )
-        }
-        return snapshots
-    }
-
-    private static func fallbackDockIcon(position: Int, isCreate: Bool) -> UIImage? {
-        if isCreate { return UIImage(systemName: "plus") }
-        let name: String
-        switch position {
-        case 0: name = "house.fill"
-        case 1: name = "magnifyingglass"
-        case 2: name = "books.vertical.fill"
-        default: name = "square.grid.2x2.fill"
-        }
-        return UIImage(systemName: name)
-    }
-
-    /// 自绘栏点击后转发到 Spotify 自己的换页路径；序号是占位列表里的槽位。
-    @discardableResult
-    static func selectDockSlot(_ slot: Int) -> Bool {
-        guard let bar = lastBar,
-              let stack = TabBarGlassPlate.findTabsStack(in: bar),
-              let systemBar = objc_getAssociatedObject(bar, &systemBarKey) as? UITabBar else { return false }
-        let items = TabBarGlassPlate.visibleItems(in: stack)
-        guard slot >= 0, slot < items.count, !TabBarGlassPlate.isMutedTabItem(items[slot]) else { return false }
-        forwardTap(to: items[slot], index: slot, systemBar: systemBar)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { reapply() }
-        return true
-    }
-
     private static func looksLikeSearchTab(_ item: UIView) -> Bool {
         var texts: [String] = []
         if let identifier = item.accessibilityIdentifier { texts.append(identifier) }
@@ -863,29 +803,6 @@ enum TabBarSystemGlass {
             "hľadať", "keres", "căutare", "tìm", "axtar", "جستجو", "بحث", "खोज"
         ]
         return hints.contains { haystack.contains($0) }
-    }
-
-    /// 收起态点击紧凑迷你条时，借原生迷你条自己的 tap 识别器打开播放页。
-    /// 只找识别器并走它原本的 target/action，不合成触摸、不改原生手势状态。
-    static func simulateNativeTap(in root: UIView) -> Bool {
-        for view in subtree(of: root, maxDepth: DockCollapseMetrics.nativeTapSearchDepth) {
-            for recognizer in view.gestureRecognizers ?? [] {
-                guard recognizer is UITapGestureRecognizer, recognizer.isEnabled else { continue }
-                if fire(recognizer) { return true }
-            }
-        }
-        // 透明宿主自己不一定挂手势：有些版本的整条点击识别器在紧邻的父视图上。
-        var ancestor = root.superview
-        var hops = 0
-        while let current = ancestor, hops < DockCollapseMetrics.nativeTapAncestorDepth {
-            for recognizer in current.gestureRecognizers ?? [] {
-                guard recognizer is UITapGestureRecognizer, recognizer.isEnabled else { continue }
-                if fire(recognizer) { return true }
-            }
-            ancestor = current.superview
-            hops += 1
-        }
-        return false
     }
 
     // MARK: - 把系统栏上的选择**转发**成 Spotify 那一颗的点击

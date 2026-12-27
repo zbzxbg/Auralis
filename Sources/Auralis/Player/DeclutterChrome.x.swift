@@ -532,7 +532,7 @@ enum DeclutterChrome {
         // 开关关着时开销 = 一次 bool 读。
         onMainThreadSync { TabBarSystemGlass.reapply() }
 
-        // 滚动收起态的刷新节拍：只在已收起时读播放器快照并维持原生栏透明，展开时立即返回。
+        // 滚动收起态的刷新节拍：展开态只补挂滚动观察；收起态复核圆钮布局、迷你条位移与异常还原。
         onMainThreadSync { TabBarDockCollapse.reconcile() }
     }
 
