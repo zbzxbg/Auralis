@@ -9,27 +9,36 @@ import UIKit
 enum PlayerMenuCopyTrackID {
 
     static let rowAccessibilityIdentifier = "auralis-player-menu-copy-track-id"
-    static let headerAccessibilityIdentifier = "auralis-player-menu-copy-track-id-header"
+    static let headerAccessibilityIdentifier = "auralis-player-menu-custom-rows-header"
+    static let footerAccessibilityIdentifier = "auralis-player-menu-custom-rows-footer"
 
-    /// 把复制行装成表格的 `tableHeaderView`，排在 Spotify 自己的行上面。
-    /// 表头已被别的东西占用时返回 false，由调用方把它退回自加行那一组的最上面。
-    static func installAsTableHeader(_ row: UIView, in table: UITableView, width: CGFloat) -> Bool {
+    /// 把所有自加行放进一个 `tableHeaderView`，排在 Spotify 自己的行上面。
+    /// 表头已被别的东西占用时返回 false，由调用方退回表尾那一组。
+    static func installAsTableHeader(_ rows: [UIView], in table: UITableView, width: CGFloat) -> Bool {
         let rowHeight = AMControl.rowHeight
+        let container: UIView
         if let existing = table.tableHeaderView {
             guard existing.accessibilityIdentifier == headerAccessibilityIdentifier else { return false }
             existing.subviews.forEach { $0.removeFromSuperview() }
-            row.frame = CGRect(x: 0, y: 0, width: max(existing.bounds.width, width, 1), height: rowHeight)
-            row.autoresizingMask = [.flexibleWidth]
-            existing.addSubview(row)
-            return true
+            container = existing
+        } else {
+            container = UIView(frame: CGRect(x: 0, y: 0, width: max(width, 1), height: rowHeight * CGFloat(rows.count)))
+            container.accessibilityIdentifier = headerAccessibilityIdentifier
+            container.backgroundColor = .clear
+            table.tableHeaderView = container
         }
-        let header = UIView(frame: CGRect(x: 0, y: 0, width: max(width, 1), height: rowHeight))
-        header.accessibilityIdentifier = headerAccessibilityIdentifier
-        header.backgroundColor = .clear
-        row.frame = header.bounds
-        row.autoresizingMask = [.flexibleWidth]
-        header.addSubview(row)
-        table.tableHeaderView = header
+        container.frame = CGRect(
+            x: container.frame.origin.x,
+            y: container.frame.origin.y,
+            width: max(width, 1),
+            height: rowHeight * CGFloat(rows.count)
+        )
+        for (index, row) in rows.enumerated() {
+            row.frame = CGRect(x: 0, y: rowHeight * CGFloat(index), width: max(width, 1), height: rowHeight)
+            row.autoresizingMask = [.flexibleWidth]
+            container.addSubview(row)
+        }
+        table.tableHeaderView = container
         return true
     }
 

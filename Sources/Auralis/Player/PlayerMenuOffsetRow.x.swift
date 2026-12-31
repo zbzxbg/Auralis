@@ -78,7 +78,12 @@ enum LyricsOffsetMenuRow {
         // 这里只是别让它一开始就是 1pt（那样会闪一下）。
         let width = table.bounds.width > 1 ? table.bounds.width : view.bounds.width
 
+        // 所有自加行排成一组放菜单最上面：装成表格表头，排在 Spotify 自己的行之前。
+        // 表头被别人占用时整组退回表尾（与原来的位置相同）。
         var rows: [UIView] = []
+        if let copyTrackID {
+            rows.append(PlayerMenuCopyTrackID.makeRow(id: copyTrackID, width: width, menu: menu))
+        }
         if let offsetContext {
             rows.append(makeRow(context: offsetContext, width: width))
         }
@@ -89,38 +94,35 @@ enum LyricsOffsetMenuRow {
             rows.append(SpeedPitchMenuRow.makeRow(width: width))
             SpeedPitchMenuRow.remember(menu)
         }
-        // 「复制歌曲 ID」放最上面：装成表格表头，排在 Spotify 自己的行之前。
-        // 表头被别人占用时退回自加行那一组的第一行（仍是菜单里我们自己的最上面）。
-        var copyRowAtTop = false
-        if let copyTrackID {
-            let copyRow = PlayerMenuCopyTrackID.makeRow(id: copyTrackID, width: width, menu: menu)
-            if PlayerMenuCopyTrackID.installAsTableHeader(copyRow, in: table, width: width) {
-                copyRowAtTop = true
-            } else {
-                rows.insert(copyRow, at: rows.startIndex)
+        let rowsAtTop = PlayerMenuCopyTrackID.installAsTableHeader(rows, in: table, width: width)
+        if rowsAtTop {
+            if table.tableFooterView?.accessibilityIdentifier == PlayerMenuCopyTrackID.footerAccessibilityIdentifier {
+                table.tableFooterView = nil
             }
-        }
-        let container = UIView(
-            frame: CGRect(x: 0, y: 0, width: max(width, 1), height: rowHeight * CGFloat(rows.count))
-        )
-        for (index, row) in rows.enumerated() {
-            row.frame = CGRect(
-                x: 0,
-                y: rowHeight * CGFloat(index),
-                width: max(width, 1),
-                height: rowHeight
+        } else {
+            let container = UIView(
+                frame: CGRect(x: 0, y: 0, width: max(width, 1), height: rowHeight * CGFloat(rows.count))
             )
-            container.addSubview(row)
+            container.accessibilityIdentifier = PlayerMenuCopyTrackID.footerAccessibilityIdentifier
+            for (index, row) in rows.enumerated() {
+                row.frame = CGRect(
+                    x: 0,
+                    y: rowHeight * CGFloat(index),
+                    width: max(width, 1),
+                    height: rowHeight
+                )
+                container.addSubview(row)
+            }
+            table.tableFooterView = container
         }
-        table.tableFooterView = container
 
         logOnce(
             "attached",
             "player menu: row(s) attached (\(rows.count)) — \(NSStringFromClass(type(of: table)))"
                 + " \(Int(table.bounds.width))×\(Int(table.bounds.height)),"
                 + " \(sourceContext?.source.description ?? "-"), \(sourceContext?.trackId ?? "-")"
-                + ", speed row \(showsSpeedRow), copy ID row "
-                + (copyTrackID == nil ? "none" : (copyRowAtTop ? "at top" : "at footer top"))
+                + ", speed row \(showsSpeedRow), copy ID row \(copyTrackID != nil),"
+                + " custom rows \(rows.count) \(rowsAtTop ? "at top" : "in footer")"
         )
     }
 
