@@ -9,6 +9,29 @@ import UIKit
 enum PlayerMenuCopyTrackID {
 
     static let rowAccessibilityIdentifier = "auralis-player-menu-copy-track-id"
+    static let headerAccessibilityIdentifier = "auralis-player-menu-copy-track-id-header"
+
+    /// 把复制行装成表格的 `tableHeaderView`，排在 Spotify 自己的行上面。
+    /// 表头已被别的东西占用时返回 false，由调用方把它退回自加行那一组的最上面。
+    static func installAsTableHeader(_ row: UIView, in table: UITableView, width: CGFloat) -> Bool {
+        let rowHeight = AMControl.rowHeight
+        if let existing = table.tableHeaderView {
+            guard existing.accessibilityIdentifier == headerAccessibilityIdentifier else { return false }
+            existing.subviews.forEach { $0.removeFromSuperview() }
+            row.frame = CGRect(x: 0, y: 0, width: max(existing.bounds.width, width, 1), height: rowHeight)
+            row.autoresizingMask = [.flexibleWidth]
+            existing.addSubview(row)
+            return true
+        }
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: max(width, 1), height: rowHeight))
+        header.accessibilityIdentifier = headerAccessibilityIdentifier
+        header.backgroundColor = .clear
+        row.frame = header.bounds
+        row.autoresizingMask = [.flexibleWidth]
+        header.addSubview(row)
+        table.tableHeaderView = header
+        return true
+    }
 
     /// 当前曲目的 22 位 Spotify 歌曲 ID；不是 Spotify 曲目或读不到时返回 nil。
     ///

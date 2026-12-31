@@ -89,8 +89,16 @@ enum LyricsOffsetMenuRow {
             rows.append(SpeedPitchMenuRow.makeRow(width: width))
             SpeedPitchMenuRow.remember(menu)
         }
+        // 「复制歌曲 ID」放最上面：装成表格表头，排在 Spotify 自己的行之前。
+        // 表头被别人占用时退回自加行那一组的第一行（仍是菜单里我们自己的最上面）。
+        var copyRowAtTop = false
         if let copyTrackID {
-            rows.append(PlayerMenuCopyTrackID.makeRow(id: copyTrackID, width: width, menu: menu))
+            let copyRow = PlayerMenuCopyTrackID.makeRow(id: copyTrackID, width: width, menu: menu)
+            if PlayerMenuCopyTrackID.installAsTableHeader(copyRow, in: table, width: width) {
+                copyRowAtTop = true
+            } else {
+                rows.insert(copyRow, at: rows.startIndex)
+            }
         }
         let container = UIView(
             frame: CGRect(x: 0, y: 0, width: max(width, 1), height: rowHeight * CGFloat(rows.count))
@@ -111,7 +119,8 @@ enum LyricsOffsetMenuRow {
             "player menu: row(s) attached (\(rows.count)) — \(NSStringFromClass(type(of: table)))"
                 + " \(Int(table.bounds.width))×\(Int(table.bounds.height)),"
                 + " \(sourceContext?.source.description ?? "-"), \(sourceContext?.trackId ?? "-")"
-                + ", speed row \(showsSpeedRow), copy ID row \(copyTrackID != nil)"
+                + ", speed row \(showsSpeedRow), copy ID row "
+                + (copyTrackID == nil ? "none" : (copyRowAtTop ? "at top" : "at footer top"))
         )
     }
 
