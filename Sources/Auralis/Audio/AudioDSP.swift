@@ -144,11 +144,13 @@ enum AudioDSP {
     /// 每个声道一个压缩器包络。
     private static var renderCompanderEnvelopes: UnsafeMutablePointer<Double> = makeZeros(maxChannels)
     private static var renderCompanderParameters = AudioDSPCompander.Parameters.bypass
+    private static var renderCompanderTargetParameters = AudioDSPCompander.Parameters.bypass
     private static var renderCompanderMix = 0.0
     private static var renderCompanderTargetMix = 0.0
 
     /// 交叉馈送：系数按采样率算好直接换；"湿声混入量"逐块平滑（开关时的淡入淡出靠它）。
     private static var renderCrossfeedSettings = AudioDSPCrossfeed.bypass
+    private static var renderCrossfeedTargetSettings = AudioDSPCrossfeed.bypass
     private static var renderCrossfeedMix = 0.0
     private static var renderCrossfeedTargetMix = 0.0
     /// 每个声道各一份：低通输出、highboost 输出、上一拍输入。
@@ -159,6 +161,7 @@ enum AudioDSP {
     /// 限幅器：左右共用一份增益。释放系数由采样率算好（主线程），render 侧只做乘加。
     private static var limiterRelease = 0.99987
     private static var renderLimiterRelease = 0.99987
+    private static var renderLimiterReleaseTarget = 0.99987
     private static var renderLimiterGain = 1.0
     /// 只有 DSP 打开时限幅才生效：关闭时的淡出必须真的逐位回到原声。
     private static var renderLimiterActive = false
@@ -191,6 +194,7 @@ enum AudioDSP {
     private static var longQueueRight = makeFloatZeros(512)
     private static var longQueueHead = 0
     private static var longQueueCount = 0
+    private static var renderLongStreamRunning = false
     private static var renderCurveTaps = makeZeros(curveCapacity)
     private static var renderCurveTapCount = 0
     private static var renderCurveSeen: UInt32 = 0
@@ -210,22 +214,37 @@ enum AudioDSP {
 
     private static var renderEnabled = false
     private static var renderExtras: AudioDSPExtrasStages?
-    private static var renderCompanderEnabled = true
-    private static var renderMultibandEnabled = false
+    private static var renderExtrasRate = 0.0
+
+    // Newer stages (tube, multiband, bass, widener, reverb, limiter). Every audible transition goes
+    // through a smoothed value: a per-sample one-pole for wet mixes and gains, a per-block one for
+    // filters that are only re-designed at block boundaries. Toggling or dragging never steps the
+    // signal and the stage keeps running while its wet mix fades out, so tails are not cut.
+    private static var renderFrameSmoothing = 0.001
+    private static var renderMultibandTargetMix = 0.0
+    private static var renderMultibandMix = 0.0
     private static var renderMultibandGains = AudioDSPMultiband.defaultGains
+    private static var renderMultibandTimeTarget = AudioDSPMultiband.defaultTime
     private static var renderMultibandTime = AudioDSPMultiband.defaultTime
-    private static var renderWideningEnabled = false
+    private static var renderWideningTargetMix = 0.0
+    private static var renderWideningMix = 0.0
+    private static var renderWideningLevelTarget = AudioDSPWidening.defaultLevel
     private static var renderWideningLevel = AudioDSPWidening.defaultLevel
-    private static var renderBassBoostEnabled = false
+    private static var renderBassTargetMix = 0.0
+    private static var renderBassMix = 0.0
+    private static var renderBassGainTargetDb = AudioDSPBassLift.defaultGainDb
     private static var renderBassBoostGainDb = AudioDSPBassLift.defaultGainDb
-    private static var renderReverbEnabled = false
-    private static var renderReverbPreset = AudioDSPReverb.defaultPreset
-    private static var renderReverbAmount = AudioDSPReverb.defaultAmount
-    private static var renderTubeEnabled = false
+    private static var renderReverbRoomTarget = AudioDSPReverb.presets[AudioDSPReverb.defaultPreset].roomSize
+    private static var renderReverbDampingTarget = AudioDSPReverb.presets[AudioDSPReverb.defaultPreset].damping
+    private static var renderReverbWetTarget = 0.0
+    private static var renderTubeTargetMix = 0.0
+    private static var renderTubeMix = 0.0
+    private static var renderTubeDriveTarget = AudioDSPTube.defaultDriveDb
     private static var renderTubeDriveDb = AudioDSPTube.defaultDriveDb
     private static var renderPostGain = 1.0
     private static var renderTargetPostGain = 1.0
-    private static var renderLimiterEnabled = true
+    private static var renderLimiterTargetMix = 0.0
+    private static var renderLimiterMix = 0.0
     private static var renderLimiterCeiling = AudioDSPLimiter.ceilingLinear
     private static var renderLimiterCeilingTarget = AudioDSPLimiter.ceilingLinear
     private static let renderMultibandAmounts: UnsafeMutablePointer<Double> = makeZeros(AudioDSPMultiband.bandCount)
@@ -340,15 +359,12 @@ enum AudioDSP {
         let newLimiterReleaseMs = UserDefaults.dspLimiterReleaseMs
 
         os_unfair_lock_lock(lock)
-        if newEnabled != enabled {
-            enabled = newEnabled
-            resetCounter &+= 1
-        }
-        if crossfeed != crossfeedLevel {
-            // 档位一换，环形缓冲里装的是"旧延迟"的样本，直接清掉比听一段错位的过渡好。
-            crossfeedLevel = crossfeed
-            resetCounter &+= 1
-        }
+        // Do not increment resetCounter here. Clearing the render state on every settings change
+        // cuts reverb tails, filter histories and envelopes mid-stream, which is heard as a pop.
+        // Enabling fades in from clean state through renderActive; disabling fades out to exact
+        // identity and resets only once it gets there. Crossfeed levels crossfade in the render side.
+        enabled = newEnabled
+        crossfeedLevel = crossfeed
         let specs = curveSpec != nil
             ? []
             : (customChain?.filters ?? defaultChainSpecs(bands: bands, lowShelf: lowShelf, highShelf: highShelf))
@@ -520,7 +536,17 @@ enum AudioDSP {
 
         companderParameters = AudioDSPCompander.parameters(amount: companderAmount, speed: companderSpeed, sampleRate: sampleRate)
         crossfeedSettings = AudioDSPCrossfeed.settings(level: crossfeedLevel, sampleRate: sampleRate)
-        limiterRelease = AudioDSPLimiter.releaseCoefficient(sampleRate: sampleRate)
+        limiterRelease = AudioDSPLimiter.releaseCoefficient(
+            sampleRate: sampleRate,
+            releaseMs: AudioDSPLimiter.clampedReleaseMs(limiterReleaseMs)
+        )
+        // Building the newer stages allocates their delay lines. Do it here on the control thread
+        // (the lock is held and the render side has not picked the new parameters yet) instead of
+        // on the first render block that needs them.
+        if renderExtras == nil || abs(renderExtrasRate - sampleRate) > 0.5 {
+            renderExtras = AudioDSPExtrasStages(sampleRate: sampleRate)
+            renderExtrasRate = sampleRate
+        }
     }
 
     /// 把当前这一份 IR 按现在的采样率算成抽头，交给 render 侧取用（持锁调用）。
@@ -529,22 +555,23 @@ enum AudioDSP {
     /// 1024 个抽头虽然不贵，也没有理由每次重做。
     private static func recomputeImpulseLocked() {
         guard let impulse = AudioDSPImpulseLibrary.current, sampleRate > 0 else {
-            // 没装 IR 时湿声比例必须是 0：抽头为 0 的卷积返回 0，混进去就是静音。
+            // No IR installed: fade the wet path out. The published taps are kept for the fade and
+            // the generation is left alone; bumping it here would clear the render state on every
+            // slider tick while no IR is installed, which is heard as popping.
             impulseMix = 0
-            if let old = pendingLongConvolver {
-                retiredLongConvolvers.append(old)
-                pendingLongConvolver = nil
-                longConvolverGeneration &+= 1
-            }
-            pendingImpulseTapCount = 0
-            impulseGeneration &+= 1
+            publishedImpulseToken = -1
+            publishedImpulseRate = 0
             return
         }
-        impulseMix = min(max(UserDefaults.dspImpulseMix, 0), 1)
+        // The "Use the impulse response" switch gates the wet mix; without this the convolution was
+        // audible whenever a file was stored, even with the switch off.
+        impulseMix = UserDefaults.dspImpulseEnabled
+            ? min(max(UserDefaults.dspImpulseMix, 0), 1)
+            : 0
 
         let alreadyPublished = publishedImpulseToken == AudioDSPImpulseLibrary.token
             && abs(publishedImpulseRate - sampleRate) <= 0.5
-            && pendingImpulseTapCount > 0
+            && (pendingImpulseTapCount > 0 || pendingLongConvolver != nil)
         guard !alreadyPublished else { return }
 
         // 导入的 IR 先按所选模式处理（原始 / 裁剪 −80 dB 尾部 / 最小相位），再做带限重采样；
@@ -676,27 +703,39 @@ enum AudioDSP {
                 let balanceGains = AudioDSPBalance.gains(balance: balance)
                 renderTargetBalanceLeft = balanceGains.left
                 renderTargetBalanceRight = balanceGains.right
-                renderCompanderParameters = companderParameters
-                renderCompanderTargetMix = companderParameters.isBypass ? 0 : 1
-                renderCrossfeedSettings = crossfeedSettings
+                renderCompanderTargetParameters = companderParameters
+                renderCompanderTargetMix = (companderEnabled && !companderParameters.isBypass) ? 1 : 0
+                renderCrossfeedTargetSettings = crossfeedSettings
                 renderCrossfeedTargetMix = crossfeedSettings.isBypass ? 0 : 1
-                renderLimiterRelease = limiterRelease
+                renderLimiterReleaseTarget = limiterRelease
                 renderImpulseTargetMix = impulseMix
-                renderCompanderEnabled = companderEnabled
-                renderMultibandEnabled = multibandEnabled
+
+                renderTubeTargetMix = tubeEnabled ? 1 : 0
+                renderTubeDriveTarget = AudioDSPTube.clamped(tubeDriveDb)
+
+                var multibandActive = false
+                for index in 0..<AudioDSPMultiband.bandCount where abs(multibandGains[index]) >= 0.0001 {
+                    multibandActive = true
+                    break
+                }
+                renderMultibandTargetMix = (multibandEnabled && multibandActive) ? 1 : 0
                 renderMultibandGains = multibandGains
-                renderMultibandTime = multibandTime
-                renderWideningEnabled = wideningEnabled
-                renderWideningLevel = wideningLevel
-                renderBassBoostEnabled = bassBoostEnabled
-                renderBassBoostGainDb = bassBoostGainDb
-                renderReverbEnabled = reverbEnabled
-                renderReverbPreset = reverbPreset
-                renderReverbAmount = reverbAmount
-                renderTubeEnabled = tubeEnabled
-                renderTubeDriveDb = tubeDriveDb
+                renderMultibandTimeTarget = AudioDSPMultiband.clampedTime(multibandTime)
+
+                renderWideningTargetMix = wideningEnabled ? 1 : 0
+                renderWideningLevelTarget = AudioDSPWidening.clamped(wideningLevel)
+                renderBassTargetMix = bassBoostEnabled ? 1 : 0
+                renderBassGainTargetDb = AudioDSPBassLift.clamped(bassBoostGainDb)
+
+                let reverbTarget = AudioDSPReverb.presets[AudioDSPReverb.clampedPreset(reverbPreset)]
+                renderReverbRoomTarget = reverbTarget.roomSize
+                renderReverbDampingTarget = reverbTarget.damping
+                renderReverbWetTarget = reverbEnabled
+                    ? reverbTarget.wet * AudioDSPReverb.clampedAmount(reverbAmount) / 100
+                    : 0
+
                 renderTargetPostGain = pow(10, postGainDb / 20)
-                renderLimiterEnabled = limiterEnabled
+                renderLimiterTargetMix = limiterEnabled ? 1 : 0
                 renderLimiterCeilingTarget = AudioDSPLimiter.ceilingLinear(thresholdDb: limiterThresholdDb)
             } else {
                 // 关闭时的目标 = 恒等：系数往恒等滑，信号就淡回原声。
@@ -714,8 +753,14 @@ enum AudioDSP {
                 for index in 0..<(impulseCapacity * maxChannels) {
                     renderImpulseTaps[index] = pendingImpulseTaps[index]
                 }
-                // 换 IR 等于换了一条滤波器：历史里留着的是上一条的尾巴，不清会听到一段混响。
-                statesResetRequested = true
+                // Only the impulse history belongs to the impulse: clearing the whole chain here
+                // wiped live EQ, tube and reverb state when a different IR was loaded.
+                for index in 0..<(impulseCapacity * maxChannels * 2) {
+                    renderImpulseHistory[index] = 0
+                }
+                for channel in 0..<maxChannels {
+                    renderImpulseCursors[channel] = 0
+                }
             }
             if curveGeneration != renderCurveSeen {
                 renderCurveSeen = curveGeneration
@@ -738,6 +783,7 @@ enum AudioDSP {
                 longInputCount = 0
                 longQueueHead = 0
                 longQueueCount = 0
+                renderLongStreamRunning = false
             }
             os_unfair_lock_unlock(lock)
         }
@@ -755,9 +801,7 @@ enum AudioDSP {
             resetStates()
         }
         guard renderActive else { return }
-        if renderExtras == nil, sampleRate > 0 {
-            renderExtras = AudioDSPExtrasStages(sampleRate: sampleRate)
-        }
+        renderFrameSmoothing = sampleRate > 0 ? 1 - exp(-1 / (0.015 * sampleRate)) : 0.001
 
         smoothTowardsTarget()
 
@@ -784,8 +828,18 @@ enum AudioDSP {
             // 非交错：一个 buffer 一个声道。
             processPlanar(buffers: buffers, frames: frames)
         }
-        if let convolver = renderLongConvolver {
+        if let convolver = renderLongConvolver, renderImpulseTapCount == 0,
+           renderImpulseMix > 1e-5 || renderImpulseTargetMix > 1e-5 {
+            if !renderLongStreamRunning {
+                renderLongStreamRunning = true
+                convolver.reset()
+                longInputCount = 0
+                longQueueHead = 0
+                longQueueCount = 0
+            }
             applyLongStream(convolver, buffers: buffers, frames: frames)
+        } else {
+            renderLongStreamRunning = false
         }
     }
 
@@ -836,6 +890,31 @@ enum AudioDSP {
         renderPostGain = 1
         renderLimiterGain = 1
         renderLimiterCeiling = AudioDSPLimiter.ceilingLinear
+
+        // Start every newer stage from fully dry with its smoothed values already at the first
+        // targets, so switching the chain on fades each stage in instead of stepping into it.
+        renderTubeMix = 0
+        renderTubeDriveDb = renderTubeDriveTarget
+        renderMultibandMix = 0
+        renderMultibandTime = renderMultibandTimeTarget
+        for index in 0..<AudioDSPMultiband.bandCount {
+            renderMultibandAmounts[index] = 0
+        }
+        renderWideningMix = 0
+        renderWideningLevel = renderWideningLevelTarget
+        renderBassMix = 0
+        renderBassBoostGainDb = renderBassGainTargetDb
+        renderReverbWet = 0
+        renderReverbRoom = renderReverbRoomTarget
+        renderReverbDamping = renderReverbDampingTarget
+        renderLimiterMix = 0
+        renderLimiterRelease = renderLimiterReleaseTarget
+        renderCompanderParameters = renderCompanderTargetParameters.isBypass
+            ? AudioDSPCompander.Parameters.bypass
+            : renderCompanderTargetParameters
+        renderCrossfeedSettings = renderCrossfeedTargetSettings.isBypass
+            ? AudioDSPCrossfeed.bypass
+            : renderCrossfeedTargetSettings
     }
 
     private static func setTargetsIdentity() {
@@ -849,6 +928,12 @@ enum AudioDSP {
         renderCrossfeedTargetMix = 0
         renderImpulseTargetMix = 0
         renderTargetPostGain = 1
+        renderTubeTargetMix = 0
+        renderMultibandTargetMix = 0
+        renderWideningTargetMix = 0
+        renderBassTargetMix = 0
+        renderReverbWetTarget = 0
+        renderLimiterTargetMix = 0
     }
 
     private static func setIdentity(_ coefficients: UnsafeMutablePointer<Double>, index: Int) {
@@ -881,6 +966,12 @@ enum AudioDSP {
             && abs(renderCrossfeedMix) <= 1e-6
             && abs(renderImpulseMix) <= 1e-6
             && abs(renderPostGain - 1) <= 1e-6
+            && abs(renderTubeMix) <= 1e-6
+            && abs(renderMultibandMix) <= 1e-6
+            && abs(renderWideningMix) <= 1e-6
+            && abs(renderBassMix) <= 1e-6
+            && abs(renderReverbWet) <= 1e-6
+            && abs(renderLimiterMix) <= 1e-6
     }
 
     /// 逐块把"当前系数 / 前置 / 两个混入量"往目标推一步。
@@ -931,15 +1022,48 @@ enum AudioDSP {
             ? renderLimiterCeilingTarget
             : renderLimiterCeiling + ceilingDifference * coefficientSmoothing
 
+        // Compander parameters are smoothed per block and the stage is faded by its wet mix, so
+        // dragging amount or speed no longer steps the gain. While the target is bypass the current
+        // parameters are kept and only the mix leaves, which avoids releasing compression abruptly.
+        let companderTarget = renderCompanderTargetParameters
+        if !companderTarget.isBypass {
+            if renderCompanderParameters.isBypass {
+                renderCompanderParameters = companderTarget
+            } else {
+                renderCompanderParameters.thresholdDb = smoothValue(renderCompanderParameters.thresholdDb, towards: companderTarget.thresholdDb)
+                renderCompanderParameters.ratio = smoothValue(renderCompanderParameters.ratio, towards: companderTarget.ratio)
+                renderCompanderParameters.makeupDb = smoothValue(renderCompanderParameters.makeupDb, towards: companderTarget.makeupDb)
+                renderCompanderParameters.attackCoefficient = smoothValue(renderCompanderParameters.attackCoefficient, towards: companderTarget.attackCoefficient)
+                renderCompanderParameters.releaseCoefficient = smoothValue(renderCompanderParameters.releaseCoefficient, towards: companderTarget.releaseCoefficient)
+            }
+        }
+
+        // Crossfeed levels blend into each other; the previous level stays in place while the mix fades out.
+        let crossfeedTarget = renderCrossfeedTargetSettings
+        if !crossfeedTarget.isBypass {
+            if renderCrossfeedSettings.isBypass {
+                renderCrossfeedSettings = crossfeedTarget
+            } else {
+                renderCrossfeedSettings.lowFilterGain = smoothValue(renderCrossfeedSettings.lowFilterGain, towards: crossfeedTarget.lowFilterGain)
+                renderCrossfeedSettings.lowFilterPole = smoothValue(renderCrossfeedSettings.lowFilterPole, towards: crossfeedTarget.lowFilterPole)
+                renderCrossfeedSettings.highFilterGain = smoothValue(renderCrossfeedSettings.highFilterGain, towards: crossfeedTarget.highFilterGain)
+                renderCrossfeedSettings.highFilterFeedForward = smoothValue(renderCrossfeedSettings.highFilterFeedForward, towards: crossfeedTarget.highFilterFeedForward)
+                renderCrossfeedSettings.highFilterPole = smoothValue(renderCrossfeedSettings.highFilterPole, towards: crossfeedTarget.highFilterPole)
+                renderCrossfeedSettings.makeup = smoothValue(renderCrossfeedSettings.makeup, towards: crossfeedTarget.makeup)
+            }
+        }
+
+        renderMultibandTime = smoothValue(renderMultibandTime, towards: renderMultibandTimeTarget)
         let multiband = AudioDSPMultiband.coefficients(timeConstant: renderMultibandTime, sampleRate: sampleRate)
         renderMultibandAttack = multiband.attack
         renderMultibandRelease = multiband.release
         renderMultibandSettle = multiband.settle
+    }
 
-        let preset = AudioDSPReverb.presets[AudioDSPReverb.clampedPreset(renderReverbPreset)]
-        renderReverbRoom = preset.roomSize
-        renderReverbDamping = preset.damping
-        renderReverbWet = preset.wet * AudioDSPReverb.clampedAmount(renderReverbAmount) / 100
+    private static func smoothValue(_ current: Double, towards target: Double) -> Double {
+        let difference = target - current
+        if abs(difference) < 1e-7 { return target }
+        return current + difference * coefficientSmoothing
     }
 
     private static func smooth(_ current: UnsafeMutablePointer<Double>,
@@ -1144,29 +1268,60 @@ enum AudioDSP {
     /// 一帧：两个声道各过一遍链，然后做一次交叉馈送，最后限幅。
     @inline(__always)
     private static func renderFrame(left: Double, right: Double?) -> (Float, Float?) {
+        // Advanced every frame while the chain is active, not only while a stage is audible, so a
+        // switch or slider move is always a ramp and never a step.
+        let smoothing = renderFrameSmoothing
+        renderTubeMix += (renderTubeTargetMix - renderTubeMix) * smoothing
+        renderTubeDriveDb += (renderTubeDriveTarget - renderTubeDriveDb) * smoothing
+        renderMultibandMix += (renderMultibandTargetMix - renderMultibandMix) * smoothing
+        for index in 0..<AudioDSPMultiband.bandCount {
+            renderMultibandAmounts[index] += (renderMultibandGains[index] - renderMultibandAmounts[index]) * smoothing
+        }
+        renderWideningMix += (renderWideningTargetMix - renderWideningMix) * smoothing
+        renderWideningLevel += (renderWideningLevelTarget - renderWideningLevel) * smoothing
+        renderBassMix += (renderBassTargetMix - renderBassMix) * smoothing
+        renderBassBoostGainDb += (renderBassGainTargetDb - renderBassBoostGainDb) * smoothing
+        renderReverbWet += (renderReverbWetTarget - renderReverbWet) * smoothing
+        renderReverbRoom += (renderReverbRoomTarget - renderReverbRoom) * smoothing
+        renderReverbDamping += (renderReverbDampingTarget - renderReverbDamping) * smoothing
+        renderLimiterMix += (renderLimiterTargetMix - renderLimiterMix) * smoothing
+        renderLimiterRelease += (renderLimiterReleaseTarget - renderLimiterRelease) * smoothing
+
         var leftValue = left * renderPreamp * renderBalanceLeft
         var rightValue = right.map { $0 * renderPreamp * renderBalanceRight }
         let stereo = rightValue != nil
         let extras = renderExtras
 
         // 电子管染色在前（非线性 + 2x 过采样），随后是七段压缩 / 扩展、动态低音、滤波链与静态压缩器。
-        if renderTubeEnabled, let extras, stereo {
-            let (l, r) = extras.tube.processFrame(left: leftValue, right: rightValue ?? leftValue, driveDb: renderTubeDriveDb)
-            leftValue = l
-            rightValue = r
+        if let extras, stereo, renderTubeMix > 1e-6 || renderTubeTargetMix > 1e-6 {
+            let dryLeft = leftValue
+            let dryRight = rightValue ?? leftValue
+            let (processedLeft, processedRight) = extras.tube.processFrame(
+                left: dryLeft, right: dryRight, driveDb: renderTubeDriveDb
+            )
+            let mix = min(max(renderTubeMix, 0), 1)
+            leftValue = dryLeft + (processedLeft - dryLeft) * mix
+            rightValue = dryRight + (processedRight - dryRight) * mix
         }
-        if renderMultibandEnabled, let extras, stereo, !AudioDSPMultiband.isBypass(renderMultibandGains) {
-            for i in 0..<AudioDSPMultiband.bandCount { renderMultibandAmounts[i] = renderMultibandGains[i] }
-            let (l, r) = extras.multiband.processFrame(
-                left: leftValue, right: rightValue ?? leftValue, amounts: renderMultibandAmounts,
+        if let extras, stereo, renderMultibandMix > 1e-6 || renderMultibandTargetMix > 1e-6 {
+            let dryLeft = leftValue
+            let dryRight = rightValue ?? leftValue
+            let (processedLeft, processedRight) = extras.multiband.processFrame(
+                left: dryLeft, right: dryRight, amounts: renderMultibandAmounts,
                 attack: renderMultibandAttack, release: renderMultibandRelease, settle: renderMultibandSettle)
-            leftValue = l
-            rightValue = r
+            let mix = min(max(renderMultibandMix, 0), 1)
+            leftValue = dryLeft + (processedLeft - dryLeft) * mix
+            rightValue = dryRight + (processedRight - dryRight) * mix
         }
-        if renderBassBoostEnabled, let extras, stereo {
-            let (l, r) = extras.bass.processFrame(left: leftValue, right: rightValue ?? leftValue, maxGainDb: renderBassBoostGainDb)
-            leftValue = l
-            rightValue = r
+        if let extras, stereo, renderBassMix > 1e-6 || renderBassTargetMix > 1e-6 {
+            let dryLeft = leftValue
+            let dryRight = rightValue ?? leftValue
+            let (processedLeft, processedRight) = extras.bass.processFrame(
+                left: dryLeft, right: dryRight, maxGainDb: renderBassBoostGainDb
+            )
+            let mix = min(max(renderBassMix, 0), 1)
+            leftValue = dryLeft + (processedLeft - dryLeft) * mix
+            rightValue = dryRight + (processedRight - dryRight) * mix
         }
 
         leftValue = processChannel(leftValue, channel: 0)
@@ -1209,13 +1364,18 @@ enum AudioDSP {
             rightValue = currentRight + (wetRight - currentRight) * mix
         }
 
-        if renderWideningEnabled, let extras, stereo, !AudioDSPWidening.isBypass(renderWideningLevel) {
-            let (l, r) = extras.widener.processFrame(left: leftValue, right: rightValue ?? leftValue, level: renderWideningLevel)
-            leftValue = l
-            rightValue = r
+        if let extras, stereo, renderWideningMix > 1e-6 || renderWideningTargetMix > 1e-6 {
+            let dryLeft = leftValue
+            let dryRight = rightValue ?? leftValue
+            let (processedLeft, processedRight) = extras.widener.processFrame(
+                left: dryLeft, right: dryRight, level: renderWideningLevel
+            )
+            let mix = min(max(renderWideningMix, 0), 1)
+            leftValue = dryLeft + (processedLeft - dryLeft) * mix
+            rightValue = dryRight + (processedRight - dryRight) * mix
         }
 
-        if renderReverbEnabled, let extras, stereo {
+        if let extras, stereo, renderReverbWet > 1e-6 || renderReverbWetTarget > 1e-6 {
             let (l, r) = extras.reverb.processFrame(left: leftValue, right: rightValue ?? leftValue,
                                                     roomSize: renderReverbRoom, damping: renderReverbDamping, wet: renderReverbWet)
             leftValue += Double(l)
@@ -1233,18 +1393,24 @@ enum AudioDSP {
             rightValue = rightValue.map { $0 * renderPostGain }
         }
 
-        if renderLimiterEnabled {
-            // 峰值取两声道的大者、两边乘同一个增益：只压一侧会让声像跟着电平左右跑。
-            let peak = max(abs(leftValue), rightValue.map { abs($0) } ?? 0)
-            let gain = AudioDSPLimiter.nextGain(
-                current: renderLimiterGain,
-                peak: peak,
-                release: renderLimiterRelease,
-                ceiling: renderLimiterCeiling
-            )
-            renderLimiterGain = gain
-            leftValue *= gain
-            rightValue = rightValue.map { $0 * gain }
+        // The gain always follows the peak so it is already recovered when the limiter is switched
+        // back on; the wet mix decides whether that gain is applied, which fades the limiter in/out.
+        let peak = max(abs(leftValue), rightValue.map { abs($0) } ?? 0)
+        let gain = AudioDSPLimiter.nextGain(
+            current: renderLimiterGain,
+            peak: peak,
+            release: renderLimiterRelease,
+            ceiling: renderLimiterCeiling
+        )
+        renderLimiterGain = gain
+        if renderLimiterMix > 1e-6 {
+            let mix = min(max(renderLimiterMix, 0), 1)
+            let limitedLeft = leftValue * gain
+            leftValue += (limitedLeft - leftValue) * mix
+            if let currentRight = rightValue {
+                let limitedRight = currentRight * gain
+                rightValue = currentRight + (limitedRight - currentRight) * mix
+            }
         }
 
         return (
@@ -1287,7 +1453,7 @@ enum AudioDSP {
             value += (wet - value) * renderImpulseMix
         }
 
-        if renderCompanderEnabled, renderCompanderMix > 1e-4 || renderCompanderTargetMix > 1e-4 {
+        if renderCompanderMix > 1e-4 || renderCompanderTargetMix > 1e-4 {
             var envelope = AudioDSPCompander.Envelope(magnitude: renderCompanderEnvelopes[channel])
             let gain = envelope.gain(for: value, parameters: renderCompanderParameters)
             renderCompanderEnvelopes[channel] = envelope.magnitude

@@ -404,7 +404,7 @@ enum TabBarDockCollapse {
         lastToggleTime = CACurrentMediaTime()
 
         TabBarSystemGlass.setDockCollapsed(true, animated: animated)
-        MiniBarGlassPlate.setDockHidden(true)
+        MiniBarGlassPlate.setDockHidden(true, animated: animated)
         view.setActive(true, animated: animated)
         writeDebugLog(
             "\(logPrefix) collapsed (\(reason)) — home \(frameText(layout.homeButton))"
@@ -418,7 +418,7 @@ enum TabBarDockCollapse {
         currentLayout = nil
         lastToggleTime = CACurrentMediaTime()
 
-        MiniBarGlassPlate.setDockHidden(false)
+        MiniBarGlassPlate.setDockHidden(false, animated: animated)
         overlay?.setActive(false, animated: animated)
         TabBarSystemGlass.setDockCollapsed(false, animated: animated)
         writeDebugLog("\(logPrefix) expanded (\(reason))")

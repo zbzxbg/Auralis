@@ -93,16 +93,27 @@ enum MiniBarGlassPlate {
     }
 
     @MainActor
-    static func setDockHidden(_ hidden: Bool) {
+    static func setDockHidden(_ hidden: Bool, animated: Bool = false) {
         if hidden {
             dockHiddenRequested = true
             if let host = lastHost ?? lastContent?.superview {
-                armDockHide(on: host)
+                armDockHide(on: host, animated: animated && !UIAccessibility.isReduceMotionEnabled)
             }
         } else {
+            guard dockHiddenRequested || dockHiddenHost != nil else { return }
             dockHiddenRequested = false
             if let host = dockHiddenHost, let saved = dockSavedHostAlpha {
-                host.alpha = saved
+                if animated, !UIAccessibility.isReduceMotionEnabled {
+                    UIView.animate(
+                        withDuration: DockCollapseMetrics.fadeDuration,
+                        delay: .zero,
+                        options: [.allowUserInteraction, .beginFromCurrentState]
+                    ) {
+                        host.alpha = saved
+                    }
+                } else {
+                    host.alpha = saved
+                }
             }
             dockHiddenHost = nil
             dockSavedHostAlpha = nil
@@ -116,9 +127,20 @@ enum MiniBarGlassPlate {
     }
 
     @MainActor
-    private static func armDockHide(on host: UIView) {
+    private static func armDockHide(on host: UIView, animated: Bool = false) {
         if dockHiddenHost === host {
-            if host.alpha != 0 { host.alpha = 0 }
+            guard host.alpha != CGFloat.zero else { return }
+            if animated {
+                UIView.animate(
+                    withDuration: DockCollapseMetrics.fadeDuration,
+                    delay: .zero,
+                    options: [.allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    host.alpha = CGFloat.zero
+                }
+            } else {
+                host.alpha = CGFloat.zero
+            }
             return
         }
         if let previous = dockHiddenHost, let saved = dockSavedHostAlpha {
@@ -126,7 +148,17 @@ enum MiniBarGlassPlate {
         }
         dockHiddenHost = host
         dockSavedHostAlpha = host.alpha
-        host.alpha = 0
+        if animated {
+            UIView.animate(
+                withDuration: DockCollapseMetrics.fadeDuration,
+                delay: .zero,
+                options: [.allowUserInteraction, .beginFromCurrentState]
+            ) {
+                host.alpha = CGFloat.zero
+            }
+        } else {
+            host.alpha = CGFloat.zero
+        }
     }
 
     /// 给迷你条铺/撤玻璃。**幂等**：位置没变就一个字节都不碰。

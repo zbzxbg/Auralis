@@ -152,8 +152,12 @@ struct SpeedPitchPanelContent: View {
             UserDefaults.dspReverbEnabled = amount > 0
             if amount > 0, !UserDefaults.dspEnabled {
                 UserDefaults.dspEnabled = true
+                AudioDSP.syncWithSettings()
+            } else {
+                // Full sync also re-applies AutoEq and re-loads the stored IR; dragging the slider
+                // only changes two parameters, so recompute those without touching the chain setup.
+                AudioDSP.reloadParameters()
             }
-            AudioDSP.syncWithSettings()
         }
         .onAppear {
             available = SpeedPitch.speedAvailable
