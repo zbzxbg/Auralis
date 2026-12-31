@@ -805,6 +805,29 @@ enum TabBarSystemGlass {
         return hints.contains { haystack.contains($0) }
     }
 
+    /// 收起态点击紧凑播放器时，借原生迷你条自己的 tap 识别器打开播放页。
+    /// 只找识别器并走它原本的 target/action，不合成触摸、不改原生手势状态。
+    static func simulateNativeTap(in root: UIView) -> Bool {
+        for view in subtree(of: root, maxDepth: DockCollapseMetrics.nativeTapSearchDepth) {
+            for recognizer in view.gestureRecognizers ?? [] {
+                guard recognizer is UITapGestureRecognizer, recognizer.isEnabled else { continue }
+                if fire(recognizer) { return true }
+            }
+        }
+        // 透明宿主自己不一定挂手势：有些版本的整条点击识别器在紧邻的父视图上。
+        var ancestor = root.superview
+        var hops = 0
+        while let current = ancestor, hops < DockCollapseMetrics.nativeTapAncestorDepth {
+            for recognizer in current.gestureRecognizers ?? [] {
+                guard recognizer is UITapGestureRecognizer, recognizer.isEnabled else { continue }
+                if fire(recognizer) { return true }
+            }
+            ancestor = current.superview
+            hops += 1
+        }
+        return false
+    }
+
     // MARK: - 把系统栏上的选择**转发**成 Spotify 那一颗的点击
     //
     // 系统栏选中了某一颗（`delegate` 中继叫到这里）。**只在主 actor 上跑**。

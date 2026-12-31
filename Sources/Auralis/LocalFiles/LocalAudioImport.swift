@@ -10,9 +10,10 @@ import UniformTypeIdentifiers
 /// 所以设置页只说「已拷进去」，不承诺本地文件列表会立刻出现。
 enum LocalAudioImporter {
 
-    /// 选择器允许的音频类型。保留原先 `.fileImporter` 那一组；`.audio` 是父类型，
-    /// flac 等其它音频也一并可选（Spotify 支持的不止 m4a）。
-    static let contentTypes: [UTType] = [.mp3, .mpeg4Audio, .aiff, .wav, .audio]
+    /// 选择器允许的音频类型：Spotify 自己的 `Info.plist`（`CFBundleDocumentTypes`）声明的那几种
+    /// （mp3 / m4a / aac / wav / aiff / flac），另加 `.mpeg4Audio`（m4a 的父类型，覆盖 m4b 有声书）。
+    /// 不用父类型 `.audio`：那样选择器会让用户选到 Spotify 根本不扫的格式，拷进 Documents 也不会出现。
+    static let contentTypes: [UTType] = [.mp3, .mpeg4Audio, .aac, .wav, .aiff, .flac]
 
     /// 一次导入的结果：成功拷进去的（`Documents` 里的目标 URL）与逐文件失败原因。
     struct Outcome {

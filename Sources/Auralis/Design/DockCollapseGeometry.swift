@@ -37,7 +37,6 @@ enum DockCollapseMetrics {
     static let horizontalInset: CGFloat = 21
     static let minSpanWidth: CGFloat = 200
     static let minInlineWidth: CGFloat = 140
-    static let playerHeight: CGFloat = 60
     static let expandedBlockingTopInset: CGFloat = 8
 
     // MARK: 动效
@@ -50,6 +49,8 @@ enum DockCollapseMetrics {
     static let pressDuration: TimeInterval = 0.16
     static let pressScale: CGFloat = 0.92
     static let appearScale: CGFloat = 0.82
+    /// 收起态播放器淡出时缩到的比例（展开时用）。
+    static let playerExitScale: CGFloat = 0.90
     static let stateRefreshDelay: TimeInterval = 0.20
     static let selectionEchoTimeout: TimeInterval = 0.6
     static let panDisplayLinkGrace: TimeInterval = 0.18
@@ -108,6 +109,9 @@ enum DockCollapseGeometry {
 
     /// 以展开态玻璃胶囊的垂直中线为锚点，排出一行：
     /// 左 Home 圆钮、中间紧凑迷你条、右搜索圆钮；左右外沿与整行中轴等距。
+    ///
+    /// 三个控件**同高**：圆钮直径同时就是中间胶囊的高度（56pt，窄屏 52pt）。
+    /// 中间胶囊是自绘的紧凑播放器，不再把 60pt 高的真实迷你条缩进这一行。
     static func layout(windowSize: CGSize, anchor: CGRect) -> DockCollapseLayout? {
         let width = windowSize.width
         let height = windowSize.height
@@ -121,16 +125,15 @@ enum DockCollapseGeometry {
         let playerWidth = spanWidth - sideReserve * 2
         guard playerWidth >= DockCollapseMetrics.minInlineWidth else { return nil }
 
-        let playerHeight = DockCollapseMetrics.playerHeight
-        let halfRow = max(diameter, playerHeight) / 2
+        let rowHeight = diameter
+        let halfRow = rowHeight / 2
         let midY = min(max(anchor.midY, halfRow), height - halfRow)
-        let circleY = midY - diameter / 2
-        let playerY = midY - playerHeight / 2
+        let rowY = midY - halfRow
 
-        let home = CGRect(x: inset, y: circleY, width: diameter, height: diameter)
-        let player = CGRect(x: inset + sideReserve, y: playerY, width: playerWidth, height: playerHeight)
-        let search = CGRect(x: width - inset - diameter, y: circleY, width: diameter, height: diameter)
-        let blocking = CGRect(x: 0, y: playerY, width: width, height: max(0, height - playerY))
+        let home = CGRect(x: inset, y: rowY, width: diameter, height: rowHeight)
+        let player = CGRect(x: inset + sideReserve, y: rowY, width: playerWidth, height: rowHeight)
+        let search = CGRect(x: width - inset - diameter, y: rowY, width: diameter, height: rowHeight)
+        let blocking = CGRect(x: 0, y: rowY, width: width, height: max(0, height - rowY))
         return DockCollapseLayout(
             homeButton: home,
             player: player,

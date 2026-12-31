@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// 「本地文件」页：给导入的本地音频补「艺人 / 歌名 / Spotify 曲目 id」。
+/// 「本地文件」页：列出 Spotify `Documents` 里的本地音频，并给它们补「艺人 / 歌名 / Spotify 曲目 id」。
 ///
 /// 为什么需要手填：导入的本地文件可能既没有标签也没有封面，Spotify 给我们的那一份
 /// 元数据只有文件名（"艺人 - 歌名"整串、艺人为空）。只按标题去搜，最容易落到翻唱/卡拉
@@ -9,7 +9,18 @@ import SwiftUI
 ///
 /// 填的条目按**文件路径**保存，只在本地文件上生效，不影响任何在线曲目。已保存的条目
 /// 可以再点开改（不必等那首歌重新播放）。
+///
+/// 「本机音频」列的是 `Documents` 里**真实存在的文件**（`LocalAudioLibrary`），不是覆盖记录：
+/// 导入只负责把文件拷进去，没有单独一份导入清单可读。覆盖记录只是叠在某个文件上的备注，
+/// 文件被删掉之后那条记录会落到「已失效的条目」里，可以单独清理。
 struct AuralisLocalFilesSettingsView: View {
+
+    /// 一条指向的文件已不在 `Documents` 里的覆盖记录。
+    private struct OrphanOverride: Identifiable {
+        let path: String
+        let override: LocalTrackOverride
+        var id: String { path }
+    }
 
     /// 正在播放的本地文件（进页面时算一次）。
     @State private var currentPath: String?
@@ -18,8 +29,13 @@ struct AuralisLocalFilesSettingsView: View {
     @State private var title = ""
     @State private var artist = ""
     @State private var spotifyID = ""
-    @State private var saved: [(path: String, override: LocalTrackOverride)] = []
+    @State private var listing = LocalAudioLibrary.Listing(files: [], orphans: [], failure: nil)
+    /// 覆盖记录按清单里那个磁盘文件的路径索引（已按规范路径对过，`/var` 与 `/private/var` 不会漏配）。
+    @State private var overridesByFile: [String: LocalTrackOverride] = [:]
+    /// 覆盖记录里指向的文件已不在 `Documents` 里的那些条目（按覆盖记录原来的路径保留）。
+    @State private var orphans: [OrphanOverride] = []
     @State private var errorText: String?
+    @State private var libraryError: String?
     @State private var isImporting = false
     @State private var importResult: String?
 
@@ -45,6 +61,11 @@ struct AuralisLocalFilesSettingsView: View {
                     Text(importResult)
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                }
+                if let libraryError {
+                    Text(libraryError)
+                        .font(.footnote)
+                        .foregroundColor(.red)
                 }
             }
 
@@ -90,7 +111,7 @@ struct AuralisLocalFilesSettingsView: View {
                     Button("local_files_clear".localized, role: .destructive) {
                         LocalTrackOverrides.remove(for: editingPath)
                         load(path: editingPath)
-                        reloadSaved()
+                        reloadListing()
                     }
 
                     if let errorText {
@@ -101,40 +122,79 @@ struct AuralisLocalFilesSettingsView: View {
                 }
             }
 
-            Section(
-                header: Text("local_files_saved".localized),
-                footer: Text("local_files_saved_footer".localized)
-            ) {
-                if saved.isEmpty {
-                    Text("local_files_empty".localized)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                } else {
-                    ForEach(saved, id: \.path) { item in
-                        Button {
-                            load(path: item.path)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(displayName(for: item))
-                                    .foregroundColor(.primary)
-                                Text(fileName(item.path))
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
+            onDeviceSection
+
+            if !orphans.isEmpty {
+                orphanSection
+            }
+        }
+        .onAppear(perform: reload)
+    }
+
+    // MARK: - 列表
+
+    /// 磁盘上真实存在的音频文件。没填过覆盖的也在这里，点一下就能编辑。
+    @ViewBuilder private var onDeviceSection: some View {
+        Section(
+            header: Text("local_files_on_device".localized),
+            footer: Text("local_files_on_device_footer".localized)
+        ) {
+            if let failure = listing.failure {
+                Text(failure)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else if listing.files.isEmpty {
+                Text("local_files_empty".localized)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(listing.files, id: \.path) { file in
+                    Button {
+                        load(path: file.path)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(displayName(for: file))
+                                .foregroundColor(.primary)
+                            Text(file.fileName)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
                     }
-                    .onDelete { offsets in
-                        for index in offsets {
-                            let path = saved[index].path
-                            LocalTrackOverrides.remove(for: path)
-                            if path == editingPath { editingPath = nil }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            deleteFile(file)
+                        } label: {
+                            Label("local_files_delete_file".localized, systemImage: "trash")
                         }
-                        reloadSaved()
                     }
                 }
             }
         }
-        .onAppear(perform: reload)
+    }
+
+    /// 覆盖记录指向的文件已经不在 `Documents` 里（被删 / 改名 / 换了路径前缀）。
+    private var orphanSection: some View {
+        Section(
+            header: Text("local_files_orphans".localized),
+            footer: Text("local_files_orphans_footer".localized)
+        ) {
+            ForEach(orphans) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.override.title ?? fileName(item.path))
+                        .foregroundColor(.secondary)
+                    Text(item.path)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        removeOverride(for: item.path)
+                    } label: {
+                        Label("local_files_clear".localized, systemImage: "trash")
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - 导入
@@ -190,7 +250,7 @@ struct AuralisLocalFilesSettingsView: View {
             DispatchQueue.main.async {
                 isImporting = false
                 importResult = message
-                reloadSaved()
+                reloadListing()
             }
         }
     }
@@ -216,13 +276,62 @@ struct AuralisLocalFilesSettingsView: View {
 
     private func reload() {
         currentPath = playingLocalPath()
-        reloadSaved()
+        reloadListing()
         if editingPath == nil { editingPath = currentPath }
         if let editingPath { load(path: editingPath) }
     }
 
-    private func reloadSaved() {
-        saved = LocalTrackOverrides.all()
+    private func reloadListing() {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let records = LocalTrackOverrides.all()
+        let scanned = LocalAudioLibrary.list(
+            documents: documents,
+            overrides: records.map(\.path)
+        )
+        var matched: [String: LocalTrackOverride] = [:]
+        var stale: [OrphanOverride] = []
+        for record in records {
+            let canonical = LocalAudioLibrary.canonicalPath(record.path)
+            if let file = scanned.files.first(where: { LocalAudioLibrary.canonicalPath($0.path) == canonical }) {
+                matched[file.path] = record.override
+            } else {
+                stale.append(OrphanOverride(path: record.path, override: record.override))
+            }
+        }
+        listing = scanned
+        overridesByFile = matched
+        orphans = stale
+        if let documents {
+            writeDebugLog(
+                "[LocalFiles] listing \(listing.files.count) audio file(s) in Documents,"
+                    + " \(orphans.count) orphan override(s)"
+                    + " (dir=\(documents.path))"
+            )
+        }
+    }
+
+    /// 左滑删除一个磁盘上的音频：文件与它的覆盖记录一起清掉。
+    private func deleteFile(_ file: LocalAudioLibrary.Entry) {
+        do {
+            try FileManager.default.removeItem(atPath: file.path)
+        } catch {
+            writeDebugLog("[LocalFiles] delete failed — \(file.fileName): \(error.localizedDescription)")
+            libraryError = error.localizedDescription
+            return
+        }
+        libraryError = nil
+        writeDebugLog("[LocalFiles] deleted \(file.fileName) from Documents")
+        LocalTrackOverrides.remove(for: file.path)
+        if editingPath == file.path { editingPath = nil }
+        reloadListing()
+        if currentPath == file.path { currentPath = nil }
+    }
+
+    /// 只清掉一条失效的覆盖记录，不碰磁盘（文件本来就不在了）。
+    private func removeOverride(for path: String) {
+        LocalTrackOverrides.remove(for: path)
+        if editingPath == path { editingPath = nil }
+        reloadListing()
     }
 
     /// 当前正在播放的本地文件路径；不是本地曲目时 nil。
@@ -264,7 +373,7 @@ struct AuralisLocalFilesSettingsView: View {
         )
         LocalTrackOverrides.set(override, for: path)
         errorText = nil
-        reloadSaved()
+        reloadListing()
         load(path: path)
     }
 
@@ -277,9 +386,10 @@ struct AuralisLocalFilesSettingsView: View {
         (path as NSString).lastPathComponent
     }
 
-    private func displayName(for item: (path: String, override: LocalTrackOverride)) -> String {
-        let title = item.override.title ?? fileName(item.path)
-        guard let artist = item.override.artist else { return title }
+    private func displayName(for file: LocalAudioLibrary.Entry) -> String {
+        let matched = overridesByFile[file.path]
+        let title = matched?.title ?? file.fileName
+        guard let artist = matched?.artist else { return title }
         return "\(artist) – \(title)"
     }
 }

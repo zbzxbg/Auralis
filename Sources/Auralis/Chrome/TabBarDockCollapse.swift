@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import MediaPlayer
 import QuartzCore
 import ObjectiveC.runtime
 import Orion
@@ -18,24 +19,16 @@ private final class DockScrollWatch {
     var panWatcher: DockScrollPanWatcher?
 }
 
-/// An ancestor whose clipping was relaxed while the mini bar sat translated below its slot.
-private final class DockReleasedClip {
-    weak var view: UIView?
-    let original: Bool
-
-    init(view: UIView, original: Bool) {
-        self.view = view
-        self.original = original
-    }
-}
-
-/// 滚动时把标签栏收成「Home 圆钮 + 真实迷你条 + 搜索圆钮」的调度器。
+/// 滚动时把标签栏收成「Home 圆钮 + 紧凑播放器 + 搜索圆钮」的调度器。
 ///
-/// 与上游 `GlassDockCollapse` 同一套机制：
 /// · 展开态是真正的系统玻璃标签栏（`TabBarSystemGlass`），收起时才把它淡出；
-/// · 中间不是另画的迷你播放器，而是把 Spotify 真实的迷你条收窄并平移下来，
-///   所以封面、标题、播放键、点击打开播放页全部沿用原生视图与手势；
-/// · 自绘的只有两端两枚圆钮。
+/// · 中间是自绘的 `DockCompactPlayerView`，与两端圆钮同高，字号按常规尺寸排，
+///   不再把真实的迷你条等比缩进这一行；
+/// · 原生迷你条在收起期间由 `MiniBarGlassPlate.setDockHidden(true)` 暂时透明，
+///   只保留它的点击识别器，供自绘播放器整条点击时转发到播放页；
+/// · 收起态的封面、歌名、艺人、播放态来自播放器与 Now Playing 快照，播放键转发给
+///   `WordByWordPlaybackControl`。
+/// · 恢复（展开 / 拆掉）时先让原生迷你条回到可见，再把自绘控件淡出，避免底下一段空白。
 /// 滚动输入同时对可见的滚动视图挂 KVO、pan 观察与上游同款 `setContentOffset` hook，
 /// 三条路任意一条给出样本即可驱动同一状态机。
 @MainActor
@@ -53,10 +46,7 @@ enum TabBarDockCollapse {
     private static var didLogFirstPanSample = false
     private static var reportedSkipReasons = Set<String>()
     private static var watches: [ObjectIdentifier: DockScrollWatch] = [:]
-
-    private static weak var translatedHost: UIView?
-    private static var savedHostZPosition: CGFloat = 0
-    private static var releasedClips: [DockReleasedClip] = []
+    private static var didReportOpenFailure = false
 
     static var isCollapsed: Bool { collapsed }
 
@@ -78,6 +68,13 @@ enum TabBarDockCollapse {
 
     private final class ScrollTrackerBox: NSObject {
         var tracker = DockCollapseTracker()
+    }
+
+    private struct PlayerSnapshot {
+        let title: String
+        let artist: String
+        let artworkURL: URL?
+        let isPlaying: Bool
     }
 
     // MARK: - 滚动输入
@@ -135,7 +132,7 @@ enum TabBarDockCollapse {
             if collapsed { expand(animated: false, reason: "dock unavailable") }
             return
         }
-        guard let host = MiniBarGlassPlate.visibleHost, host.window === window else {
+        guard let host = MiniBarGlassPlate.dockVisibleHost, host.window === window else {
             noteSkip("mini player unavailable")
             if collapsed { expand(animated: false, reason: "mini player unavailable") }
             return
@@ -188,7 +185,7 @@ enum TabBarDockCollapse {
     }
 
     /// 蹭 `DeclutterChrome.reconcile` 既有的约 0.3s 节拍：
-    /// 展开态只需要保证观察挂好；收起态重排圆钮与真实迷你条，条件失效时立刻还原。
+    /// 展开态只需要保证观察挂好；收起态重排圆钮与紧凑播放器、刷新播放快照，条件失效时立刻还原。
     static func reconcile() {
         guard isEnabled else {
             clearScrollWatches()
@@ -201,8 +198,7 @@ enum TabBarDockCollapse {
             if TabBarSystemGlass.isDockHidden {
                 TabBarSystemGlass.setDockCollapsed(false, animated: false)
             }
-            MiniBarGlassPlate.setDockInlineWidth(nil)
-            if let host = translatedHost { restoreHostPresentation(host) }
+            MiniBarGlassPlate.setDockHidden(false)
             if let view = overlay, view.isActive {
                 view.setActive(false, animated: false)
             }
@@ -235,8 +231,12 @@ enum TabBarDockCollapse {
             teardown(reason: "tab bar anchor unavailable")
             return
         }
-        guard let host = MiniBarGlassPlate.visibleHost, host.window === window else {
+        guard let host = MiniBarGlassPlate.dockVisibleHost, host.window === window else {
             teardown(reason: "mini player unavailable")
+            return
+        }
+        guard let snapshot = currentSnapshot() else {
+            teardown(reason: "no track metadata")
             return
         }
         guard let layout = DockCollapseGeometry.layout(windowSize: window.bounds.size, anchor: anchor) else {
@@ -251,17 +251,15 @@ enum TabBarDockCollapse {
             window.addSubview(view)
             window.bringSubviewToFront(view)
         }
-        view.apply(layout: layout, playerHost: host)
+        view.apply(layout: layout)
+        updatePlayer(view, snapshot: snapshot)
 
-        if translatedHost !== host {
-            if let previous = translatedHost { restoreHostPresentation(previous) }
-            prepareHost(host, in: window)
-        }
         if !TabBarSystemGlass.isDockHidden {
             TabBarSystemGlass.setDockCollapsed(true, animated: false)
         }
-        MiniBarGlassPlate.setDockInlineWidth(layout.player.width)
-        applyHostTransform(host, rowMidY: layout.player.midY, in: window)
+        MiniBarGlassPlate.setDockHidden(true)
+        MiniBarGlassPlate.enforceDockHidden()
+        TabBarSystemGlass.enforceDockCollapsedPresentation()
         if !view.isActive {
             view.setActive(true, animated: false)
         }
@@ -386,9 +384,10 @@ enum TabBarDockCollapse {
               let layout = DockCollapseGeometry.layout(windowSize: window.bounds.size, anchor: anchor) else {
             return
         }
-        guard let host = MiniBarGlassPlate.visibleHost,
+        guard let host = MiniBarGlassPlate.dockVisibleHost,
               host.window === window,
               host.bounds.height >= DockCollapseMetrics.minMiniBarHeight else { return }
+        guard let snapshot = currentSnapshot() else { return }
 
         let view = overlay ?? makeOverlay()
         overlay = view
@@ -397,36 +396,16 @@ enum TabBarDockCollapse {
             window.addSubview(view)
             window.bringSubviewToFront(view)
         }
-        view.apply(layout: layout, playerHost: host)
-
-        if translatedHost !== host {
-            if let previous = translatedHost { restoreHostPresentation(previous) }
-            prepareHost(host, in: window)
-        }
-        let target = hostTransform(host, rowMidY: layout.player.midY, in: window)
+        view.apply(layout: layout)
+        updatePlayer(view, snapshot: snapshot)
 
         collapsed = true
         currentLayout = layout
         lastToggleTime = CACurrentMediaTime()
 
         TabBarSystemGlass.setDockCollapsed(true, animated: animated)
+        MiniBarGlassPlate.setDockHidden(true)
         view.setActive(true, animated: animated)
-
-        if animated, !UIAccessibility.isReduceMotionEnabled {
-            UIView.animate(
-                withDuration: DockCollapseMetrics.enterDuration,
-                delay: 0,
-                usingSpringWithDamping: DockCollapseMetrics.springDamping,
-                initialSpringVelocity: DockCollapseMetrics.springVelocity,
-                options: [.allowUserInteraction, .beginFromCurrentState]
-            ) {
-                MiniBarGlassPlate.setDockInlineWidth(layout.player.width)
-                if host.transform != target { host.transform = target }
-            }
-        } else {
-            MiniBarGlassPlate.setDockInlineWidth(layout.player.width)
-            if host.transform != target { host.transform = target }
-        }
         writeDebugLog(
             "\(logPrefix) collapsed (\(reason)) — home \(frameText(layout.homeButton))"
                 + " player \(frameText(layout.player)) search \(frameText(layout.searchButton))"
@@ -439,40 +418,19 @@ enum TabBarDockCollapse {
         currentLayout = nil
         lastToggleTime = CACurrentMediaTime()
 
-        let host = translatedHost
+        MiniBarGlassPlate.setDockHidden(false)
         overlay?.setActive(false, animated: animated)
         TabBarSystemGlass.setDockCollapsed(false, animated: animated)
-
-        let restore = {
-            MiniBarGlassPlate.setDockInlineWidth(nil)
-            host?.transform = .identity
-        }
-        if animated, !UIAccessibility.isReduceMotionEnabled, let host, host.window != nil {
-            UIView.animate(
-                withDuration: DockCollapseMetrics.exitDuration,
-                delay: 0,
-                options: [.allowUserInteraction, .beginFromCurrentState],
-                animations: restore
-            ) { _ in
-                if !collapsed, translatedHost === host {
-                    restoreHostPresentation(host)
-                }
-            }
-        } else {
-            restore()
-            if let host { restoreHostPresentation(host) }
-        }
         writeDebugLog("\(logPrefix) expanded (\(reason))")
     }
 
-    /// 撤下收起态、还原真实迷你条与系统玻璃标签栏；设置关闭、全屏播放页、模态页或几何失效时走这里。
+    /// 撤下收起态、还原原生迷你条与系统玻璃标签栏；设置关闭、全屏播放页、模态页或几何失效时走这里。
     private static func teardown(reason: String) {
         let hadDock = collapsed || overlay != nil
         if collapsed {
             expand(animated: false, reason: reason)
         } else {
-            MiniBarGlassPlate.setDockInlineWidth(nil)
-            if let host = translatedHost { restoreHostPresentation(host) }
+            MiniBarGlassPlate.setDockHidden(false)
             TabBarSystemGlass.setDockCollapsed(false, animated: false)
             overlay?.setActive(false, animated: false)
         }
@@ -484,57 +442,6 @@ enum TabBarDockCollapse {
         if hadDock {
             writeDebugLog("\(logPrefix) collapsed dock removed (\(reason))")
         }
-    }
-
-    // MARK: - 真实迷你条的位移、层级与裁剪
-
-    private static func prepareHost(_ host: UIView, in window: UIWindow) {
-        translatedHost = host
-        savedHostZPosition = host.layer.zPosition
-        if host.layer.zPosition < 1 { host.layer.zPosition = 1 }
-
-        // 收起态迷你条会下移到标签栏原来的中线；沿途祖先若裁剪，先放开再在还原时写回。
-        var ancestor = host.superview
-        var hops = 0
-        while let parent = ancestor, !(parent is UIWindow), hops < 6 {
-            if parent.clipsToBounds {
-                let parentMaxY = parent.convert(parent.bounds, to: window).maxY
-                let smallSlot = parent.bounds.height > 0 && parent.bounds.height <= 180
-                if smallSlot || parentMaxY < window.bounds.maxY - 20 {
-                    if !releasedClips.contains(where: { $0.view === parent }) {
-                        releasedClips.append(DockReleasedClip(view: parent, original: true))
-                        parent.clipsToBounds = false
-                    }
-                }
-            }
-            ancestor = parent.superview
-            hops += 1
-        }
-    }
-
-    private static func restoreHostPresentation(_ host: UIView) {
-        host.transform = .identity
-        host.layer.zPosition = savedHostZPosition
-        for record in releasedClips { record.view?.clipsToBounds = record.original }
-        releasedClips.removeAll()
-        if translatedHost === host { translatedHost = nil }
-    }
-
-    private static func hostTransform(_ host: UIView, rowMidY: CGFloat, in window: UIWindow) -> CGAffineTransform {
-        let baseMidY: CGFloat
-        if let superview = host.superview {
-            baseMidY = superview.convert(host.center, to: window).y
-        } else {
-            baseMidY = host.center.y
-        }
-        let deltaY = rowMidY - baseMidY
-        guard abs(deltaY) < 240 else { return .identity }
-        return CGAffineTransform(translationX: 0, y: deltaY)
-    }
-
-    private static func applyHostTransform(_ host: UIView, rowMidY: CGFloat, in window: UIWindow) {
-        let target = hostTransform(host, rowMidY: rowMidY, in: window)
-        if host.transform != target { host.transform = target }
     }
 
     // MARK: - 圆钮动作与视图
@@ -553,6 +460,31 @@ enum TabBarDockCollapse {
         }
     }
 
+    private static func openPlayer() {
+        guard let host = MiniBarGlassPlate.dockSourceHost else { return }
+        if TabBarSystemGlass.simulateNativeTap(in: host) { return }
+        guard !didReportOpenFailure else { return }
+        didReportOpenFailure = true
+        writeDebugLog("\(logPrefix) compact player tap found no native tap handler on the mini bar")
+    }
+
+    private static func togglePlayback() {
+        guard collapsed, let view = overlay else { return }
+        let target = !view.playerView.isPlaying
+        guard WordByWordPlaybackControl.togglePlayPause() else { return }
+        view.playerView.setPlaying(
+            target,
+            playLabel: "tab_bar_dock_play".localized,
+            pauseLabel: "tab_bar_dock_pause".localized
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + DockCollapseMetrics.stateRefreshDelay) {
+            onMainThreadSync {
+                guard collapsed else { return }
+                reconcile()
+            }
+        }
+    }
+
     private static func makeOverlay() -> TabBarDockOverlayView {
         let view = TabBarDockOverlayView(frame: .zero)
         view.configure(
@@ -561,7 +493,46 @@ enum TabBarDockCollapse {
         )
         view.onHome = { homeTapped() }
         view.onSearch = { searchTapped() }
+        view.playerView.onOpen = { openPlayer() }
+        view.playerView.onPlayPause = { togglePlayback() }
         return view
+    }
+
+    private static func updatePlayer(_ view: TabBarDockOverlayView, snapshot: PlayerSnapshot) {
+        view.playerView.configure(
+            title: snapshot.title,
+            artist: snapshot.artist,
+            artworkURL: snapshot.artworkURL,
+            isPlaying: snapshot.isPlaying,
+            playLabel: "tab_bar_dock_play".localized,
+            pauseLabel: "tab_bar_dock_pause".localized
+        )
+    }
+
+    private static func currentSnapshot() -> PlayerSnapshot? {
+        let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+        let track = auralisCurrentTrack()
+        let rawTitle = track?.trackTitle()
+            ?? (info?[MPMediaItemPropertyTitle] as? String)
+        guard let title = rawTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else {
+            return nil
+        }
+        let rawArtist = track?.artistName()
+            ?? (info?[MPMediaItemPropertyArtist] as? String)
+        let artist = rawArtist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        let isPlaying: Bool
+        if let rate = info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber {
+            isPlaying = rate.doubleValue > 0
+        } else {
+            isPlaying = MPNowPlayingInfoCenter.default().playbackState == .playing
+        }
+        return PlayerSnapshot(
+            title: title,
+            artist: artist,
+            artworkURL: track.flatMap { LyricsArtworkResolver.artworkURL(for: $0) },
+            isPlaying: isPlaying
+        )
     }
 
     // MARK: - 窗口与守卫

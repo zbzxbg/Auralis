@@ -178,6 +178,15 @@ jobs:
                  -o local-track-naming-tests
           ./local-track-naming-tests
 
+      # 本地音频清单：插件自己的「本地文件」页列的是 Spotify `Documents` 里真实存在的文件，
+      # 不是覆盖记录。这里钉住扩展名筛选、覆盖记录与磁盘的对账、以及不可读目录的报错。
+      - name: Local audio library listing
+        run: |
+          swiftc Tests/LocalAudioLibrary/main.swift \
+                 Sources/Auralis/LocalFiles/LocalAudioLibrary.swift \
+                 -o local-audio-library-tests
+          ./local-audio-library-tests
+
       # 「导入流媒体历史」（2.4.0 的主功能）：ZIP 中央目录 + 裸 DEFLATE + 逐条 JSON 扫描
       # + 按本地日聚合 + 跨次去重。
       #
