@@ -73,7 +73,8 @@ require(top[3]?.count == 1, "one section")
 
 let section = lengthFields(top[3]!.first!)
 require(text(section, 1) == "subscription-card", "section id")
-let card = lengthFields(section[2]!.first!)
+let cardBytes = section[2]!.first!
+let card = lengthFields(cardBytes)
 require(text(card, 1) == "Auralis", "plan name")
 require(text(card, 2) == "Auralis", "short plan name")
 require(text(card, 3) == "#FFD2D7", "primary colour")
@@ -82,7 +83,7 @@ require(card[5]?.count == 1, "one plan member")
 let member = lengthFields(card[5]!.first!)
 require(text(member, 1) == "Auralis", "member name")
 require(member[2] == nil, "empty member image URI is omitted")
-require(boolValue(card, field: 6) == true, "display Premium logo")
+require(boolValue(cardBytes, field: 6) == true, "display Premium logo")
 require(text(card, 7) == "Auralis", "expiration text")
 
 // A string longer than 127 UTF-8 bytes needs a multi-byte length varint.
@@ -97,8 +98,9 @@ let withoutOptional = ShowValueYourPremiumResponse.make(
     expirationText: nil,
     displayPremiumLogo: false
 )
-let optionalCard = lengthFields(lengthFields(lengthFields(withoutOptional)[3]!.first!)[2]!.first!)
-require(boolValue(optionalCard, field: 6) == nil, "false bool is omitted")
+let optionalCardBytes = lengthFields(lengthFields(withoutOptional)[3]!.first!)[2]!.first!
+let optionalCard = lengthFields(optionalCardBytes)
+require(boolValue(optionalCardBytes, field: 6) == nil, "false bool is omitted")
 require(optionalCard[7] == nil, "nil expiration text is omitted")
 
 print("ShowValue YourPremium response tests passed")
