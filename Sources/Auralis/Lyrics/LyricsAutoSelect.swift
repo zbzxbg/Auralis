@@ -445,7 +445,7 @@ enum LyricsAutoSelect {
         let present = facets(of: dto, source: source)
         let mark: (Double) -> String = { $0 > 0 ? "Y" : "N" }
         let coverage: (Double) -> String = { String(format: "%.2f", $0) }
-        writeDebugLog(
+        writeDetailedLog(
             "[AutoSelect] facets wanted: translation=\(mark(wanted.translation))"
                 + " officialRomaji=\(mark(wanted.officialRomanization))"
                 + " wordRomaji=\(mark(wanted.wordLevelRomanization))"

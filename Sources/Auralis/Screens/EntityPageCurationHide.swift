@@ -74,7 +74,7 @@ enum EntityPageCurationHide {
                 }
             }
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[PageRepaint] curation pill titles — SPTStrings bundle "
                 + (bundle == nil ? "MISSING" : "loaded")
                 + ", \(markers.count) title(s) from \(textMarkerKeys.count) key(s)"
@@ -146,7 +146,7 @@ enum EntityPageCurationHide {
         }
         // ⚠️ 不要在这条字符串的插值里写引号：`swift_member_check.py` 的去字符串扫描器会提前收尾。
         let joined = described.joined(separator: " | ")
-        writeDebugLog(
+        writeDetailedLog(
             "[PageRepaint] hid \(targets.count) chrome row(s) the AM look does not have"
                 + " (playlist pills): \(joined)"
         )
@@ -369,7 +369,7 @@ enum EntityPageCurationHide {
         // 专辑页**本来就没有**这排 pill：两样候选都空就什么都不报，别把日志刷成噪音。
         let hasMarker = !ids.isEmpty || texts.contains(where: { textMarkers.contains($0) })
         guard hasMarker else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[PageRepaint] no curation row after \(emptyPasses) pass(es) —"
                 + " ids=[\(ids.joined(separator: ", "))]"
                 + " short texts=[\(texts.joined(separator: ", "))]"

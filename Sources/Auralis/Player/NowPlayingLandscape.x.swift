@@ -103,7 +103,7 @@ enum NowPlayingLandscape {
         let isWidened = widened != original
         guard loggedWidened != isWidened else { return }
         loggedWidened = isWidened
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] window mask \(describe(original)) → \(describe(widened))"
                 + (isWidened ? " (player on screen)" : " (left alone)")
         )
@@ -160,7 +160,7 @@ enum NowPlayingLandscape {
         let isWidened = widened != original
         guard loggedControllerWidened != isWidened else { return }
         loggedControllerWidened = isWidened
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] view controller mask \(describe(original)) → \(describe(widened))"
                 + " (\(NSStringFromClass(type)))"
         )
@@ -183,7 +183,7 @@ enum NowPlayingLandscape {
     static func probeOrientationChain(_ reason: String) {
         onMainThreadSync {
             guard let window = currentKeyWindow() else {
-                writeDebugLog("[\(logTag)] orientation chain (\(reason)) — no key window")
+                writeDetailedLog("[\(logTag)] orientation chain (\(reason)) — no key window")
                 return
             }
             let maskSelector = #selector(getter: UIViewController.supportedInterfaceOrientations)
@@ -192,7 +192,7 @@ enum NowPlayingLandscape {
             var depth = 0
             while let current = controller, depth < 8 {
                 let type = type(of: current)
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] chain[\(depth)] \(NSStringFromClass(type))"
                         + " mask=\(describe(current.supportedInterfaceOrientations))"
                         + " autorotate=\(current.shouldAutorotate)"
@@ -264,7 +264,7 @@ enum NowPlayingLandscape {
                 installed.append(NSStringFromClass(type) + ".shouldAutorotate")
             }
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] orientation gates — " + (
                 installed.isEmpty
                     ? "nothing new to hook (already in place, or only the UIViewController-level hook applies)"
@@ -329,7 +329,7 @@ enum NowPlayingLandscape {
             // 里读 `self.view`，问一个还没上屏的 VC 等于顺手把它整棵视图建出来。
             guard controller.isViewLoaded else { continue }
             let type = type(of: controller)
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] chain[\(depth)] \(NSStringFromClass(type))"
                     + " mask=\(describe(controller.supportedInterfaceOrientations))"
                     + " autorotate=\(controller.shouldAutorotate)"
@@ -457,7 +457,7 @@ func activateNowPlayingLandscape() {
 
     guard let cls = NSClassFromString(className),
           class_getInstanceMethod(cls, selector) != nil else {
-        writeDebugLog(
+        writeDetailedLog(
             "[\(NowPlayingLandscape.logTag)] \(className) has no"
                 + " application:supportedInterfaceOrientationsForWindow: — the player stays portrait"
         )
@@ -465,5 +465,5 @@ func activateNowPlayingLandscape() {
     }
 
     NowPlayingLandscapeGroup().activate()
-    writeDebugLog("[\(NowPlayingLandscape.logTag)] orientation gate hooked (\(className))")
+    writeDetailedLog("[\(NowPlayingLandscape.logTag)] orientation gate hooked (\(className))")
 }

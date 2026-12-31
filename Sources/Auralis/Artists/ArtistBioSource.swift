@@ -60,11 +60,11 @@ enum ArtistBioSource {
 
         fetchJSON(url, using: session, tag: "genius search") { search in
             guard let hits = (search?["response"] as? [String: Any])?["hits"] as? [[String: Any]] else {
-                writeDebugLog("[ArtistBio] genius search → no hits in the response")
+                writeDetailedLog("[ArtistBio] genius search → no hits in the response")
                 completion(nil)
                 return
             }
-            writeDebugLog("[ArtistBio] genius search → \(hits.count) hit(s)")
+            writeDetailedLog("[ArtistBio] genius search → \(hits.count) hit(s)")
             var artistID: Int?
             var fallbackID: Int?
             for hit in hits {
@@ -82,11 +82,11 @@ enum ArtistBioSource {
             }
             guard let id = artistID ?? fallbackID,
                   let detail = URL(string: "https://api.genius.com/artists/\(id)") else {
-                writeDebugLog("[ArtistBio] genius search → no artist to ask for (name mismatch)")
+                writeDetailedLog("[ArtistBio] genius search → no artist to ask for (name mismatch)")
                 completion(nil)
                 return
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[ArtistBio] genius → artist \(id)"
                     + (artistID == nil ? " (fell back to a song hit's primary artist)" : " (exact name match)")
             )
@@ -95,7 +95,7 @@ enum ArtistBioSource {
                 let description = artist?["description"] as? [String: Any]
                 let plain = (description?["plain"] as? String)?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                writeDebugLog("[ArtistBio] genius artist \(id) → description \(plain?.count ?? 0) char")
+                writeDetailedLog("[ArtistBio] genius artist \(id) → description \(plain?.count ?? 0) char")
                 completion((plain?.isEmpty ?? true) ? nil : plain)
             }
         }
@@ -129,7 +129,7 @@ enum ArtistBioSource {
             }
         }
         let detail = instanceHits + classHits.map { $0 + " (class method)" }
-        writeDebugLog(
+        writeDetailedLog(
             "[ArtistBio] artist-about fetcher — \(Int(filled)) class(es) scanned, "
                 + (detail.isEmpty ? "no host found" : detail.joined(separator: ", "))
         )
@@ -166,7 +166,7 @@ enum ArtistBioSource {
                 } else if status != 200 {
                     line += " — no usable response"
                 }
-                writeDebugLog(line)
+                writeDetailedLog(line)
                 completion(json)
             }
         }.resume()

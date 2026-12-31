@@ -120,7 +120,7 @@ extension EntityPageHeaderManager {
         headerView.titleSize = .compact
         if cover == nil, !didLogAlbumBlindConceal {
             didLogAlbumBlindConceal = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[EntityPageHeader] album: the cover element is not built yet — concealing the"
                     + " header now; the branch that later holds it will be restored when it arrives"
             )
@@ -287,7 +287,7 @@ extension EntityPageHeaderManager {
         }
         albumConcealedBranches = kept
         guard restored > 0 else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] album: the cover arrived inside a branch that was concealed"
                 + " while it was missing — restored \(restored) branch(es)"
         )
@@ -314,7 +314,7 @@ extension EntityPageHeaderManager {
         let count = albumConcealedBranches.count
         for record in albumConcealedBranches { record.restore() }
         albumConcealedBranches.removeAll()
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] album: restored \(count) concealed header branch(es) (\(reason))"
         )
     }

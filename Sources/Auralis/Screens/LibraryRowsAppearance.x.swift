@@ -91,7 +91,7 @@ enum LibraryRowsAppearance {
 
         if !didReportStyled, let artwork, artwork.window != nil, artwork.bounds.width > 1 {
             didReportStyled = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[Library] library artwork styled — \(shortName(NSStringFromClass(type(of: artwork))))"
                     + " id=\(artwork.accessibilityIdentifier ?? "(none)")"
                     + " \(Int(artwork.bounds.width))pt → r=\(String(format: "%.1f", artwork.layer.cornerRadius)) continuous"
@@ -118,7 +118,7 @@ enum LibraryRowsAppearance {
         guard isRealCard || isRealRow else { return }
 
         didReportMissing = true
-        writeDebugLog(
+        writeDetailedLog(
             "[Library] ⚠️ a real \(isRealCard ? "card" : "row") cell (\(Int(cell.bounds.width))x\(Int(cell.bounds.height)))"
                 + " has no artwork id — looked for \(thumbIdentifier) and \(cardArtworkIdentifier)"
                 + " \((byGeometryHint(cell)))"

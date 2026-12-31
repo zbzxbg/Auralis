@@ -284,7 +284,7 @@ enum KrcText {
                 $0.line.content, title: tags.title, artist: tags.artist
             )
         }) {
-            writeDebugLog("[KuGou] dropped the title/artist header line — \(header.line.content)")
+            writeDetailedLog("[KuGou] dropped the title/artist header line — \(header.line.content)")
         }
         let kept = all.filter {
             !LyricsCreditLine.isCreditLine($0.line.content)

@@ -48,7 +48,7 @@ enum LibrarySearchAppearance {
             // 没找到头部 ⇒ 自报一行（这一片是"静默不生效"最难受的那一类）。
             if !didReportMissing, searchView.bounds.width > 100 {
                 didReportMissing = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[Library] ⚠️ the in-library search page has no YourLibrarySearchHeaderView"
                         + " — this build may name it differently, so the field is left as it is"
                 )
@@ -78,13 +78,13 @@ enum LibrarySearchAppearance {
 
         if !didReport, shaped > 0 {
             didReport = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[Library] the in-library search field and Cancel are capsules now"
                     + " (\(shaped) shape(s); the glass inside them is Spotify's own, we only changed the shape)"
             )
         } else if !didReportMissing, found == 0, header.bounds.height > 1 {
             didReportMissing = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[Library] ⚠️ the in-library search header has neither \(LibrarySearchMetrics.fieldIdentifier)"
                     + " nor \(LibrarySearchMetrics.buttonIdentifier) — this build may name them differently"
             )

@@ -419,6 +419,7 @@ local_files_artist = "藝人";
 local_files_spotify_id = "Spotify 曲目 ID（選填）";
 local_files_spotify_id_footer = "留空時，只認 id 的兩家（AMLL 精確比對、Apple Music 官方 TTML）不能用，只剩按藝人 + 歌名搜尋。藝人也建議填：KuGou、QQ 音樂、Unison、Genius 在沒有藝人時會直接跳過。";
 local_files_save = "儲存";
+local_files_cancel_edit = "取消編輯";
 local_files_clear = "清除";
 local_files_spotify_id_invalid = "Spotify 曲目 ID 是 22 位字母和數字。";
 reduce_interventions_scope_nudge_to_save = "儲存提示";

@@ -58,7 +58,7 @@ final class BiniLyricsRepository: LyricsRepository {
         let title = query.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let artist = query.primaryArtist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, !artist.isEmpty else {
-            writeDebugLog("[LRC] search skipped — empty title or artist")
+            writeDetailedLog("[LRC] search skipped — empty title or artist")
             throw LyricsError.noSuchSong
         }
 
@@ -74,7 +74,7 @@ final class BiniLyricsRepository: LyricsRepository {
 
         guard let payload = LyricsSourceHTTP.getJSON(searchURL, tag: "LRC"),
               let rows = LyricsSourceHTTP.dig(payload, ["results"]) as? [Any] else {
-            writeDebugLog("[LRC] search returned no results array")
+            writeDetailedLog("[LRC] search returned no results array")
             throw LyricsError.noSuchSong
         }
 
@@ -85,7 +85,7 @@ final class BiniLyricsRepository: LyricsRepository {
         // title alone; the title / artist / duration checks below still decide
         // which hit, if any, is this recording.
         if candidates.isEmpty, artist.contains(where: { !$0.isASCII }) {
-            writeDebugLog("[LRC] no hits with localized artist \(artist), retrying title-only")
+            writeDetailedLog("[LRC] no hits with localized artist \(artist), retrying title-only")
             if let retryURL = Self.searchURL(title: title, artist: "", query: query),
                let retryPayload = LyricsSourceHTTP.getJSON(retryURL, tag: "LRC"),
                let retryRows = LyricsSourceHTTP.dig(retryPayload, ["results"]) as? [Any] {
@@ -97,37 +97,37 @@ final class BiniLyricsRepository: LyricsRepository {
         if fittingCandidates.isEmpty {
             fittingCandidates = Self.localizedArtistFallback(candidates, for: query)
             if !fittingCandidates.isEmpty {
-                writeDebugLog(
+                writeDetailedLog(
                     "[LRC] localized artist \(artist): accepted \(fittingCandidates.count) title + duration hit(s)"
                 )
             }
         }
         guard let pick = fittingCandidates.first else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[LRC] \"\(title)\" — \(artist): \(candidates.count) candidate(s),"
                     + " none passed title / artist / length"
             )
             throw LyricsError.noSuchSong
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[LRC] \"\(title)\" — \(artist): \(fittingCandidates.count)/\(candidates.count) passed,"
                 + " picking \(pick.label)"
         )
 
         guard let ttml = LyricsSourceHTTP.getText(pick.url, tag: "LRC"), !ttml.isEmpty else {
-            writeDebugLog("[LRC] \(pick.label): TTML came back empty")
+            writeDetailedLog("[LRC] \(pick.label): TTML came back empty")
             throw LyricsError.noSuchSong
         }
 
         guard let dto = Self.makeDto(fromTTML: ttml) else {
-            writeDebugLog("[LRC] \(pick.label): TTML parsed to no lines")
+            writeDetailedLog("[LRC] \(pick.label): TTML parsed to no lines")
             throw LyricsError.noSuchSong
         }
 
         let credited = Self.creditedForLyricsBody(dto, source: pick.url)
 
-        writeDebugLog("[LRC] \(pick.label): \(credited.lines.count) line(s)")
+        writeDetailedLog("[LRC] \(pick.label): \(credited.lines.count) line(s)")
         return credited
     }
 
@@ -179,7 +179,7 @@ final class BiniLyricsRepository: LyricsRepository {
 
         guard let payload = LyricsSourceHTTP.getJSON(url, tag: "LRC"),
               let rows = LyricsSourceHTTP.dig(payload, ["results"]) as? [Any] else {
-            writeDebugLog("[LRC] isrc \(isrc): search returned no results array")
+            writeDetailedLog("[LRC] isrc \(isrc): search returned no results array")
             throw LyricsError.noSuchSong
         }
 
@@ -192,23 +192,23 @@ final class BiniLyricsRepository: LyricsRepository {
         }
         // 逐字优先，其次保持接口给的顺序 —— 同一份录音可能同时有逐字与逐行两条记录。
         guard let pick = verified.first(where: { $0.wordTimed }) ?? verified.first else {
-            writeDebugLog("[LRC] isrc \(isrc): no verified candidate among \(candidates.count) hit(s)")
+            writeDetailedLog("[LRC] isrc \(isrc): no verified candidate among \(candidates.count) hit(s)")
             throw LyricsError.noSuchSong
         }
 
-        writeDebugLog("[LRC] isrc \(isrc): picking \(pick.label)")
+        writeDetailedLog("[LRC] isrc \(isrc): picking \(pick.label)")
 
         guard let ttml = LyricsSourceHTTP.getText(pick.url, tag: "LRC"), !ttml.isEmpty else {
-            writeDebugLog("[LRC] isrc \(isrc) \(pick.label): TTML came back empty")
+            writeDetailedLog("[LRC] isrc \(isrc) \(pick.label): TTML came back empty")
             throw LyricsError.noSuchSong
         }
 
         guard let dto = makeDto(fromTTML: ttml) else {
-            writeDebugLog("[LRC] isrc \(isrc) \(pick.label): TTML parsed to no lines")
+            writeDetailedLog("[LRC] isrc \(isrc) \(pick.label): TTML parsed to no lines")
             throw LyricsError.noSuchSong
         }
 
-        writeDebugLog("[LRC] isrc \(isrc) \(pick.label): \(dto.lines.count) line(s)")
+        writeDetailedLog("[LRC] isrc \(isrc) \(pick.label): \(dto.lines.count) line(s)")
         return creditedForLyricsBody(dto, source: pick.url)
     }
 

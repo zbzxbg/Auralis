@@ -78,14 +78,14 @@ class AmllTtmlLyricsRepository: LyricsRepository {
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
         let trackId = query.spotifyTrackId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trackId.isEmpty else {
-            writeDebugLog("[AMLL] empty Spotify track ID — noSuchSong")
+            writeDetailedLog("[AMLL] empty Spotify track ID — noSuchSong")
             throw LyricsError.noSuchSong
         }
         missLock.lock()
         let knownMiss = definitiveMisses.contains(trackId)
         missLock.unlock()
         if knownMiss {
-            writeDebugLog("[AMLL] \(trackId) was a definitive miss earlier this session — skipping network")
+            writeDetailedLog("[AMLL] \(trackId) was a definitive miss earlier this session — skipping network")
             throw LyricsError.noSuchSong
         }
 
@@ -97,11 +97,11 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         let fuzzyEnabled = UserDefaults.experimentsOptions.amllFuzzySearch ? "1" : "0"
         let cacheKey = "\(trackId)|\(preferredTranslationLanguage)|fuzzy\(fuzzyEnabled)" as NSString
         if let cached = lyricsCache.object(forKey: cacheKey) {
-            writeDebugLog("[AMLL] cache hit for \(trackId)")
+            writeDetailedLog("[AMLL] cache hit for \(trackId)")
             return cached.dto
         }
 
-        writeDebugLog("[AMLL] fetching \"\(query.title)\" - \(query.primaryArtist) (spotifyId \(trackId))")
+        writeDetailedLog("[AMLL] fetching \"\(query.title)\" - \(query.primaryArtist) (spotifyId \(trackId))")
 
         // ① **精确**：Spotify Track ID 是官方 API 的入口，这一段与以前逐字一致。
         do {
@@ -140,14 +140,14 @@ class AmllTtmlLyricsRepository: LyricsRepository {
                 throw exactError
             }
 
-            writeDebugLog("[AMLL] exact lookup failed (\(exactError)) — fuzzy search is ON, searching by name")
+            writeDetailedLog("[AMLL] exact lookup failed (\(exactError)) — fuzzy search is ON, searching by name")
 
             let hits = (try? fuzzySearchCandidates(for: query)) ?? []
             var picked: (item: AmllSongItem, verified: Bool)?
             for hit in hits {
                 let check = durationCheck(hit, trackMs: query.durationMs)
                 if check == .mismatch {
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[AMLL] fuzzy candidate id=\(hit.id) is a different arrangement"
                             + " (duration gate) — trying the next one"
                     )
@@ -159,7 +159,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
                 }
             }
             guard let picked else {
-                writeDebugLog("[AMLL] fuzzy search produced no usable candidate — noSuchSong")
+                writeDetailedLog("[AMLL] fuzzy search produced no usable candidate — noSuchSong")
                 if canConsultRawIndex(query) {
                     rememberDefinitiveMiss(trackId, error: exactError)
                 }
@@ -180,7 +180,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             // 网络失败）的模糊命中才保留"猜的"标记（见 `LyricsDto.isFuzzyMatch`）。
             dto.isFuzzyMatch = !picked.verified
             if picked.verified {
-                writeDebugLog("[AMLL] fuzzy hit verified by duration — treating it as an exact match")
+                writeDetailedLog("[AMLL] fuzzy hit verified by duration — treating it as an exact match")
             }
             lyricsCache.setObject(CachedLyrics(dto: dto), forKey: cacheKey)
             return dto
@@ -199,7 +199,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         translationLanguage: String
     ) throws -> LyricsDto {
         guard let ttml = item.lyrics, !ttml.isEmpty else {
-            writeDebugLog("[AMLL] response carried no lyrics payload — noSuchSong")
+            writeDetailedLog("[AMLL] response carried no lyrics payload — noSuchSong")
             throw LyricsError.noSuchSong
         }
 
@@ -209,7 +209,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         // 「数据源不稳定 / 索引更新失败」的已知问题，若返回的条目明确登记了
         // Spotify ID 却不含本曲，说明匹配错了 —— 宁可不要。
         if enforceIdentity, !parsed.spotifyIds.isEmpty, !parsed.spotifyIds.contains(trackId) {
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMLL] identity check failed — file declares spotifyIds=\(parsed.spotifyIds.prefix(3)) but track is \(trackId)"
             )
             throw LyricsError.noSuchSong
@@ -220,7 +220,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         let dto = AmllLyricsMapper.makeDto(parsed, authorUsername: item.primaryAuthorUsername)
 
         guard !dto.lines.isEmpty else {
-            writeDebugLog("[AMLL] mapped to zero line — noSuchSong")
+            writeDetailedLog("[AMLL] mapped to zero line — noSuchSong")
             throw LyricsError.noSuchSong
         }
 
@@ -256,23 +256,23 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         var fetched = fetchRawDatabaseFile(path)
         if fetched?.status == 404, let indexed = indexedRawFile(for: query) {
             path = "raw-lyrics/\(indexed)"
-            writeDebugLog("[AMLL] raw database: spotify id missed, index matched \(indexed)")
+            writeDetailedLog("[AMLL] raw database: spotify id missed, index matched \(indexed)")
             fetched = fetchRawDatabaseFile(path)
         }
         guard let fetched, fetched.status == 200 else {
             if let status = fetched?.status, status != 404 {
-                writeDebugLog("[AMLL] raw database answered \(status) for \(path)")
+                writeDetailedLog("[AMLL] raw database answered \(status) for \(path)")
             }
             return nil
         }
         guard let ttml = String(data: fetched.data, encoding: .utf8),
               let parsed = try? AmllTtmlParser.parse(ttml, translationLanguage: translationLanguage) else {
-            writeDebugLog("[AMLL] raw database file \(path) did not parse as TTML")
+            writeDetailedLog("[AMLL] raw database file \(path) did not parse as TTML")
             return nil
         }
         let dto = AmllLyricsMapper.makeDto(parsed, authorUsername: parsed.authorLogin)
         guard !dto.lines.isEmpty else { return nil }
-        writeDebugLog(
+        writeDetailedLog(
             "[AMLL] raw database served \(path): \(dto.lines.count) line(s),"
                 + " author=\(parsed.authorLogin ?? "?")"
         )
@@ -295,7 +295,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             semaphore.signal()
         }.resume()
         if semaphore.wait(timeout: .now() + 15) == .timedOut {
-            writeDebugLog("[AMLL] raw database timed out for \(path)")
+            writeDetailedLog("[AMLL] raw database timed out for \(path)")
             return nil
         }
         guard let responseData else { return nil }
@@ -404,7 +404,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         for attempt in 0..<Self.maxAttempts {
             if attempt > 0 {
                 let delay = Self.retryDelays[min(attempt - 1, Self.retryDelays.count - 1)]
-                writeDebugLog("[AMLL] retrying in \(delay)s (attempt \(attempt + 1)/\(Self.maxAttempts))")
+                writeDetailedLog("[AMLL] retrying in \(delay)s (attempt \(attempt + 1)/\(Self.maxAttempts))")
                 Thread.sleep(forTimeInterval: delay)
             }
 
@@ -414,18 +414,18 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             case .fatal(let error):
                 throw error
             case .retryable(let reason, let cause):
-                writeDebugLog("[AMLL] attempt \(attempt + 1)/\(Self.maxAttempts) failed: \(reason)")
+                writeDetailedLog("[AMLL] attempt \(attempt + 1)/\(Self.maxAttempts) failed: \(reason)")
                 lastError = cause
             }
         }
 
-        writeDebugLog("[AMLL] giving up after \(Self.maxAttempts) attempts — service unavailable, not \"no lyrics\"")
+        writeDetailedLog("[AMLL] giving up after \(Self.maxAttempts) attempts — service unavailable, not \"no lyrics\"")
         throw lastError
     }
 
     private func performGet(queryItems: [URLQueryItem], label: String) -> FetchOutcome {
         guard var components = URLComponents(string: "\(apiUrl)/v1/lyrics/get") else {
-            writeDebugLog("[AMLL] invalid API base URL: \(apiUrl)")
+            writeDetailedLog("[AMLL] invalid API base URL: \(apiUrl)")
             return .fatal(.invalidSource)
         }
         // 用 queryItems 而不是字符串拼接：自建镜像的基址可能自带 query，
@@ -433,7 +433,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         components.queryItems = queryItems
 
         guard let url = components.url else {
-            writeDebugLog("[AMLL] failed to build request URL from base: \(apiUrl)")
+            writeDetailedLog("[AMLL] failed to build request URL from base: \(apiUrl)")
             return .fatal(.invalidSource)
         }
 
@@ -460,12 +460,12 @@ class AmllTtmlLyricsRepository: LyricsRepository {
 
         if semaphore.wait(timeout: .now() + 15) == .timedOut {
             task.cancel()
-            writeDebugLog("[AMLL] request timed out for \(label)")
+            writeDetailedLog("[AMLL] request timed out for \(label)")
             return .retryable(reason: "timeout", cause: .unknownError)
         }
 
         if let responseError {
-            writeDebugLog("[AMLL] network error for \(label): \(responseError)")
+            writeDetailedLog("[AMLL] network error for \(label): \(responseError)")
             return .retryable(
                 reason: "network \(responseError.localizedDescription)",
                 cause: .unknownError
@@ -473,7 +473,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         }
 
         guard let data = responseData else {
-            writeDebugLog("[AMLL] empty response body for \(label)")
+            writeDetailedLog("[AMLL] empty response body for \(label)")
             return .retryable(reason: "empty body", cause: .unknownError)
         }
 
@@ -484,24 +484,24 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         case 200:
             break
         case 404:
-            writeDebugLog("[AMLL] 404 — no lyrics for \(label)")
+            writeDetailedLog("[AMLL] 404 — no lyrics for \(label)")
             return .fatal(.noSuchSong)
         case 400:
             // 参数校验失败（例如自建镜像不接受 spotifyId）。配置问题，重试无用。
-            writeDebugLog("[AMLL] 400 Bad Request for \(label): \(bodyPreview)")
+            writeDetailedLog("[AMLL] 400 Bad Request for \(label): \(bodyPreview)")
             return .fatal(.invalidSource)
         case 429:
-            writeDebugLog("[AMLL] 429 rate limited")
+            writeDetailedLog("[AMLL] 429 rate limited")
             return .retryable(reason: "429 rate limited", cause: .unknownError)
         case 502, 503, 504:
-            writeDebugLog("[AMLL] \(statusCode) backend unstable: \(bodyPreview)")
+            writeDetailedLog("[AMLL] \(statusCode) backend unstable: \(bodyPreview)")
             return .retryable(reason: "\(statusCode) backend unstable", cause: .unknownError)
         default:
             if (500...599).contains(statusCode) {
-                writeDebugLog("[AMLL] \(statusCode) server error: \(bodyPreview)")
+                writeDetailedLog("[AMLL] \(statusCode) server error: \(bodyPreview)")
                 return .retryable(reason: "\(statusCode) server error", cause: .unknownError)
             }
-            writeDebugLog("[AMLL] unexpected status \(statusCode): \(bodyPreview)")
+            writeDetailedLog("[AMLL] unexpected status \(statusCode): \(bodyPreview)")
             return .fatal(.unknownError)
         }
 
@@ -515,16 +515,16 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         do {
             envelope = try JSONDecoder().decode(GetEnvelope.self, from: data)
         } catch {
-            writeDebugLog("[AMLL] failed to decode envelope: \(error); body: \(bodyPreview)")
+            writeDetailedLog("[AMLL] failed to decode envelope: \(error); body: \(bodyPreview)")
             return .fatal(.decodingError)
         }
 
         guard let item = envelope.data else {
-            writeDebugLog("[AMLL] 200 but no data field: \(bodyPreview)")
+            writeDetailedLog("[AMLL] 200 but no data field: \(bodyPreview)")
             return .fatal(.decodingError)
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[AMLL] matched id=\(item.id.map(String.init) ?? "?") file=\(item.filename ?? "?") author=\(item.primaryAuthorUsername ?? "?")"
         )
         return .success(item)
@@ -551,13 +551,13 @@ class AmllTtmlLyricsRepository: LyricsRepository {
     /// 按歌名搜一次（同步，与 `performGet` 同一套 URLSession / 15s 上限）。
     private func searchItems(query: String) throws -> [AmllSearchItem] {
         guard var components = URLComponents(string: "\(apiUrl)/v1/lyrics/search") else {
-            writeDebugLog("[AMLL] invalid API base URL: \(apiUrl)")
+            writeDetailedLog("[AMLL] invalid API base URL: \(apiUrl)")
             throw LyricsError.invalidSource
         }
         components.queryItems = [URLQueryItem(name: "q", value: query)]
 
         guard let url = components.url else {
-            writeDebugLog("[AMLL] failed to build the search URL from base: \(apiUrl)")
+            writeDetailedLog("[AMLL] failed to build the search URL from base: \(apiUrl)")
             throw LyricsError.invalidSource
         }
 
@@ -584,20 +584,20 @@ class AmllTtmlLyricsRepository: LyricsRepository {
 
         if semaphore.wait(timeout: .now() + 15) == .timedOut {
             task.cancel()
-            writeDebugLog("[AMLL] fuzzy search timed out")
+            writeDetailedLog("[AMLL] fuzzy search timed out")
             throw LyricsError.unknownError
         }
         if let responseError {
-            writeDebugLog("[AMLL] fuzzy search network error: \(responseError)")
+            writeDetailedLog("[AMLL] fuzzy search network error: \(responseError)")
             throw LyricsError.unknownError
         }
         guard let data = responseData else {
-            writeDebugLog("[AMLL] fuzzy search returned an empty body")
+            writeDetailedLog("[AMLL] fuzzy search returned an empty body")
             throw LyricsError.unknownError
         }
         guard statusCode == 200 else {
             let body = String(data: data, encoding: .utf8)?.prefix(200) ?? "<non-utf8 \(data.count) bytes>"
-            writeDebugLog("[AMLL] fuzzy search HTTP \(statusCode): \(body)")
+            writeDetailedLog("[AMLL] fuzzy search HTTP \(statusCode): \(body)")
             throw LyricsError.unknownError
         }
 
@@ -611,7 +611,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         }
 
         guard let envelope = try? JSONDecoder().decode(SearchEnvelope.self, from: data) else {
-            writeDebugLog("[AMLL] fuzzy search response did not decode")
+            writeDetailedLog("[AMLL] fuzzy search response did not decode")
             throw LyricsError.decodingError
         }
         return envelope.data?.items ?? []
@@ -635,12 +635,12 @@ class AmllTtmlLyricsRepository: LyricsRepository {
     private func fuzzySearchCandidates(for query: LyricsSearchQuery) throws -> [AmllSearchItem] {
         let title = query.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else {
-            writeDebugLog("[AMLL] fuzzy search skipped — this track has no title to search by")
+            writeDetailedLog("[AMLL] fuzzy search skipped — this track has no title to search by")
             return []
         }
 
         let items = try searchItems(query: title)
-        writeDebugLog("[AMLL] fuzzy search \"\(title)\" → \(items.count) candidate(s)")
+        writeDetailedLog("[AMLL] fuzzy search \"\(title)\" → \(items.count) candidate(s)")
         guard !items.isEmpty else { return [] }
 
         let trackId = query.spotifyTrackId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -686,7 +686,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             }
 
             let usable = score >= 20
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMLL] candidate id=\(item.id) score=\(score)"
                     + (reasons.isEmpty ? " (rejected)" : " [\(reasons.joined(separator: ", "))]")
                     + " — \(item.musicNames?.first ?? "?") / \(item.artistNames?.first ?? "?")"
@@ -704,7 +704,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             .prefix(Self.maxFuzzyCandidates)
             .map { $0.item }
         guard !ranked.isEmpty else { return [] }
-        writeDebugLog("[AMLL] fuzzy picks \(ranked.count): ids \(ranked.map { $0.id })")
+        writeDetailedLog("[AMLL] fuzzy picks \(ranked.count): ids \(ranked.map { $0.id })")
         return ranked
     }
 
@@ -734,7 +734,7 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         guard let remoteMs = NeteaseSongDuration.durationMs(forSongId: songId) else { return .unknown }
         let matches = abs(remoteMs - trackMs) <= Self.fuzzyDurationSlackMs
         if !matches {
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMLL] duration \(remoteMs)ms vs track \(trackMs)ms — this entry is another version"
             )
         }
@@ -767,19 +767,19 @@ class AmllTtmlLyricsRepository: LyricsRepository {
         } else {
             romanizationState = "none"
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[AMLL] \(dto.lines.count) line(s), \(wordLines) word-level, "
                 + "\(translationCount) translated, romanization=\(romanizationState), "
                 + "lang=\(dto.languageCode ?? "?")"
         )
         if parsed.hasRomanization, !hasOfficialRow, dto.romanization != .romanized {
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMLL] TTML carries x-roman but it was not kept — covered less than half,"
                     + " the Japanese romanization switch is off, or the song is not Japanese"
             )
         }
         if let declared = parsed.declaredDurationMs, let lastEnd = parsed.lastLineEndMs {
-            writeDebugLog("[AMLL] declared dur \(declared)ms, last line end \(lastEnd)ms (neither is audio length)")
+            writeDetailedLog("[AMLL] declared dur \(declared)ms, last line end \(lastEnd)ms (neither is audio length)")
         }
     }
 }

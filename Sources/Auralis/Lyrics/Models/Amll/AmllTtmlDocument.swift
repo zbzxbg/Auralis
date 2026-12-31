@@ -138,7 +138,7 @@ enum AmllTtmlDocument {
         // 严格 XML 会整份拒收。只修这三类文本问题后重试一次，不改变标签结构、属性与命名空间。
         let sanitized = sanitizingEntities(source)
         guard sanitized != source, let retryData = sanitized.data(using: .utf8) else { return nil }
-        writeDebugLog("[AMLL] XMLParser rejected raw entities — retrying sanitized TTML")
+        writeDetailedLog("[AMLL] XMLParser rejected raw entities — retrying sanitized TTML")
         return attempt(retryData)
     }
 

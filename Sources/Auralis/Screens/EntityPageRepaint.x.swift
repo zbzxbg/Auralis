@@ -331,7 +331,7 @@ enum EntityPageSectionDrop {
         }
         guard added, !didReport else { return }
         didReport = true
-        writeDebugLog(
+        writeDetailedLog(
             "[PageRepaint] dropping a section (the playlist's pills / the artist's liked songs,"
                 + " about artist) — the list is asked to lay out again"
         )
@@ -394,7 +394,7 @@ enum EntityPageSectionDrop {
         guard let row = firstView(in: page, identifier: likedSongsIdentifier) else {
             guard rowClassPasses >= 8 else { return }
             didReportRowClass = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[PageRepaint] no view with id `\(likedSongsIdentifier)` on this page after"
                     + " \(rowClassPasses) pass(es) — nothing to fold by that id"
             )
@@ -405,7 +405,7 @@ enum EntityPageSectionDrop {
         var depth = 0
         while let current = node, depth < 12 {
             if let cell = current as? UICollectionViewCell {
-                writeDebugLog(
+                writeDetailedLog(
                     "[PageRepaint] `\(likedSongsIdentifier)` sits \(depth) level(s) up in"
                         + " \(NSStringFromClass(type(of: cell)))"
                         + " (id=\(cell.accessibilityIdentifier ?? "-")) — that is the class"
@@ -416,7 +416,7 @@ enum EntityPageSectionDrop {
             node = current.superview
             depth += 1
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[PageRepaint] `\(likedSongsIdentifier)` has no UICollectionViewCell above it"
                 + " — folding it by cell height cannot work on this page"
         )
@@ -505,7 +505,7 @@ enum EntityPageSectionDrop {
         cellDumpCount += 1
         let indexPathText = path.map { "\($0.section)-\($0.item)" } ?? "-"
         let ids = identifierSample(in: cell, limit: 3)
-        writeDebugLog(
+        writeDetailedLog(
             "[PageRepaint] cell #\(cellDumpCount)"
                 + " path=\(indexPathText) h=\(Int(height))"
                 + " class=\(NSStringFromClass(type(of: cell)))"
@@ -513,7 +513,7 @@ enum EntityPageSectionDrop {
         )
         if cellDumpCount >= 14 {
             didDumpCells = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[PageRepaint] cell dump done — those are the artist page's rows;"
                     + " the drop markers are \(artistDropMarkers.joined(separator: " / ")),"
                     + " so any row carrying none of them is a row we cannot fold yet"
@@ -539,7 +539,7 @@ enum EntityPageSectionDrop {
         seenCellCount += 1
         guard seenCellCount >= 3 else { return }
         didSeenCells = true
-        writeDebugLog(
+        writeDetailedLog(
             "[PageRepaint] the element-list cell class is live on this page"
                 + " (\(seenCellCount) layout pass(es) seen) — so the class is right;"
                 + " if no `cell #` lines follow it, this page lays its rows out by fixed height"
@@ -604,7 +604,7 @@ class PlaylistSectionDropHook: ClassHook<UICollectionViewCell> {
 func activateEntityPageRepaint() {
     // 底色拦截只为「满幅封面 + 取色底」那颗开关服务（它不在，页面本来就不该被清成透明）。
     guard UserDefaults.entityPageDissolve else {
-        writeDebugLog("[PageRepaint] off — the page field switch is off")
+        writeDetailedLog("[PageRepaint] off — the page field switch is off")
         return
     }
 
@@ -619,7 +619,7 @@ func activateEntityPageRepaint() {
     ]
     let present = targets.filter { NSClassFromString($0) != nil }
     guard !present.isEmpty else {
-        writeDebugLog("[PageRepaint] skipped — none of \(targets.joined(separator: ", ")) exist")
+        writeDetailedLog("[PageRepaint] skipped — none of \(targets.joined(separator: ", ")) exist")
         return
     }
 
@@ -632,7 +632,7 @@ func activateEntityPageRepaint() {
     if NSClassFromString(PlaylistListCollectionBackgroundHook.targetName) != nil {
         PlaylistListBackgroundFallbackGroup().activate()
     }
-    writeDebugLog(
+    writeDetailedLog(
         "[PageRepaint] on — hooked \(present.count)/\(targets.count)"
             + " (\(present.joined(separator: ", "))): Spotify's base-surface paints inside our page"
             + " are dropped at the layer, and the list's own pass (playlist **and** album) is cleared"

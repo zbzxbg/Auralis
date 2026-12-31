@@ -113,7 +113,7 @@ final class WordByWordPositionResolver {
         let raw = getter()
         if sampleCount < 5 {
             sampleCount += 1
-            writeDebugLog("[WordByWord] pos sample \(sampleCount): \(raw)")
+            writeDetailedLog("[WordByWord] pos sample \(sampleCount): \(raw)")
         }
         return raw
     }

@@ -91,7 +91,7 @@ extension EntityPageHeaderManager {
         let biography = auralisArtistAboutBiography(from: about)
         let links = auralisArtistAboutLinks(from: about)
         guard biography != nil || !links.isEmpty else {
-            writeDebugLog("[ArtistBio] loader — the model carried neither a biography nor a link")
+            writeDetailedLog("[ArtistBio] loader — the model carried neither a biography nor a link")
             return
         }
 
@@ -107,15 +107,15 @@ extension EntityPageHeaderManager {
         }
 
         if let biography {
-            writeDebugLog(
+            writeDetailedLog(
                 "[ArtistBio] loader — \(primary), biography \(biography.count) char"
                     + " (was \(previous))"
             )
         } else {
-            writeDebugLog("[ArtistBio] loader — \(primary), biographyText missing on the model")
+            writeDetailedLog("[ArtistBio] loader — \(primary), biographyText missing on the model")
         }
         if !links.isEmpty {
-            writeDebugLog(
+            writeDetailedLog(
                 "[ArtistBio] loader links — \(links.map(\.kind).joined(separator: ","))"
                     + " (from the model, real URLs)"
             )
@@ -211,7 +211,7 @@ extension EntityPageHeaderManager {
                 refs.append(
                     ArtistBioLinkRef(kind: hit.kind, title: hit.title, url: hit.url, control: view)
                 )
-                writeDebugLog(
+                writeDetailedLog(
                     "[ArtistBio] link \(hit.kind) — url \(hit.url == nil ? "not readable" : "read")"
                         + ", title \(hit.title)"
                 )
@@ -222,7 +222,7 @@ extension EntityPageHeaderManager {
         guard !refs.isEmpty else { return }
         bioLinks[name] = refs
         let kinds = refs.map(\.kind).joined(separator: ",")
-        writeDebugLog("[ArtistBio] links found — \(kinds) (\(refs.count) control(s))")
+        writeDetailedLog("[ArtistBio] links found — \(kinds) (\(refs.count) control(s))")
     }
 
     /// 从**艺人页根**扫社交链接，并在正文露头后的几秒里补扫几次。
@@ -282,7 +282,7 @@ extension EntityPageHeaderManager {
             }
             queue.append(contentsOf: view.subviews)
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] about-artist captured — asked \(invalidated) collection view(s) to re-lay out"
         )
     }
@@ -643,7 +643,7 @@ extension EntityPageHeaderManager {
             entry.view.backgroundColor = entry.colour
             objc_setAssociatedObject(entry.view, &barColourKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] nav bar restored \(barColourEntries.count) solid background(s) (\(reason))"
         )
         barColourEntries.removeAll()
@@ -789,12 +789,12 @@ extension EntityPageHeaderManager {
         guard !text.isEmpty else { return }
         bioTexts[name] = text
         let rootKind = bioRoot.map { NSStringFromClass(type(of: $0)) } ?? "MISSING"
-        writeDebugLog(
+        writeDetailedLog(
             "[ArtistBio] capture source — \(picked.source), label \(Self.lineCount(labelText)) line(s),"
                 + " block \(Self.lineCount(blockText)) line(s), chose \(Self.lineCount(text)) line(s),"
                 + " root \(rootKind)"
         )
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] about-artist captured on sight — \(name), \(text.count) char"
                 + (text.count == raw.count ? "" : " (cleaned from \(raw.count) char)")
         )
@@ -913,7 +913,7 @@ extension EntityPageHeaderManager {
             scroll.transform = page.transform
         }
         artistStripState = nil
-        writeDebugLog("[EntityPageHeader] artist page: the Music/Video/Merch strip is back (the hide-tabs switch is off)")
+        writeDetailedLog("[EntityPageHeader] artist page: the Music/Video/Merch strip is back (the hide-tabs switch is off)")
     }
 
 }

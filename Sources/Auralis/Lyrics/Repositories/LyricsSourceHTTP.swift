@@ -71,7 +71,7 @@ enum LyricsSourceHTTP {
     ) -> Any? {
         guard JSONSerialization.isValidJSONObject(body),
               let payload = try? JSONSerialization.data(withJSONObject: body) else {
-            writeDebugLog("[\(tag)] request body is not JSON-serialisable")
+            writeDetailedLog("[\(tag)] request body is not JSON-serialisable")
             return nil
         }
 
@@ -135,15 +135,15 @@ enum LyricsSourceHTTP {
         }.resume()
 
         if semaphore.wait(timeout: .now() + 10) == .timedOut {
-            writeDebugLog("[\(tag)] \(host) timed out")
+            writeDetailedLog("[\(tag)] \(host) timed out")
             return nil
         }
         if let failure {
-            writeDebugLog("[\(tag)] \(host) failed: \(failure.localizedDescription)")
+            writeDetailedLog("[\(tag)] \(host) failed: \(failure.localizedDescription)")
             return nil
         }
         guard (200..<300).contains(status) else {
-            writeDebugLog("[\(tag)] \(host) answered \(status)")
+            writeDetailedLog("[\(tag)] \(host) answered \(status)")
             return nil
         }
         return body

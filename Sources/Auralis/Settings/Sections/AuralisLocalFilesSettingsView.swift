@@ -108,6 +108,9 @@ struct AuralisLocalFilesSettingsView: View {
                     Button("local_files_save".localized) {
                         save(path: editingPath)
                     }
+                    Button("local_files_cancel_edit".localized) {
+                        cancelEditing()
+                    }
                     Button("local_files_clear".localized, role: .destructive) {
                         LocalTrackOverrides.remove(for: editingPath)
                         load(path: editingPath)
@@ -350,6 +353,15 @@ struct AuralisLocalFilesSettingsView: View {
         title = current?.title ?? ""
         artist = current?.artist ?? ""
         spotifyID = current?.spotifyTrackID ?? ""
+        errorText = nil
+    }
+
+    /// 关掉编辑区并丢掉没保存的输入；已保存的条目保持原样。
+    private func cancelEditing() {
+        editingPath = nil
+        title = ""
+        artist = ""
+        spotifyID = ""
         errorText = nil
     }
 

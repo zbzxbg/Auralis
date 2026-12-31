@@ -136,7 +136,7 @@ enum NowPlayingPageOverlay {
         overlay.removeFromSuperview()
         lastOverlay = nil
         didLogInstall = false
-        writeDebugLog("[\(logTag)] overlay removed (reason=\(reason))")
+        writeDetailedLog("[\(logTag)] overlay removed (reason=\(reason))")
     }
 
     // MARK: - 建层
@@ -227,7 +227,7 @@ enum NowPlayingPageOverlay {
             let stripText = (overlay as? NowPlayingOverlayView).map {
                 $0.inertFrame.isNull ? "none" : frameText($0.inertFrame)
             } ?? "none"
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] overlay installed \(frameText(overlay.frame))"
                     + "; bottom anchor \(bottomAnchorIdentifier) = \(anchorText)"
                     + "; volume slider \(frameText(target))"
@@ -610,7 +610,7 @@ enum NowPlayingPageOverlay {
             let pageGestures = (page.gestureRecognizers ?? []).map {
                 NSStringFromClass(type(of: $0))
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[NPVPage] tap probe \(Int(point.x)),\(Int(point.y)) — underneath:"
                     + " \(hit.map { NSStringFromClass(type(of: $0)) } ?? "nil")"
                     + " id=\(hit?.accessibilityIdentifier ?? "nil")"

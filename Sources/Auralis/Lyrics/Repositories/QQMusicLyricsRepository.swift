@@ -51,14 +51,14 @@ final class QQMusicLyricsRepository: LyricsRepository {
         let lead = LyricsMatch.leadArtist(query.primaryArtist)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !LyricsMatch.key(title).isEmpty, !LyricsMatch.key(lead).isEmpty else {
-            writeDebugLog("[QQMusic] search skipped — empty title or artist")
+            writeDetailedLog("[QQMusic] search skipped — empty title or artist")
             throw LyricsError.noSuchSong
         }
         guard let url = URL(string: Self.api) else { throw LyricsError.decodingError }
 
         let seconds = (query.durationMs ?? 0) / 1000
 
-        writeDebugLog("[QQMusic] searching \"\(title)\" — \(lead)")
+        writeDetailedLog("[QQMusic] searching \"\(title)\" — \(lead)")
         var titles: [String] = []
         for variant in [title] + query.titleVariants {
             let trimmed = variant.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -67,14 +67,14 @@ final class QQMusicLyricsRepository: LyricsRepository {
         }
         let hits = searchSongs(titles: Array(titles.prefix(2)), artist: lead, seconds: seconds)
         guard let songId = pickSong(in: hits, titles: titles, artist: lead, seconds: seconds) else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[QQMusic] \"\(title)\" — \(lead): \(hits.count) hit(s), none was this recording"
                     + " (slack \(Self.lengthSlackSeconds)s; \(Self.tightSlackSeconds)s when the singer does not match)"
             )
             throw LyricsError.noSuchSong
         }
 
-        writeDebugLog("[QQMusic] song \(songId) — asking for its lyric")
+        writeDetailedLog("[QQMusic] song \(songId) — asking for its lyric")
         let lyricBody: [String: Any] = [
             "comm": ["ct": "19", "cv": "1859", "uin": "0"],
             Self.lyricKey: [
@@ -126,7 +126,7 @@ final class QQMusicLyricsRepository: LyricsRepository {
         let qrcType = Self.intValue(payload?["qrc_t"])
         if qrcType != 0, !encoded.isEmpty {
             if let dto = QrcText.dto(fromEncrypted: encoded) {
-                writeDebugLog(
+                writeDetailedLog(
                     "[QQMusic] song \(songId): \(dto.lines.count) word-timed line(s) from QRC"
                 )
                 let translated = Self.attachingTranslation(
@@ -134,22 +134,22 @@ final class QQMusicLyricsRepository: LyricsRepository {
                 )
                 return Self.attachingOfficialRomaji(to: translated, payload: romaPayload, type: romaType)
             }
-            writeDebugLog("[QQMusic] song \(songId): QRC would not decrypt — trying plain LRC")
+            writeDetailedLog("[QQMusic] song \(songId): QRC would not decrypt — trying plain LRC")
         }
 
         guard !encoded.isEmpty,
               let data = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),
               let lrc = String(data: data, encoding: .utf8) else {
-            writeDebugLog("[QQMusic] song \(songId) gave no decodable lyric")
+            writeDetailedLog("[QQMusic] song \(songId) gave no decodable lyric")
             throw LyricsError.noSuchSong
         }
 
         guard let dto = LrcText.dto(from: lrc) else {
-            writeDebugLog("[QQMusic] song \(songId) gave no timed line")
+            writeDetailedLog("[QQMusic] song \(songId) gave no timed line")
             throw LyricsError.noSuchSong
         }
 
-        writeDebugLog("[QQMusic] song \(songId): \(dto.lines.count) line-timed line(s) from LRC")
+        writeDetailedLog("[QQMusic] song \(songId): \(dto.lines.count) line-timed line(s) from LRC")
         let translated = Self.attachingTranslation(to: dto, payload: transPayload, type: transType)
         return Self.attachingOfficialRomaji(to: translated, payload: romaPayload, type: romaType)
     }
@@ -192,7 +192,7 @@ final class QQMusicLyricsRepository: LyricsRepository {
               let payload = romaPayload, !payload.isEmpty else { return dto }
 
         guard let romaDto = QrcText.dto(fromEncrypted: payload) else {
-            writeDebugLog("[QQMusic] roma would not decrypt — keeping lyrics without official romaji")
+            writeDetailedLog("[QQMusic] roma would not decrypt — keeping lyrics without official romaji")
             return dto
         }
 
@@ -269,7 +269,7 @@ final class QQMusicLyricsRepository: LyricsRepository {
         }
 
         guard matched * 5 >= dto.lines.count * 3 else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[QQMusic] official romaji matched \(matched)/\(dto.lines.count) line(s) — dropped"
             )
             return dto
@@ -289,11 +289,11 @@ final class QQMusicLyricsRepository: LyricsRepository {
            Double(coveredWords) >= Double(totalWords) * wordRomajiCoverageFloor {
             result.officialRomanizedWordGroups = groups
         } else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[QQMusic] word romaji covered \(coveredWords)/\(totalWords) word(s) — line-level only"
             )
         }
-        writeDebugLog("[QQMusic] official romaji attached — \(matched)/\(dto.lines.count) line(s)")
+        writeDetailedLog("[QQMusic] official romaji attached — \(matched)/\(dto.lines.count) line(s)")
         return result
     }
 
@@ -423,7 +423,7 @@ final class QQMusicLyricsRepository: LyricsRepository {
             text = nil
         }
         guard let text, !text.isEmpty else {
-            writeDebugLog("[QQMusic] translation would not decode — keeping lyrics without it")
+            writeDetailedLog("[QQMusic] translation would not decode — keeping lyrics without it")
             return dto
         }
 
@@ -452,7 +452,7 @@ final class QQMusicLyricsRepository: LyricsRepository {
         }
 
         guard matched * 5 >= dto.lines.count * 2 else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[QQMusic] official translation matched \(matched)/\(dto.lines.count) line(s) — dropped"
             )
             return dto
@@ -460,7 +460,7 @@ final class QQMusicLyricsRepository: LyricsRepository {
 
         var result = dto
         result.translation = LyricsTranslationDto(languageCode: "zh", lines: lines)
-        writeDebugLog("[QQMusic] official translation attached — \(matched)/\(dto.lines.count) line(s)")
+        writeDetailedLog("[QQMusic] official translation attached — \(matched)/\(dto.lines.count) line(s)")
         return result
     }
 

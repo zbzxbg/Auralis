@@ -200,13 +200,13 @@ class SPTArtistAboutDataLoaderHook: ClassHook<NSObject> {
         forArtist artist: AnyObject,
         withCompletion completion: @escaping (AnyObject?, Error?) -> Void
     ) {
-        writeDebugLog("[ArtistBio] loader called — fetchArtistAboutForArtist:withCompletion:")
+        writeDetailedLog("[ArtistBio] loader called — fetchArtistAboutForArtist:withCompletion:")
         orig.fetchArtistAbout(forArtist: artist) { about, loadError in
             // 只读：先把模型交给管理器（它自己切主线程），再把结果**原样**转发给 Spotify ——
             // 我们不改这次请求的任何语义。
             if about == nil {
                 let detail = loadError?.localizedDescription ?? "no error"
-                writeDebugLog(
+                writeDetailedLog(
                     "[ArtistBio] loader — completion carried no model"
                         + " (\(detail))"
                 )
@@ -276,11 +276,11 @@ class UITextViewTranslateGuardHook: ClassHook<UITextView> {
 func activateArtistBioTranslateGuard() {
     let selector = NSSelectorFromString("_translate:")
     guard class_getInstanceMethod(UITextView.self, selector) != nil else {
-        writeDebugLog("[ArtistBio] -[UITextView _translate:] missing — translate guard skipped")
+        writeDetailedLog("[ArtistBio] -[UITextView _translate:] missing — translate guard skipped")
         return
     }
     ArtistBioTranslateGuardGroup().activate()
-    writeDebugLog(
+    writeDetailedLog(
         "[ArtistBio] translate guard on — a text view with no view-controller ancestor"
             + " (our bio sheet, which lives on the window) will not reach UIKit's -_translate:"
     )

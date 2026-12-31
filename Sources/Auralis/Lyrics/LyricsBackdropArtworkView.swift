@@ -54,7 +54,7 @@ enum LyricsArtworkResolver {
             // 而且**面 B 的门控根本不是这个键** —— 覆写每次都返回 true，
             // 面 B 依然只有 SECRET 出现。详见 `CustomLyrics+AllTracksLyrics.x.swift` 里
             // `SPTPlayerTrackHook.metadata` 上方的说明。
-            writeDebugLog("[Artwork] metadata keys: \(metadata.keys.sorted())")
+            writeDetailedLog("[Artwork] metadata keys: \(metadata.keys.sorted())")
         }
 
         if let url = urlFromMetadata(metadata) {

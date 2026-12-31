@@ -112,9 +112,9 @@ enum AmllLyricsMapper {
             for index in lines.indices {
                 lines[index].words = wordLines[index]
             }
-            writeDebugLog("[\(logTag)] word-level coverage \(usableWordLines)/\(lines.count) — keeping words")
+            writeDetailedLog("[\(logTag)] word-level coverage \(usableWordLines)/\(lines.count) — keeping words")
         } else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] word-level coverage \(usableWordLines)/\(lines.count) below threshold — line-synced only"
             )
         }
@@ -146,22 +146,22 @@ enum AmllLyricsMapper {
             if officialRomanizations.count == lines.count, covered > 0, covered * 2 >= lines.count {
                 officialRomanizedLines = officialRomanizations
                 languageCode = "ja"
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] kept official romanization for \(covered)/\(lines.count) line(s)"
                 )
             } else if officialRomanizations.count != lines.count {
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] official romanization line count mismatch"
                         + " (\(officialRomanizations.count) vs \(lines.count)) — discarded"
                 )
             } else {
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] official romanization covers only \(covered)/\(lines.count)"
                         + " line(s) — discarded"
                 )
             }
         } else if parsed.hasRomanization {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] official romanization present, but Japanese romanization is off"
                     + " or the song is not Japanese — keeping original"
             )
@@ -224,7 +224,7 @@ enum AmllLyricsMapper {
             }
             if derivedCount > 0 {
                 derivedWordRomanizations = groupsByLine
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] derived word-level romanization for \(derivedCount)/\(lines.count) line(s)"
                 )
             }
@@ -264,7 +264,7 @@ enum AmllLyricsMapper {
             guard let end = current.endOffsetMs, let nextStart = next.offsetMs else { continue }
             maxGapMs = max(maxGapMs, nextStart - end)
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] mapped \(lines.count) line(s), translation=\(translation == nil ? "none" : "yes"),"
                 + " bg=\(backgroundCount), romanization=\(romanization),"
                 + " p-end=\(authoredEndCount)/\(lines.count)"
@@ -282,7 +282,7 @@ enum AmllLyricsMapper {
         if let author = authorUsername?.trimmingCharacters(in: .whitespacesAndNewlines), !author.isEmpty {
             // ⚠️ 署名格式刻意固定成 "AMLL · @作者"（Apple Music 官方那条线不传作者 ⇒ 没有这一行）。
             credit = "AMLL · @\(author)"
-            writeDebugLog("[\(logTag)] credited to community author @\(author)")
+            writeDetailedLog("[\(logTag)] credited to community author @\(author)")
         }
 
         return LyricsDto(
@@ -331,7 +331,7 @@ enum AmllLyricsMapper {
         let expected = line.primaryText
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard joined == expected else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] content mismatch — tokens=\"\(joined.prefix(60))\" expected=\"\(expected.prefix(60))\" — dropping words for this line"
             )
             return nil

@@ -1,6 +1,14 @@
 import Foundation
 import UIKit
 
+/// 收起动画的起点（窗口坐标）：Home / 搜索来自展开态标签栏的格子中心，
+/// 紧凑播放器来自原生迷你条的当前位置。展开时反向飞回这里。
+struct DockCollapseTransition {
+    let homeOrigin: CGPoint
+    let searchOrigin: CGPoint
+    let playerOrigin: CGRect
+}
+
 /// 收起态两端的圆形玻璃按钮。
 @MainActor
 final class DockCircleButton: UIControl {
@@ -318,6 +326,7 @@ final class TabBarDockOverlayView: UIView {
 
     private var blockingRegion: CGRect = .zero
     private(set) var isActive = false
+    private var collapseTransition: DockCollapseTransition?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -350,40 +359,70 @@ final class TabBarDockOverlayView: UIView {
         blockingRegion = layout.blockingRegion
     }
 
-    /// 显示/撤下收起态控件；`animated` 只在已有可见控件时走缩放淡入淡出。
-    func setActive(_ active: Bool, animated: Bool) {
+    /// 显示/撤下收起态控件。动画用 FLIP：控件先摆到展开态里对应的位置（缩放后的
+    /// 源几何）再弹到最终位置；展开时按原路飞回去。开启「减少动态效果」时只做透明度淡入淡出。
+    func setActive(_ active: Bool, animated: Bool, transition: DockCollapseTransition? = nil) {
         guard isActive != active else { return }
         isActive = active
         let controls = [homeButton, searchButton, playerView] as [UIView]
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
         if active {
+            if let transition { collapseTransition = transition }
+            if animated {
+                for control in controls { control.layer.removeAllAnimations() }
+            }
             isHidden = false
-            alpha = 1
-            if animated, !UIAccessibility.isReduceMotionEnabled {
+            alpha = DockCollapseMetrics.visibleAlpha
+            if animated, !reduceMotion {
                 for control in controls {
                     control.isHidden = false
                     control.isUserInteractionEnabled = true
-                    control.alpha = 0
-                    control.transform = CGAffineTransform(
-                        scaleX: DockCollapseMetrics.appearScale,
-                        y: DockCollapseMetrics.appearScale
-                    )
+                    control.alpha = .zero
                 }
+                homeButton.transform = originTransform(
+                    from: collapseTransition?.homeOrigin,
+                    for: homeButton,
+                    scale: DockCollapseMetrics.originScale
+                )
+                searchButton.transform = originTransform(
+                    from: collapseTransition?.searchOrigin,
+                    for: searchButton,
+                    scale: DockCollapseMetrics.originScale
+                )
+                playerView.transform = playerOriginTransform(collapseTransition?.playerOrigin)
                 UIView.animate(
                     withDuration: DockCollapseMetrics.enterDuration,
-                    delay: 0,
+                    delay: .zero,
                     usingSpringWithDamping: DockCollapseMetrics.springDamping,
                     initialSpringVelocity: DockCollapseMetrics.springVelocity,
                     options: [.allowUserInteraction, .beginFromCurrentState]
                 ) {
                     for control in controls {
-                        control.alpha = 1
+                        control.alpha = DockCollapseMetrics.visibleAlpha
                         control.transform = .identity
+                    }
+                }
+            } else if animated {
+                // 减少动态效果：不缩放、不位移，只把新旧两套控件交叉淡化。
+                for control in controls {
+                    control.isHidden = false
+                    control.isUserInteractionEnabled = true
+                    control.alpha = .zero
+                    control.transform = .identity
+                }
+                UIView.animate(
+                    withDuration: DockCollapseMetrics.fadeDuration,
+                    delay: .zero,
+                    options: [.allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    for control in controls {
+                        control.alpha = DockCollapseMetrics.visibleAlpha
                     }
                 }
             } else {
                 for control in controls {
                     control.isHidden = false
-                    control.alpha = 1
+                    control.alpha = DockCollapseMetrics.visibleAlpha
                     control.transform = .identity
                 }
                 homeButton.isUserInteractionEnabled = true
@@ -396,34 +435,100 @@ final class TabBarDockOverlayView: UIView {
         let finish = {
             guard !self.isActive else { return }
             self.isHidden = true
-            self.alpha = 0
+            self.alpha = .zero
             for control in controls {
+                control.layer.removeAllAnimations()
                 control.isHidden = true
                 control.isUserInteractionEnabled = false
-                control.alpha = 0
+                control.alpha = .zero
                 control.transform = .identity
             }
         }
-        if animated, !UIAccessibility.isReduceMotionEnabled {
+        if animated {
+            for control in controls { control.layer.removeAllAnimations() }
             for control in controls { control.isUserInteractionEnabled = false }
-            UIView.animate(
-                withDuration: DockCollapseMetrics.exitDuration,
-                delay: 0,
-                options: [.allowUserInteraction, .beginFromCurrentState]
-            ) {
-                for control in controls {
-                    control.alpha = 0
-                    control.transform = CGAffineTransform(
-                        scaleX: DockCollapseMetrics.appearScale,
-                        y: DockCollapseMetrics.playerExitScale
-                    )
+            if reduceMotion {
+                UIView.animate(
+                    withDuration: DockCollapseMetrics.fadeDuration,
+                    delay: .zero,
+                    options: [.allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    for control in controls {
+                        control.alpha = .zero
+                    }
+                } completion: { _ in
+                    finish()
                 }
-            } completion: { _ in
-                finish()
+            } else {
+                let transition = collapseTransition
+                UIView.animate(
+                    withDuration: DockCollapseMetrics.exitDuration,
+                    delay: .zero,
+                    options: [.allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    self.homeButton.alpha = .zero
+                    self.homeButton.transform = self.originTransform(
+                        from: transition?.homeOrigin,
+                        for: self.homeButton,
+                        scale: DockCollapseMetrics.originScale
+                    )
+                    self.searchButton.alpha = .zero
+                    self.searchButton.transform = self.originTransform(
+                        from: transition?.searchOrigin,
+                        for: self.searchButton,
+                        scale: DockCollapseMetrics.originScale
+                    )
+                    self.playerView.alpha = .zero
+                    self.playerView.transform = self.playerOriginTransform(
+                        transition?.playerOrigin
+                    )
+                } completion: { _ in
+                    finish()
+                }
             }
         } else {
             finish()
         }
+    }
+
+    /// 绕控件自身最终位置缩放，再把中心移到展开态里的源位置。
+    private func originTransform(
+        from origin: CGPoint?,
+        for control: UIView,
+        scale: CGFloat
+    ) -> CGAffineTransform {
+        guard let origin else {
+            return CGAffineTransform(scaleX: scale, y: scale)
+        }
+        return CGAffineTransform(
+            translationX: origin.x - control.center.x,
+            y: origin.y - control.center.y
+        ).scaledBy(x: scale, y: scale)
+    }
+
+    /// 紧凑播放器从原生迷你条的矩形缩放到最终的大小与位置。
+    private func playerOriginTransform(_ origin: CGRect?) -> CGAffineTransform {
+        let finalBounds = playerView.bounds
+        guard let origin,
+              !origin.isEmpty,
+              !finalBounds.isEmpty else {
+            return CGAffineTransform(
+                scaleX: DockCollapseMetrics.appearScale,
+                y: DockCollapseMetrics.playerExitScale
+            )
+        }
+        let scaleX = max(
+            origin.width / finalBounds.width,
+            DockCollapseMetrics.minimumPlayerOriginScale
+        )
+        let scaleY = max(
+            origin.height / finalBounds.height,
+            DockCollapseMetrics.minimumPlayerOriginScale
+        )
+        return CGAffineTransform(
+            translationX: origin.midX - playerView.center.x,
+            y: origin.midY - playerView.center.y
+        ).scaledBy(x: scaleX, y: scaleY)
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

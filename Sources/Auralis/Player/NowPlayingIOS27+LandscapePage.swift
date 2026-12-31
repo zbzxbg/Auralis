@@ -176,7 +176,7 @@ extension NowPlayingIOS27 {
         )
         landscapeWatchedScrollView = scroll
         landscapeWatchedPan = pan
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] landscape scroll — watcher attached on \(NSStringFromClass(type(of: scroll)))"
                 + (landscapeLyricsAreStatic()
                     ? " (plain lyrics: hides once the text really moves)"
@@ -247,7 +247,7 @@ extension NowPlayingIOS27 {
     private static func applyLandscapeControlsHidden(_ hidden: Bool) {
         guard hidden != landscapeControlsHidden else { return }
         landscapeControlsHidden = hidden
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] landscape chrome — " + (hidden ? "hidden (plain-lyrics scroll)" : "back")
         )
         setLandscapePageChromeAlpha(hidden ? 0 : 1, animated: true)
@@ -342,7 +342,7 @@ extension NowPlayingIOS27 {
             didLogLandscapePage = true
             let titleNote = titleText == nil ? "missing" : "ok"
             let artistNote = artistText == nil ? "missing" : "ok"
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] landscape page — cover \(Int(geometry.cover.width))pt at"
                     + " \(landscapeRectText(geometry.cover)),"
                     + " lyrics \(Int(geometry.lyrics.minX))…\(Int(geometry.lyrics.maxX)),"

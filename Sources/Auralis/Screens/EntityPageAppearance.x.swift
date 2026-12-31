@@ -386,7 +386,7 @@ enum EntityPageAppearance {
         imageView.layer.cornerRadius = radius
         imageView.layer.cornerCurve = .continuous
         imageView.clipsToBounds = true
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] artwork card rounded to \(Int(radius))pt continuous (AM's artwork card;"
                 + " Spotify's own square stays where its layout put it)"
         )
@@ -411,7 +411,7 @@ enum EntityPageAppearance {
         // 然后我们的底才"跳"上来。先 tick 一次，取色底与页头就跟着第一帧一起出现。
         tick()
         burstTicks()
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] armed — Melox page look \(UserDefaults.entityPageDissolve ? "ON" : "OFF")"
         )
     }
@@ -621,7 +621,7 @@ enum EntityPageAppearance {
         let raw = target.color.map { hex(of: $0) } ?? "?"
         let kind = target.kind == .artist ? "artist" : "album/playlist"
         let ceiling = target.kind == .artist ? artistFieldLightness : albumFieldLightness
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] field on \(type(of: page)) \(frameText(page.bounds)) [\(kind)]"
                 + " ← cover colour #\(raw), field #\(hex(of: colour))"
                 + " (OKLab: lightness ≤ \(ceiling), chroma capped; fading to black from"
@@ -726,7 +726,7 @@ enum EntityPageAppearance {
         let key = hex(of: colour)
         if key != lastLoggedHex {
             lastLoggedHex = key
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] field colour is now #\(key) — "
                     + (kind == .artist
                         ? "artist page: the field deepens at 62%, tinted by the cover colour"
@@ -904,7 +904,7 @@ enum EntityPageAppearance {
         let detail = found.isEmpty
             ? "none found (nothing of that kind is drawn on this page)"
             : found.joined(separator: ", ")
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] scroll-gradient hunt: \(seen) node(s), \(found.count) taken — \(detail)"
         )
     }
@@ -959,7 +959,7 @@ enum EntityPageAppearance {
             guard brightest <= 0.25, (brightest - darkest) <= 0.04 else { continue }
             if !didReportContainerClear {
                 didReportContainerClear = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] cleared a page container: \(type(of: sub)) \(frameText(sub.frame))"
                         + " had \(hex(of: colour)) — that was the layer covering the field"
                 )
@@ -1317,7 +1317,7 @@ enum EntityPageAppearance {
                     if reported < 3, UserDefaults.detailedLogProbes {
                         reported += 1
                         let parent = String(describing: type(of: view.superview ?? view))
-                        writeDebugLog(
+                        writeDetailedLog(
                             "[\(logTag)] wash candidate — \(name) \(frameDescription(frame))"
                                 + " id=\(identifier.isEmpty ? "-" : identifier) parent=\(parent)"
                                 + " header=\(inHeader)"
@@ -1343,7 +1343,7 @@ enum EntityPageAppearance {
         // 于是"这一页没藏掉"在日志上看不出来。改成**每页一次**。
         guard taken > 0, concealedWashPage !== page else { return }
         concealedWashPage = page
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] album wash — concealed \(taken) GradientView(s) (header subtree"
                 + " or a page-wide band in the top 80%)"
         )
@@ -1683,7 +1683,7 @@ enum EntityPageAppearance {
         lastFieldColour = nil
         if !clearedBackgrounds.isEmpty {
             for entry in clearedBackgrounds { entry.view.backgroundColor = entry.color }
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] restored \(clearedBackgrounds.count) background(s) (\(reason))"
             )
         }
@@ -1796,7 +1796,7 @@ enum EntityPageAppearance {
             // 报一次，说明是"页面认出来了、图还没加载"还是"封面元素压根没找到"。
             if color == nil, !didReportMissingColour {
                 didReportMissingColour = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] album page \(type(of: page)) found, but no cover colour yet"
                         + " (cover element \(cover == nil ? "not found at all" : "found, its image is still empty"))"
                         + " — waiting for the artwork, nothing was changed"
@@ -1834,7 +1834,7 @@ enum EntityPageAppearance {
             }
             if !didReportCoverlessArtwork {
                 didReportCoverlessArtwork = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] playlist cover element found in the window but its image is still"
                         + " empty — not painting a guess, waiting for the artwork"
                 )
@@ -1853,7 +1853,7 @@ enum EntityPageAppearance {
            EntityPageHeaderManager.isHeaderVisible,
            let host = EntityPageHeaderManager.headerHost, host.window != nil {
             didReportNoTarget = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] no target — header host \(String(describing: type(of: host))) is on screen,"
                     + " but this page matched neither a cover id nor a generated/full-bleed shape"
                     + " (fullbleed picture \(fullbleedPictureView == nil ? "absent" : "present"),"
@@ -1972,7 +1972,7 @@ enum EntityPageAppearance {
 
         if !frontByController, !didReportHeaderAnchor {
             didReportHeaderAnchor = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] full-bleed page accepted on the header anchor — page root"
                     + " \(String(describing: type(of: page))) \(frameText(pageFrame))"
                     + " holds our header and nothing full-screen is in front of it;"
@@ -1984,7 +1984,7 @@ enum EntityPageAppearance {
         if !didReportFullbleed {
             didReportFullbleed = true
             let size = picture.bounds.size
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] full-bleed playlist — the header picture is"
                     + " \(Int(size.width.rounded()))x\(Int(size.height.rounded())),"
                     + " colour #\(hex(of: colour)); this family has no square cover id,"
@@ -1998,7 +1998,7 @@ enum EntityPageAppearance {
     private static func reportFullbleedMiss(_ reason: String) {
         guard !didReportFullbleedMiss else { return }
         didReportFullbleedMiss = true
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] full-bleed page not painted — \(reason);"
                 + " front VC \(frontControllerDescription())"
         )
@@ -2243,7 +2243,7 @@ enum EntityPageAppearance {
             let width = Int(best.view.bounds.width.rounded())
             let height = Int(best.view.bounds.height.rounded())
             let colourText = color.map { "#" + hex(of: $0) } ?? "none"
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] generated playlist \(name) — page root is the controller's view,"
                     + " artwork \(width)x\(height), colour \(colourText)"
                     + " — this family has no PL.Header and no known artwork id, so the field had never"

@@ -106,6 +106,6 @@ class PlayerCardCollapseHook: ClassHook<UICollectionViewCell> {
         let name = NSStringFromClass(type(of: root))
         guard !loggedRoots.contains(name) else { return }
         loggedRoots.insert(name)
-        writeDebugLog("[OneScreen] collapsed card root \(name) (kind \(loggedRoots.count))")
+        writeDetailedLog("[OneScreen] collapsed card root \(name) (kind \(loggedRoots.count))")
     }
 }

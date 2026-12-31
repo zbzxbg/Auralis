@@ -61,7 +61,7 @@ final class KuGouLyricsRepository: LyricsRepository {
         let lead = LyricsMatch.leadArtist(query.primaryArtist)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !LyricsMatch.key(title).isEmpty, !LyricsMatch.key(lead).isEmpty else {
-            writeDebugLog("[KuGou] search skipped — empty title or artist")
+            writeDetailedLog("[KuGou] search skipped — empty title or artist")
             throw LyricsError.noSuchSong
         }
 
@@ -97,7 +97,7 @@ final class KuGouLyricsRepository: LyricsRepository {
                     if !contributors.isEmpty { dto.providerContributors = contributors }
 
                     if expectsCJK, Self.bodyLooksRomanized(dto) {
-                        writeDebugLog(
+                        writeDetailedLog(
                             "[KuGou] lyrics \(candidate.id) is the romanised edition"
                                 + " (body is Latin) — trying the next candidate"
                         )
@@ -105,7 +105,7 @@ final class KuGouLyricsRepository: LyricsRepository {
                         continue
                     }
 
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[KuGou] lyrics \(candidate.id) gave \(dto.lines.count) line(s)"
                             + (dto.lines.contains { !($0.words ?? []).isEmpty } ? ", word timed" : "")
                             + (dto.translation?.lines.contains { !$0.isEmpty } == true ? ", translated" : "")
@@ -133,11 +133,11 @@ final class KuGouLyricsRepository: LyricsRepository {
 
         if let romanizedFallback {
             // 整首只有罗马字版：总比没有强，交给链路继续判档位。
-            writeDebugLog("[KuGou] only a romanised edition was available — using it")
+            writeDetailedLog("[KuGou] only a romanised edition was available — using it")
             return romanizedFallback
         }
 
-        writeDebugLog("[KuGou] \"\(title)\" — \(lead): no usable lyrics")
+        writeDetailedLog("[KuGou] \"\(title)\" — \(lead): no usable lyrics")
         throw LyricsError.noSuchSong
     }
 
@@ -177,7 +177,7 @@ final class KuGouLyricsRepository: LyricsRepository {
             if !hits.isEmpty { break }
         }
         guard !hits.isEmpty else {
-            writeDebugLog("[KuGou] song search \"\(wanted.first ?? "")\" found nothing")
+            writeDetailedLog("[KuGou] song search \"\(wanted.first ?? "")\" found nothing")
             return []
         }
 
@@ -199,13 +199,13 @@ final class KuGouLyricsRepository: LyricsRepository {
         .map(\.0)
 
         guard !ranked.isEmpty else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[KuGou] song search \"\(wanted.first ?? "")\" — \(hits.count) hit(s), none within"
                     + " \(Self.songSearchSlackMs / 1000)s of \(trackMs)ms"
             )
             return []
         }
-        writeDebugLog("[KuGou] song search \"\(wanted.first ?? "")\": \(ranked.count) playable match(es)")
+        writeDetailedLog("[KuGou] song search \"\(wanted.first ?? "")\": \(ranked.count) playable match(es)")
         return Array(ranked.prefix(Self.maxTriedSongs))
     }
 
@@ -284,7 +284,7 @@ final class KuGouLyricsRepository: LyricsRepository {
         components?.queryItems = items
         guard let url = components?.url else { return [] }
 
-        writeDebugLog("[KuGou] falling back to the artist–title keyword search")
+        writeDetailedLog("[KuGou] falling back to the artist–title keyword search")
         guard let root = LyricsSourceHTTP.getJSON(url, headers: Self.headers, tag: "KuGou"),
               let candidates = LyricsSourceHTTP.dig(root, ["candidates"]) as? [Any] else {
             return []
@@ -507,7 +507,7 @@ final class KuGouLyricsRepository: LyricsRepository {
         }
         let status = (LyricsSourceHTTP.dig(root, ["status"]) as? NSNumber)?.intValue ?? 0
         guard status == 200 else {
-            writeDebugLog("[KuGou] download \(candidate.id) answered status \(status)")
+            writeDetailedLog("[KuGou] download \(candidate.id) answered status \(status)")
             return nil
         }
         guard let content = LyricsSourceHTTP.dig(root, ["content"]) as? String, !content.isEmpty else {
@@ -521,7 +521,7 @@ final class KuGouLyricsRepository: LyricsRepository {
             guard let data = Data(base64Encoded: content, options: .ignoreUnknownCharacters),
                   let lrc = String(data: data, encoding: .utf8),
                   let dto = LrcText.dto(from: lrc) else { return nil }
-            writeDebugLog("[KuGou] download \(candidate.id) was plain LRC")
+            writeDetailedLog("[KuGou] download \(candidate.id) was plain LRC")
             return dto
         }
 

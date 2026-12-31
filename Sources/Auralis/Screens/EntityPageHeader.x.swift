@@ -228,6 +228,6 @@ enum EntityPageHeaderManager {
 
     static func logOnce(_ key: String, _ message: @autoclosure () -> String) {
         guard logged.insert(key).inserted else { return }
-        writeDebugLog("[EntityPageHeader] \(message())")
+        writeDetailedLog("[EntityPageHeader] \(message())")
     }
 }

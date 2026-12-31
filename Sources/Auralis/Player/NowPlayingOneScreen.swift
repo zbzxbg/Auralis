@@ -182,7 +182,7 @@ enum NowPlayingOneScreen {
                 inset.bottom = original
                 list.contentInset = inset
                 objc_setAssociatedObject(list, &originalInsetKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] list inset.bottom written back to \(Int(original)) - scroll range restored (reason=switch off)"
                 )
             }
@@ -201,7 +201,7 @@ enum NowPlayingOneScreen {
         podcastBypass = true
         restore()
         invalidateCardLayout()
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] podcast playing (\(NowPlayingPodcastFallback.debugDescription))"
                 + " — cards are Spotify's again (comments / read-along stay)"
         )
@@ -211,7 +211,7 @@ enum NowPlayingOneScreen {
     private static func resumeFromPodcastIfNeeded() {
         guard podcastBypass else { return }
         podcastBypass = false
-        writeDebugLog("[\(logTag)] music again — taking the cards back")
+        writeDetailedLog("[\(logTag)] music again — taking the cards back")
     }
 
     /// 让列表重新算一遍每个 cell 的高度（钩子那边已解除折叠）。
@@ -254,7 +254,7 @@ enum NowPlayingOneScreen {
 
         if target == 0, own.bottom > slack, !didLogNotNeeded {
             didLogNotNeeded = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] zeroed the list's own inset.bottom=\(Int(own.bottom))pt"
                     + " (with the content exactly one screen tall, that was the distance it could still scroll)"
             )
@@ -268,7 +268,7 @@ enum NowPlayingOneScreen {
 
         if !didLogPin {
             didLogPin = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] list pinned to its top - closed off \(Int(max(0, -want)))pt of card range"
                     + " (a pull up only stretches; pull-to-dismiss is handled by the list yielding at its top," 
                     + " we only change the range and never the bounce)"
@@ -385,6 +385,6 @@ enum NowPlayingOneScreen {
     private static func logOnce(_ message: String) {
         guard !didLogGiveUp else { return }
         didLogGiveUp = true
-        writeDebugLog("[\(logTag)] \(message)")
+        writeDetailedLog("[\(logTag)] \(message)")
     }
 }

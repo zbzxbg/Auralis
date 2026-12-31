@@ -238,7 +238,7 @@ extension EntityPageHeaderManager {
         if artworkFadeLogged !== header {
             artworkFadeLogged = header
             let inWindow = fade.convert(fade.bounds, to: nil)
-            writeDebugLog(
+            writeDetailedLog(
                 "[EntityPageHeader] full-bleed art fade — built on the \(source) pass:"
                     + " \(Int(fade.frame.width))x\(Int(fade.frame.height))pt at"
                     + " \(Int(inWindow.minY))..\(Int(inWindow.maxY))pt"

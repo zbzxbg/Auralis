@@ -170,12 +170,12 @@ enum HomeTileTint {
         let surface = surfaceIn(tile)
         if coverImageView(in: tile)?.image == nil {
             giveUpReports += 1
-            writeDebugLog(
+            writeDetailedLog(
                 "[HomeTiles] no cover image after the retries — \(shape(tile)) keeps the plain surface"
             )
         } else if surface.backgroundColor == base {
             giveUpReports += 1
-            writeDebugLog("[HomeTiles] tint fell back to the base surface — \(shape(tile))")
+            writeDetailedLog("[HomeTiles] tint fell back to the base surface — \(shape(tile))")
         }
     }
 
@@ -208,7 +208,7 @@ enum HomeTileTint {
         // 有界地报一次"这一片网格到底扫出了什么" —— 上一版只报第一张卡，
         if candidates > 0, gridReports < 6, UserDefaults.detailedLogProbes {
             gridReports += 1
-            writeDebugLog(
+            writeDetailedLog(
                 "[HomeTiles] grid \(shape(grid)) scanned \(visited) node(s) —"
                     + " \(candidates) view(s) carried the tile id, \(reported - before) newly tinted"
             )
@@ -433,7 +433,7 @@ enum HomeTileTint {
         guard UserDefaults.detailedLogProbes else { return }
         guard reported < 8 else { return }
         reported += 1
-        writeDebugLog(
+        writeDetailedLog(
             "[HomeTiles] tile \(shape(tile)) tinted \(hex(colour)) from the cover \(shape(cover))"
                 + " — cover inset \(Int(coverInset))pt r=\(Int(coverRadius));"
                 + " title moved in with it (pw's Apple-list-row look)"
@@ -479,7 +479,7 @@ enum HomeTileTint {
             guard depth < 24 else { continue }
             queue.append(contentsOf: view.subviews.map { ($0, depth + 1) })
         }
-        writeDebugLog("[HomeTiles] grid \(shape(grid)) subtree:\n  " + lines.joined(separator: "\n  "))
+        writeDetailedLog("[HomeTiles] grid \(shape(grid)) subtree:\n  " + lines.joined(separator: "\n  "))
     }
 }
 
@@ -549,7 +549,7 @@ func activateHomeShortcutTiles() {
     ]
     let present = targets.filter { NSClassFromString($0) != nil }
     guard !present.isEmpty else {
-        writeDebugLog("[HomeTiles] skipped — neither \(targets.joined(separator: " nor ")) exists")
+        writeDetailedLog("[HomeTiles] skipped — neither \(targets.joined(separator: " nor ")) exists")
         return
     }
 
@@ -560,11 +560,11 @@ func activateHomeShortcutTiles() {
        NSClassFromString(HomeShortcutGridHook.targetName) != nil {
         HomeShortcutSpeculativeHookGroup().activate()
     } else {
-        writeDebugLog(
+        writeDetailedLog(
             "[HomeTiles] speculative hooks skipped — ShortcutsCard/GridElementUI not in this build"
         )
     }
-    writeDebugLog(
+    writeDetailedLog(
         "[HomeTiles] on — hooked \(present.count)/\(targets.count)"
             + " (\(present.joined(separator: ", ")));"
             + " the tile is a dark surface tinted towards the cover's dominant colour,"

@@ -335,7 +335,7 @@ func auralisMaterialiseBio(from view: UIView) -> UIView? {
     // 这一步把"扫列表"从**主路**降成**兜底** —— 以前它是主路，而它一次都没成功过
     if let card = auralisArtistBioCard(in: view) {
         EntityPageHeaderManager.artistBiographyAppeared(card)
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] about-artist found without scrolling — "
                 + NSStringFromClass(type(of: card))
         )
@@ -374,7 +374,7 @@ func auralisMaterialiseBio(from view: UIView) -> UIView? {
     }
     // 回到用户原来的位置（不管找没找到）—— 只有真找到时，调用方才把它滚进视野。
     scroll.setContentOffset(origin, animated: false)
-    writeDebugLog(
+    writeDetailedLog(
         "[EntityPageHeader] about-artist sweep — \(passes) step(s) down to"
             + " \(Int(deepest))pt of \(Int(scroll.contentSize.height))pt, "
             + (found == nil ? "nothing built" : "found it")
@@ -723,7 +723,7 @@ func auralisSanitizedArtistBio(
     if dropped > 0 {
         let before = text.count
         let after = cleaned.count
-        writeDebugLog(
+        writeDetailedLog(
             "[ArtistBio] body cleaned — dropped \(dropped) non-bio line(s), \(before) → \(after) char"
         )
     }

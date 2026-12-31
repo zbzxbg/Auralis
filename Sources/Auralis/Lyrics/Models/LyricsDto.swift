@@ -396,7 +396,7 @@ extension LyricsDto {
                 lines: translation.lines.enumerated().filter { $0.offset != firstIndex }.map(\.element)
             )
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[Lyrics] dropped the title/artist header line — \(headerText)"
         )
         return result
@@ -528,7 +528,7 @@ extension LyricsDto {
         // 所以这里不能再按 `.canBeRomanized` 卡死（否则显示层一行罗马字都没有）。
         // 逐词开关是唯一门禁：样式预设只改变呈现，不负责决定要不要逐词数据。
         guard NgzhwmSettingsViewModel.isWordByWordLyricsEnabled else {
-            writeDebugLog("[Romanization] skipped — word-by-word lyrics are off")
+            writeDetailedLog("[Romanization] skipped — word-by-word lyrics are off")
             return self
         }
         guard romanization != .original else { return self }
@@ -564,21 +564,21 @@ extension LyricsDto {
         switch language {
         case .japanese:
             guard UserDefaults.standard.bool(forKey: "ngzhwm_japaneseRomanization") else {
-                writeDebugLog("[Romanization] ja \(result.lines.count) line(s) — the Japanese switch is off")
+                writeDetailedLog("[Romanization] ja \(result.lines.count) line(s) — the Japanese switch is off")
                 return result
             }
             romanize = { $0.toJapaneseRomaji() }
             isJapanese = true
         case .simplifiedChinese, .traditionalChinese:
             guard UserDefaults.standard.bool(forKey: "ngzhwm_chineseRomanization") else {
-                writeDebugLog("[Romanization] zh \(result.lines.count) line(s) — the Chinese switch is off")
+                writeDetailedLog("[Romanization] zh \(result.lines.count) line(s) — the Chinese switch is off")
                 return result
             }
             romanize = { $0.toChinesePinyin() }
             isJapanese = false
         case .korean:
             guard UserDefaults.standard.bool(forKey: "ngzhwm_koreanRomanization") else {
-                writeDebugLog("[Romanization] ko \(result.lines.count) line(s) — the Korean switch is off")
+                writeDetailedLog("[Romanization] ko \(result.lines.count) line(s) — the Korean switch is off")
                 return result
             }
             romanize = { $0.toKoreanRomaja() }
@@ -615,7 +615,7 @@ extension LyricsDto {
                     : LyricsWordDto(text: " " + word.text, startMs: word.startMs, endMs: word.endMs)
             }
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[Romanization] \(language.rawValue) \(result.lines.count) line(s) — local conversion"
         )
         return result

@@ -45,7 +45,7 @@ class GeniusLyricsRepository: LyricsRepository {
         // 以前这里是 `URL(string:)!` —— 查询里带空格/特殊字符时崩在设备上，
         // 改成显式抛错，至少留一行。
         guard let url = URL(string: stringUrl) else {
-            writeDebugLog("[Genius] Invalid URL for \(path): \(stringUrl)")
+            writeDetailedLog("[Genius] Invalid URL for \(path): \(stringUrl)")
             throw LyricsError.decodingError
         }
 
@@ -69,12 +69,12 @@ class GeniusLyricsRepository: LyricsRepository {
         // loading forever (and, with candidate fallback, never yields lyrics).
         if semaphore.wait(timeout: .now() + 10) == .timedOut {
             task.cancel()
-            writeDebugLog("[Genius] \(path) timed out after 10s")
+            writeDetailedLog("[Genius] \(path) timed out after 10s")
             throw LyricsError.unknownError
         }
 
         if let error = error {
-            writeDebugLog("[Genius] \(path) transport error: \(error)")
+            writeDetailedLog("[Genius] \(path) transport error: \(error)")
             throw error
         }
 
@@ -85,19 +85,19 @@ class GeniusLyricsRepository: LyricsRepository {
 
         // 非 200 一定要留痕（断言被限流 / 需要 token / 网关错误都长这样）。
         if statusCode != 200 {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] \(path) HTTP \(statusCode) len=\(data?.count ?? 0) body=\(bodyHead)"
             )
         }
 
         if statusCode == 429 {
-            writeDebugLog("[Genius] \(path) rate limited (HTTP 429)")
+            writeDetailedLog("[Genius] \(path) rate limited (HTTP 429)")
             throw LyricsRequestLimitError()
         }
 
         guard let data = data,
               let rootResponse = try? jsonDecoder.decode(GeniusRootResponse.self, from: data) else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] \(path) decode failed — HTTP \(statusCode) len=\(data?.count ?? 0) body=\(bodyHead)"
             )
             throw LyricsError.decodingError
@@ -115,7 +115,7 @@ class GeniusLyricsRepository: LyricsRepository {
         let result = try perform("/search/song", query: ["q": query])
 
         guard case .sections(let sectionsResponse)? = result.response else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] /search/song returned a non-sections shape — HTTP \(result.statusCode) body=\(result.bodyHead)"
             )
             throw LyricsError.decodingError
@@ -129,7 +129,7 @@ class GeniusLyricsRepository: LyricsRepository {
         let result = try perform("/songs/\(songId)", query: ["text_format": "plain"])
 
         guard case .song(let songResponse)? = result.response else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] /songs/\(songId) returned a non-song shape — HTTP \(result.statusCode) body=\(result.bodyHead)"
             )
             throw LyricsError.decodingError
@@ -158,7 +158,7 @@ class GeniusLyricsRepository: LyricsRepository {
         let byTitle = results.filter { LyricsMatch.sameRecording($0.title, query.title) }
 
         guard !byTitle.isEmpty else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] No hit is the same recording as \"\(query.title)\""
                     + " (\(results.count) hit(s)) — noSuchSong"
             )
@@ -169,7 +169,7 @@ class GeniusLyricsRepository: LyricsRepository {
         let artistVerified = byTitle.filter { LyricsMatch.sameArtist($0.artistNames, query.primaryArtist) }
 
         if artistVerified.isEmpty {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] \(byTitle.count) hit(s) match the title, none matches the artist"
                     + " \"\(query.primaryArtist)\" — taking the title match"
             )
@@ -205,14 +205,14 @@ class GeniusLyricsRepository: LyricsRepository {
         guard !strippedTitle.isEmpty, !primaryArtist.isEmpty else { return [] }
 
         let hits = try searchSong(strippedTitle)
-        writeDebugLog("[Genius] Title-only retry returned \(hits.count) hit(s)")
+        writeDetailedLog("[Genius] Title-only retry returned \(hits.count) hit(s)")
 
         let artistMatched = hits.filter {
             $0.result.artistNames.containsInsensitive(primaryArtist)
         }
 
         guard !artistMatched.isEmpty else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] Title-only retry matched no artist — ignored (a wrong match is worse than nothing)"
             )
             return []
@@ -249,14 +249,14 @@ class GeniusLyricsRepository: LyricsRepository {
     }
 
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
-        writeDebugLog("[Genius] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
+        writeDetailedLog("[Genius] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
         let strippedTitle = query.title.strippedTrackTitle
         let keyword = "\(strippedTitle) \(query.primaryArtist)"
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         // 第一枪：`标题 + 歌手`（既有行为，不动）。
         var hits = try searchSong(keyword)
-        writeDebugLog("[Genius] Search returned \(hits.count) hit(s)")
+        writeDetailedLog("[Genius] Search returned \(hits.count) hit(s)")
 
         if hits.isEmpty {
             // 第二枪：只拿标题再搜（必须命中歌手）。见 `titleOnlyHits` 的说明。
@@ -267,7 +267,7 @@ class GeniusLyricsRepository: LyricsRepository {
         }
 
         guard !hits.isEmpty else {
-            writeDebugLog("[Genius] No usable hits for either query — noSuchSong")
+            writeDetailedLog("[Genius] No usable hits for either query — noSuchSong")
             throw LyricsError.noSuchSong
         }
 
@@ -279,7 +279,7 @@ class GeniusLyricsRepository: LyricsRepository {
         //
         // 以前只有成功路径的 `[Genius] Using "…" — N line(s)` 留下标题，失败路径什么都不留：
         // （`No usable lyrics`），看不出那条命中**是不是这首歌**、也看不出它的词页是不是空的。
-        writeDebugLog(
+        writeDetailedLog(
             "[Genius] Chosen hit: id=\(song.id)"
                 + " title=\"\(song.title)\" artist=\"\(song.artistNames)\""
         )
@@ -291,7 +291,7 @@ class GeniusLyricsRepository: LyricsRepository {
         // 两个字段都是可选的 —— 响应没带就跳过这一道，带了就必须对得上。
         if let songTitle = songInfo.title,
            !LyricsMatch.sameRecording(songTitle, query.title) {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] Fetched song \"\(songTitle)\" is a different recording of"
                     + " \"\(query.title)\" — noSuchSong"
             )
@@ -310,7 +310,7 @@ class GeniusLyricsRepository: LyricsRepository {
            let romanizedInfo = try? getSongInfo(link.id) {
             lyricsInfo = romanizedInfo
             hasFoundRomanizedLyrics = true
-            writeDebugLog("[Genius] Followed translation_songs to the romanized edition \(link.id) for \(query.title)")
+            writeDetailedLog("[Genius] Followed translation_songs to the romanized edition \(link.id) for \(query.title)")
         }
 
         let plainLines = lyricsInfo.lyrics.plain.components(separatedBy: .newlines)
@@ -329,7 +329,7 @@ class GeniusLyricsRepository: LyricsRepository {
             // · 整页只有 `[Instrumental]` / `[Chorus]` 这类标注，被 mapLyricsLines 全过滤掉；
             // · 匹配到的压根是另一首同名歌。
             // 原始字符数 / 原始行数 / 开头 120 字符一起打出来，一次复现就能定性。
-            writeDebugLog(
+            writeDetailedLog(
                 "[Genius] No usable lyrics — plain \(lyricsInfo.lyrics.plain.count) char(s),"
                     + " raw \(plainLines.count) line(s), kept \(mappedLines.count),"
                     + " head=\(plainHeadForLog(lyricsInfo.lyrics.plain))"
@@ -344,7 +344,7 @@ class GeniusLyricsRepository: LyricsRepository {
             romanization = .canBeRomanized
         }
 
-        writeDebugLog("[Genius] Using \"\(song.title)\" — \(mappedLines.count) line(s)")
+        writeDetailedLog("[Genius] Using \"\(song.title)\" — \(mappedLines.count) line(s)")
         var dto = LyricsDto(
             lines: mappedLines.map { LyricsLineDto(content: $0) },
             timeSynced: false,

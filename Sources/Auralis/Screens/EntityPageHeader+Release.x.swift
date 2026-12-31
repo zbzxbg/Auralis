@@ -109,7 +109,7 @@ extension EntityPageHeaderManager {
         if artistPickCache[name] != nil {
             if !didLogArtistPick, let pick = artistPickCache[name] {
                 didLogArtistPick = true
-                writeDebugLog("[Release] artist pick cached — \(pick.title)")
+                writeDetailedLog("[Release] artist pick cached — \(pick.title)")
             }
             return
         }
@@ -119,7 +119,7 @@ extension EntityPageHeaderManager {
         guard let pick = makePick(from: card) else { return }
         artistPickCache[name] = pick
         setReleaseCardSource(card, name: name)
-        writeDebugLog(
+        writeDetailedLog(
             "[Release] artist pick — \(pick.title)"
                 + " (from \(found.path.section),\(found.path.item))"
         )
@@ -159,7 +159,7 @@ extension EntityPageHeaderManager {
         if releaseSectionCache[name] != nil {
             if !didLogReleaseSection, let release = releaseSectionCache[name] {
                 didLogReleaseSection = true
-                writeDebugLog("[Release] latest release from the page — \(release.title)")
+                writeDetailedLog("[Release] latest release from the page — \(release.title)")
             }
             return
         }
@@ -172,7 +172,7 @@ extension EntityPageHeaderManager {
         releaseSectionCache[name] = release
         // 卡片显示的就是这一张小卡 ⇒ 点击转发给它（`handleReleaseCardTap`）。
         setReleaseCardSource(card, name: name)
-        writeDebugLog(
+        writeDetailedLog(
             "[Release] latest release from the page — \(release.title)"
                 + " (from \(found.path.section),\(found.path.item))"
         )
@@ -200,7 +200,7 @@ extension EntityPageHeaderManager {
             let path = auralisSelectAncestorCell(of: source)
                 ?? auralisActivate(source)
                 ?? "NOTHING"
-            writeDebugLog("[Release] card tapped — fired: \(path)")
+            writeDetailedLog("[Release] card tapped — fired: \(path)")
             return
         }
 
@@ -215,21 +215,21 @@ extension EntityPageHeaderManager {
             let path = auralisSelectAncestorCell(of: card)
                 ?? auralisActivate(card)
                 ?? "NOTHING"
-            writeDebugLog("[Release] card tapped — re-found the page row, fired: \(path)")
+            writeDetailedLog("[Release] card tapped — re-found the page row, fired: \(path)")
             return
         }
 
         // ③ 卡片的数据来自 **Web API**（页面上那一行还是骨架）⇒ 用记下来的专辑 URI 打开。
         // ⚠️ 只认"这一页的艺人"记下的那个 URI（换页之后不能去开上一位艺人的专辑）。
         guard releaseAlbumArtist == name, let uri = releaseAlbumURI, !uri.isEmpty else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] card tapped — no page row and no album uri for \"\(name)\", nothing opened"
             )
             return
         }
         let opened = SpotifyURIOpener.open(uri)
         let resultText = opened ? "opened" : "NOT opened"
-        writeDebugLog("[Release] card tapped — \(uri) \(resultText) through the link dispatcher")
+        writeDetailedLog("[Release] card tapped — \(uri) \(resultText) through the link dispatcher")
     }
 
     // MARK: - 「显示更多」：进页替用户展开一次
@@ -259,7 +259,7 @@ extension EntityPageHeaderManager {
             if attempt + 1 < expandAttemptDelays.count {
                 attemptSectionExpansion(in: page, attempt: attempt + 1)
             } else {
-                writeDebugLog(
+                writeDetailedLog(
                     "[EntityPageHeader] section expansion — no footer button after"
                         + " \(expandAttemptDelays.count) attempt(s)"
                 )
@@ -313,7 +313,7 @@ extension EntityPageHeaderManager {
         for control in found {
             let path = auralisActivate(control) ?? "NOTHING"
             let identifier = String(describing: control.accessibilityIdentifier ?? "-")
-            writeDebugLog("[EntityPageHeader] section expansion — \(path) on \(identifier)")
+            writeDetailedLog("[EntityPageHeader] section expansion — \(path) on \(identifier)")
         }
         return true
     }
@@ -435,7 +435,7 @@ extension EntityPageHeaderManager {
         ])
         releaseCardView = card
 
-        writeDebugLog(
+        writeDetailedLog(
             "[Release] card host inserted after the header in "
                 + NSStringFromClass(type(of: slot.stack))
         )
@@ -501,7 +501,7 @@ extension EntityPageHeaderManager {
             if let deadline = releasePollDeadline, Date() > deadline {
                 releasePollTimer?.invalidate()
                 releasePollTimer = nil
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] gave up looking for the page's own releases row"
                         + " after \(Int(releasePollLifetime))s"
                 )
@@ -564,7 +564,7 @@ extension EntityPageHeaderManager {
         // 记下"这一页已经等过"，避免同一页每拍都写一行。
         releaseArtist = name
         if let waited = releaseSectionFirstSeen[name].map({ Date().timeIntervalSince($0) }) {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] no page section after \(Int(waited))s —"
                     + " asking the Web API while the page's own row is still a skeleton"
             )
@@ -638,7 +638,7 @@ extension EntityPageHeaderManager {
     static func askSpotifyForLatestRelease(artist: String) {
         guard isEnabled else { return }
         guard !artist.isEmpty else {
-            writeDebugLog("[Release] spotify — no artist name on the page yet, not asking")
+            writeDetailedLog("[Release] spotify — no artist name on the page yet, not asking")
             return
         }
         // 页面里的数据优先。这一档**故意不写日志**：页面那条路自己已经有一行
@@ -662,7 +662,7 @@ extension EntityPageHeaderManager {
         webReleaseAskedAt[artist] = now
         let attempt = (webReleaseAskCount[artist] ?? 0) + 1
         webReleaseAskCount[artist] = attempt
-        writeDebugLog("[Release] spotify — asking the Web API for \"\(artist)\" (attempt \(attempt))")
+        writeDetailedLog("[Release] spotify — asking the Web API for \"\(artist)\" (attempt \(attempt))")
 
         // 回调契约：**主队列**（数据源保证；`applyWebRelease` 里还兜了一次）。
         let pageText = releaseMatchPageText()
@@ -704,7 +704,7 @@ extension EntityPageHeaderManager {
         }
 
         guard let release else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": nothing usable, the card keeps waiting for the page row"
             )
             return
@@ -712,21 +712,21 @@ extension EntityPageHeaderManager {
         webReleaseApplied[artist] = release
 
         guard isEnabled else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": the artist page header is off, card not drawn")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": the artist page header is off, card not drawn")
             return
         }
         guard currentArtistName == artist else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": the page moved on before the answer, kept for later"
             )
             return
         }
         guard artistPickCache[artist] == nil, releaseSectionCache[artist] == nil else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": the page row arrived first, keeping its card")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": the page row arrived first, keeping its card")
             return
         }
         guard let headerView = lastArtistHeaderView, headerView.window != nil else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": the page is not on screen, stored for the next visit"
             )
             return
@@ -744,11 +744,11 @@ extension EntityPageHeaderManager {
         headerView: EntityPageHeaderView
     ) {
         guard headerView.window != nil, headerView.superview != nil else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": the header view left the tree, card not drawn")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": the header view left the tree, card not drawn")
             return
         }
         guard artistPickCache[artist] == nil, releaseSectionCache[artist] == nil else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": the page row owns the card now, Web API result ignored"
             )
             return
@@ -756,7 +756,7 @@ extension EntityPageHeaderManager {
         let wanted = ArtistReleasesFromSpotify.normalized(artist)
         let arrived = ArtistReleasesFromSpotify.normalized(release.artistName)
         guard !arrived.isEmpty, arrived == wanted else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": the answer names \"\(release.artistName)\","
                     + " not this page — no card (never guess)"
             )
@@ -781,7 +781,7 @@ extension EntityPageHeaderManager {
         // 卡片挂在页头下面那一格，页头高度不需要动（见 `releaseCardHost(for:)`）。
 
         let dateText = release.dateText ?? "-"
-        writeDebugLog(
+        writeDetailedLog(
             "[Release] spotify — \"\(artist)\": card shows \"\(release.title)\" (\(dateText))"
                 + ", tap opens \(release.albumURI)"
         )
@@ -799,7 +799,7 @@ extension EntityPageHeaderManager {
         releaseAlbumURI = nil
         releaseAlbumArtist = nil
         webReleaseShownHeader = nil
-        writeDebugLog("[Release] spotify — cleared the Web API album target (\(reason))")
+        writeDetailedLog("[Release] spotify — cleared the Web API album target (\(reason))")
     }
 
     /// 标题行的文字是不是"艺人之选"这一块（多语言各写一条 —— Spotify 的 UI 跟着 App 语言走）。

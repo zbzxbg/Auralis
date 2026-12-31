@@ -123,7 +123,7 @@ enum AmllTtmlParser {
     static func parse(_ source: String, translationLanguage: String? = nil) throws -> AmllTtmlResult {
         guard !source.isEmpty else { throw LyricsError.decodingError }
         guard let root = AmllTtmlDocument.parse(source) else {
-            writeDebugLog("[AMLL] XMLParser failed — malformed TTML")
+            writeDetailedLog("[AMLL] XMLParser failed — malformed TTML")
             throw LyricsError.decodingError
         }
 
@@ -135,7 +135,7 @@ enum AmllTtmlParser {
 
         let paragraphNodes = root.descendants { $0.localName == "p" }
         guard !paragraphNodes.isEmpty else {
-            writeDebugLog("[AMLL] no <p> element in TTML")
+            writeDetailedLog("[AMLL] no <p> element in TTML")
             throw LyricsError.noSuchSong
         }
 
@@ -166,13 +166,13 @@ enum AmllTtmlParser {
             parsed.append(line)
         }
         if skippedTrackParagraphs > 0 {
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMLL] skipped \(skippedTrackParagraphs) <p> node(s) from a translation/romanization track"
             )
         }
 
         guard !parsed.isEmpty else {
-            writeDebugLog("[AMLL] TTML parsed but no usable lyric line (paragraphs=\(paragraphNodes.count))")
+            writeDetailedLog("[AMLL] TTML parsed but no usable lyric line (paragraphs=\(paragraphNodes.count))")
             throw LyricsError.noSuchSong
         }
 
@@ -243,7 +243,7 @@ enum AmllTtmlParser {
             )
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[AMLL] agent declarations: \(declarations.count) "
                 + "(person \(persons.count), group \(declarations.count - persons.count)) — "
                 + (flippedIdentifier == nil ? "single-sided layout" : "duet layout, second voice on the other side")
@@ -364,11 +364,11 @@ enum AmllTtmlParser {
         let paragraphEnd = parseTimeMs(node.attribute("end"))
         // 显式给出的非法行时间不能伪装成“缺失”并从词级时间兜底。
         if node.attribute("begin") != nil, paragraphBegin == nil {
-            writeDebugLog("[AMLL] dropped line with unparsable begin")
+            writeDetailedLog("[AMLL] dropped line with unparsable begin")
             return nil
         }
         if node.attribute("end") != nil, paragraphEnd == nil {
-            writeDebugLog("[AMLL] dropped line with unparsable end")
+            writeDetailedLog("[AMLL] dropped line with unparsable end")
             return nil
         }
 
@@ -392,7 +392,7 @@ enum AmllTtmlParser {
                 : nil)
 
         if let endMs, endMs < startMs {
-            writeDebugLog("[AMLL] dropped line with end < begin (\(startMs)ms > \(endMs)ms)")
+            writeDetailedLog("[AMLL] dropped line with end < begin (\(startMs)ms > \(endMs)ms)")
             return nil
         }
 
@@ -404,7 +404,7 @@ enum AmllTtmlParser {
         // 用独立提取的完整正文校验计时覆盖；缺字时保留整行，退回行级。
         if !syllables.isEmpty,
            syllables.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines) != plainText {
-            writeDebugLog("[AMLL] incomplete timed text — keeping full text with line-level timing")
+            writeDetailedLog("[AMLL] incomplete timed text — keeping full text with line-level timing")
             syllables.removeAll()
         }
 

@@ -106,13 +106,13 @@ enum ArtistReleasesFromSpotify {
     ) {
         let key = catalogName(artist)
         guard !key.isEmpty else {
-            writeDebugLog("[Release] spotify — the artist name is empty after normalization, not asking")
+            writeDetailedLog("[Release] spotify — the artist name is empty after normalization, not asking")
             DispatchQueue.main.async { completion(nil) }
             return
         }
 
         if let alreadyCached = cached(for: artist) {
-            writeDebugLog("[Release] spotify — \"\(artist)\": already cached as \(alreadyCached.title)")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": already cached as \(alreadyCached.title)")
             DispatchQueue.main.async { completion(alreadyCached) }
             return
         }
@@ -121,7 +121,7 @@ enum ArtistReleasesFromSpotify {
         if inFlight.contains(key) {
             pending[key, default: []].append(completion)
             lock.unlock()
-            writeDebugLog("[Release] spotify — \"\(artist)\": a request is already in flight, joining it")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": a request is already in flight, joining it")
             return
         }
         inFlight.insert(key)
@@ -129,14 +129,14 @@ enum ArtistReleasesFromSpotify {
         lock.unlock()
 
         guard let token = spotifyAccessTokenSnapshot(), !token.isEmpty else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": no access token captured yet, cannot ask the Web API"
             )
             finish(key: key, release: nil)
             return
         }
 
-        writeDebugLog("[Release] spotify — \"\(artist)\": searching the Web API for the artist")
+        writeDetailedLog("[Release] spotify — \"\(artist)\": searching the Web API for the artist")
         searchArtist(named: artist, key: key, token: token, pageText: pageText)
     }
 
@@ -149,7 +149,7 @@ enum ArtistReleasesFromSpotify {
         pageText: String
     ) {
         guard let url = searchURL(for: artist) else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": could not build the search URL")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": could not build the search URL")
             finish(key: key, release: nil)
             return
         }
@@ -158,7 +158,7 @@ enum ArtistReleasesFromSpotify {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard let data, error == nil, status == 200 else {
                 let reason = error.map { String(describing: $0) } ?? "-"
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — \"\(artist)\": search failed, status \(status), \(reason)"
                 )
                 finish(key: key, release: nil)
@@ -172,13 +172,13 @@ enum ArtistReleasesFromSpotify {
                 return
             }
             if candidates.count == 1 {
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — \"\(artist)\": matched artist id \(first.id), asking for its albums"
                 )
                 albums(artistID: first.id, artist: artist, key: key, token: token, withMarket: true)
                 return
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": \(candidates.count) artists carry that exact name,"
                     + " voting with the page's own tracks"
             )
@@ -210,7 +210,7 @@ enum ArtistReleasesFromSpotify {
         guard let root = jsonObject(data),
               let artists = root["artists"] as? [String: Any],
               let items = artists["items"] as? [[String: Any]] else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": the search answer carried no artists.items")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": the search answer carried no artists.items")
             return []
         }
 
@@ -228,7 +228,7 @@ enum ArtistReleasesFromSpotify {
 
         guard !matches.isEmpty else {
             let seenText = seen.isEmpty ? "-" : seen.joined(separator: " | ")
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": no artist with that exact name in the search"
                     + " answer (saw \(seenText))"
             )
@@ -249,7 +249,7 @@ enum ArtistReleasesFromSpotify {
         token: String
     ) {
         guard !pageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": \(candidates.count) artists share that exact name"
                     + " and the page has no tracks to compare with — not guessing"
             )
@@ -266,12 +266,12 @@ enum ArtistReleasesFromSpotify {
                 let scores = titles.map {
                     ArtistReleaseDisambiguation.score(titles: $0, pageText: pageText)
                 }
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — \"\(artist)\": track overlap \(scores)"
                         + " across \(limited.count) candidate(s)"
                 )
                 guard let best = ArtistReleaseDisambiguation.bestIndex(scores: scores, minimum: 2) else {
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[Release] spotify — \"\(artist)\": the page's tracks do not single out one"
                             + " candidate — not guessing"
                     )
@@ -279,7 +279,7 @@ enum ArtistReleasesFromSpotify {
                     return
                 }
                 let chosen = limited[best]
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — \"\(artist)\": picked artist id \(chosen.id)"
                         + " (\(scores[best]) track(s) found on the page)"
                 )
@@ -320,7 +320,7 @@ enum ArtistReleasesFromSpotify {
             guard let data, error == nil, status == 200,
                   let root = jsonObject(data),
                   let tracks = root["tracks"] as? [[String: Any]] else {
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — top tracks for \(artistID) unavailable, status \(status)"
                 )
                 completion([])
@@ -343,7 +343,7 @@ enum ArtistReleasesFromSpotify {
         withMarket: Bool
     ) {
         guard let url = albumsURL(artistID: artistID, withMarket: withMarket) else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": could not build the albums URL")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": could not build the albums URL")
             finish(key: key, release: nil)
             return
         }
@@ -354,7 +354,7 @@ enum ArtistReleasesFromSpotify {
             // 带 `market` 的第一次请求在这台设备上（地区 CN）直接 404。400/401 原来的重试
             // 覆盖不到它 ⇒ 这里把 404 也算进"去掉 market 再问一次"。
             if withMarket, status == 400 || status == 401 || status == 404 {
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — \"\(artist)\": albums answered \(status) with a market,"
                         + " asking once more without it"
                 )
@@ -364,7 +364,7 @@ enum ArtistReleasesFromSpotify {
 
             guard let data, error == nil, status == 200 else {
                 let reason = error.map { String(describing: $0) } ?? "-"
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — \"\(artist)\": albums failed, status \(status), \(reason)"
                 )
                 // `/artists/{id}/albums` 整条不通时还有一条**同一个令牌能走通**的路
@@ -383,7 +383,7 @@ enum ArtistReleasesFromSpotify {
                 finish(key: key, release: nil)
                 return
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": picked \(release.title) / \(release.albumURI)"
                     + " (\(release.trackCount) track(s))"
             )
@@ -400,7 +400,7 @@ enum ArtistReleasesFromSpotify {
     /// （解析复用 `latestRelease`，它同时认 `items` 与 `albums.items` 两种形状）。
     private static func searchAlbums(artist: String, artistID: String, key: String, token: String) {
         guard var components = URLComponents(string: "https://api.spotify.com/v1/search") else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": could not build the album search URL")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": could not build the album search URL")
             finish(key: key, release: nil)
             return
         }
@@ -410,18 +410,18 @@ enum ArtistReleasesFromSpotify {
             URLQueryItem(name: "limit", value: "50"),
         ]
         guard let url = components.url else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": could not build the album search URL")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": could not build the album search URL")
             finish(key: key, release: nil)
             return
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[Release] spotify — \"\(artist)\": falling back to the album search endpoint"
         )
         let task = session.dataTask(with: makeRequest(url: url, token: token)) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard let data, error == nil, status == 200 else {
                 let reason = error.map { String(describing: $0) } ?? "-"
-                writeDebugLog(
+                writeDetailedLog(
                     "[Release] spotify — \"\(artist)\": album search failed, status \(status), \(reason)"
                 )
                 finish(key: key, release: nil)
@@ -432,7 +432,7 @@ enum ArtistReleasesFromSpotify {
                 finish(key: key, release: nil)
                 return
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": picked \(release.title) / \(release.albumURI)"
                     + " (\(release.trackCount) track(s)) through the album search"
             )
@@ -454,7 +454,7 @@ enum ArtistReleasesFromSpotify {
         expectedArtistID: String? = nil
     ) -> SpotifyArtistRelease? {
         guard let root = jsonObject(data) else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": the answer was not a JSON object")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": the answer was not a JSON object")
             return nil
         }
         // `artists/{id}/albums` 给的是根上的 `items`；`search?type=album` 把它包在
@@ -462,7 +462,7 @@ enum ArtistReleasesFromSpotify {
         let items = (root["items"] as? [[String: Any]])
             ?? ((root["albums"] as? [String: Any])?["items"] as? [[String: Any]])
         guard let items else {
-            writeDebugLog("[Release] spotify — \"\(artist)\": the answer carried no items")
+            writeDetailedLog("[Release] spotify — \"\(artist)\": the answer carried no items")
             return nil
         }
 
@@ -523,14 +523,14 @@ enum ArtistReleasesFromSpotify {
         }
 
         guard let best else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": none of the \(total) item(s) has that artist as its"
                     + " primary artist (or had a usable album uri)"
             )
             return nil
         }
         if matched > 0, withoutDate == matched {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Release] spotify — \"\(artist)\": \(matched) item(s) matched but none carried a"
                     + " parseable release_date, using the first one"
             )

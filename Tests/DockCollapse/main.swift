@@ -60,6 +60,20 @@ expect(DockCollapseGeometry.circleGap(for: 430) == 10, "430 uses the regular gap
 
 let regularWindow = CGSize(width: 414, height: 896)
 let regularAnchor = CGRect(x: 27, y: 780, width: 360, height: 60)
+let slotCenters = DockCollapseGeometry.expandedTabCenters(in: regularAnchor, count: 4)
+expect(slotCenters.count == 4, "four expanded tab slots")
+expect(nearlyEqual(slotCenters[0].x, 72), "Home starts under the first expanded slot")
+expect(nearlyEqual(slotCenters[1].x, 162), "Search starts under the second expanded slot")
+expect(nearlyEqual(slotCenters[2].x, 252), "third expanded slot")
+expect(nearlyEqual(slotCenters[3].x, 342), "fourth expanded slot")
+expect(slotCenters.allSatisfy { nearlyEqual($0.y, regularAnchor.midY) },
+       "expanded slot centers share the capsule midY")
+expect(DockCollapseGeometry.expandedTabCenters(in: regularAnchor, count: 0).isEmpty,
+       "zero slot count has no centers")
+expect(DockCollapseGeometry.expandedTabCenters(
+    in: CGRect(x: 0, y: 0, width: 0, height: 60),
+    count: 4
+).isEmpty, "zero-width capsule has no slot centers")
 guard let regular = DockCollapseGeometry.layout(windowSize: regularWindow, anchor: regularAnchor) else {
     fatalError("FAIL: regular compact layout missing")
 }

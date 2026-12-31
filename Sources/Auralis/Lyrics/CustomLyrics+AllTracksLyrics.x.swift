@@ -324,7 +324,9 @@ enum InlineLyricsHostLocator {
             // ⚠️起这句话的语义是"**这一轮没有在屏幕上的候选**"，
             // 不再等于"9.1.x 候选类不存在"：命中的若是复用/离屏实例，`viewHost`
             // 现在直接返回 nil（理由见那里），宁可下一轮 1.5s 后再看。
-            logThrottled("[WordByWord] inline host not found (no on-screen candidate) — will retry")
+            if UserDefaults.detailedLogProbes {
+                logThrottled("[WordByWord] inline host not found (no on-screen candidate) — will retry")
+            }
             return
         }
 

@@ -215,7 +215,7 @@ final class EntityPageHeaderButton: UIControl {
         // target/action、手势、`UIMenu`、子控件各有哪些**逐项打进日志**（只打一次）。
         if role == "more", !Self.didLogMoreClickability {
             Self.didLogMoreClickability = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[EntityPageHeader] ⋯ clickability — \(auralisDescribeClickability(target ?? source))"
             )
         }
@@ -282,7 +282,7 @@ final class EntityPageHeaderButton: UIControl {
         let kind = (target ?? source).map { NSStringFromClass(type(of: $0)) } ?? "-"
         let isControl = (target ?? source) as? UIControl != nil
         let signals = auralisOnSignals(source)
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] \(role) tapped — class \(kind), uicontrol=\(isControl),"
                 + " scrolledIntoView=\(scrolled), fired: \(path); \(signals)"
         )
@@ -295,7 +295,7 @@ final class EntityPageHeaderButton: UIControl {
                 let after = auralisPopupSnapshot()
                 let appeared = after.windows > before.windows || after.menuLike > before.menuLike
                 let verdict = appeared ? "something came up" : "nothing appeared"
-                writeDebugLog(
+                writeDetailedLog(
                     "[EntityPageHeader] more result — window(s) \(before.windows) → \(after.windows),"
                         + " menu-like view(s) \(before.menuLike) → \(after.menuLike), \(verdict)"
                 )
@@ -429,13 +429,13 @@ final class EntityPageHeaderPlay: UIControl {
     @objc private func pressed(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began else { return }
         let path = auralisFire(longPressSource) ?? "NOTHING (no target, no tap recogniser)"
-        writeDebugLog("[EntityPageHeader] play long-pressed → shuffle fired: \(path)")
+        writeDetailedLog("[EntityPageHeader] play long-pressed → shuffle fired: \(path)")
     }
 
     @objc private func tapped() {
         let path = auralisFire(source) ?? "NOTHING (no target, no tap recogniser)"
         let kind = source.map { NSStringFromClass(type(of: $0)) } ?? "-"
-        writeDebugLog("[EntityPageHeader] play capsule tapped — class \(kind), fired: \(path)")
+        writeDetailedLog("[EntityPageHeader] play capsule tapped — class \(kind), fired: \(path)")
     }
 
     override func layoutSubviews() {

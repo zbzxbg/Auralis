@@ -46,7 +46,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         var lines: [String] = []
         func note(_ line: String) {
             lines.append(line)
-            writeDebugLog("[AMTTML] self-test \(line)")
+            writeDetailedLog("[AMTTML] self-test \(line)")
         }
 
         let repository = shared
@@ -209,7 +209,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
         let mediaUserToken = UserDefaults.appleMusicMediaUserToken
         guard !mediaUserToken.isEmpty else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMTTML] no media-user-token — the Apple Music official TTML source needs one"
                     + " (Settings > Experiments). Falling back to \"no lyrics\"."
             )
@@ -218,24 +218,24 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
 
         let cacheKey = query.spotifyTrackId as NSString
         if let cached = lyricsCache.object(forKey: cacheKey) {
-            writeDebugLog("[AMTTML] cache hit for \(query.spotifyTrackId)")
+            writeDetailedLog("[AMTTML] cache hit for \(query.spotifyTrackId)")
             return cached.dto
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[AMTTML] fetching \"\(query.title)\" - \(query.primaryArtist)"
                 + " (spotify \(query.spotifyTrackId))"
         )
 
         let context = try accountContext(mediaUserToken: mediaUserToken)
-        writeDebugLog("[AMTTML] storefront=\(context.storefront) language=\(context.language)")
+        writeDetailedLog("[AMTTML] storefront=\(context.storefront) language=\(context.language)")
 
         let candidate = try pickCandidate(
             for: query,
             context: context,
             mediaUserToken: mediaUserToken
         )
-        writeDebugLog(
+        writeDetailedLog(
             "[AMTTML] picked apple song \(candidate.id) \"\(candidate.title)\" — \(candidate.artist)"
                 + " (\(candidate.durationMs)ms, word-timed=\(candidate.hasTimeSyncedLyrics ? "Y" : "N"))"
         )
@@ -249,7 +249,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         // ⚠️ 解析/映射这两段是**与 AMLL 共用**的代码（`AmllTtmlParser` / `AmllLyricsMapper`），
         // 所以它们自己的日志仍然打成 `[AMLL]` —— 看到 `[AMTTML]` 之后紧跟几行 `[AMLL]`
         // 属于正常，那是同一份 Apple 格式 TTML 在走同一条解析管线。
-        writeDebugLog(
+        writeDetailedLog(
             "[AMTTML] parsing \(ttml.count) char of Apple TTML"
                 + " (the [AMLL]-tagged lines that follow come from the shared TTML parser)"
         )
@@ -257,7 +257,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         let dto = AmllLyricsMapper.makeDto(parsed, logTag: "AMTTML")
 
         guard !dto.lines.isEmpty else {
-            writeDebugLog("[AMTTML] mapped to zero line — noSuchSong")
+            writeDetailedLog("[AMTTML] mapped to zero line — noSuchSong")
             throw LyricsError.noSuchSong
         }
 
@@ -299,7 +299,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
               let first = data.first,
               let storefront = first["id"] as? String,
               !storefront.isEmpty else {
-            writeDebugLog("[AMTTML] /v1/me/storefront answered without a storefront id")
+            writeDetailedLog("[AMTTML] /v1/me/storefront answered without a storefront id")
             throw LyricsError.decodingError
         }
 
@@ -356,7 +356,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
             return cached
         }
 
-        writeDebugLog("[AMTTML] scraping the web player developer token from music.apple.com")
+        writeDetailedLog("[AMTTML] scraping the web player developer token from music.apple.com")
 
         var page = try fetchText(Self.webBase, label: "music.apple.com")
         var assetPath = Self.firstMatch(Self.bundlePathPattern, in: page)
@@ -369,13 +369,13 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         }
 
         guard let assetPath else {
-            writeDebugLog("[AMTTML] no /assets/index~*.js path in the music.apple.com HTML")
+            writeDetailedLog("[AMTTML] no /assets/index~*.js path in the music.apple.com HTML")
             throw LyricsError.unknownError
         }
 
         let script = try fetchText(Self.webBase + assetPath, label: assetPath)
         guard let token = Self.firstMatch(Self.jwtPattern, in: script), token.count > 100 else {
-            writeDebugLog("[AMTTML] no JWT in \(assetPath) (\(script.count) char scanned)")
+            writeDetailedLog("[AMTTML] no JWT in \(assetPath) (\(script.count) char scanned)")
             throw LyricsError.unknownError
         }
 
@@ -387,7 +387,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
 
         let formatted = Date(timeIntervalSince1970: expiry)
             .formatted(date: .numeric, time: .shortened)
-        writeDebugLog(
+        writeDetailedLog(
             "[AMTTML] developer token acquired (\(token.count) char, expires \(formatted))"
         )
         return token
@@ -462,7 +462,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
     ) throws -> Candidate {
         let title = query.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else {
-            writeDebugLog("[AMTTML] this track has no title — cannot search Apple Music")
+            writeDetailedLog("[AMTTML] this track has no title — cannot search Apple Music")
             throw LyricsError.noSuchSong
         }
 
@@ -477,7 +477,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         let stripped = title.strippedTrackTitle
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if candidates.isEmpty, !stripped.isEmpty, stripped != title {
-            writeDebugLog("[AMTTML] no candidate for the exact title — searching \"\(stripped)\"")
+            writeDetailedLog("[AMTTML] no candidate for the exact title — searching \"\(stripped)\"")
             candidates = try search(
                 term: Self.searchTerm(title: stripped, artist: query.primaryArtist),
                 context: context,
@@ -486,7 +486,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         }
 
         guard !candidates.isEmpty else {
-            writeDebugLog("[AMTTML] Apple Music returned no song for \"\(title)\"")
+            writeDetailedLog("[AMTTML] Apple Music returned no song for \"\(title)\"")
             throw LyricsError.noSuchSong
         }
 
@@ -544,7 +544,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
                     score += 2
                     reasons.append("duration ±\(delta)ms")
                 } else {
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[AMTTML] candidate \(candidate.id) rejected — duration off by \(delta)ms"
                             + " (\"\(candidate.title)\" / \(candidate.artist))"
                     )
@@ -555,7 +555,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
             // 敢用的门槛与 AMLL 那条线同一套：**歌名完全一致**，或者
             // 「歌名部分重合 **且** 歌手对得上」。只靠歌手、或只靠部分歌名都不够。
             let usable = titleExact || (titlePartial && artistMatched)
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMTTML] candidate \(candidate.id) score=\(score)"
                     + (reasons.isEmpty ? " (rejected)" : " [\(reasons.joined(separator: ", "))]")
                     + " — \(candidate.title) / \(candidate.artist)"
@@ -568,11 +568,11 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         }
 
         guard let best else {
-            writeDebugLog("[AMTTML] no candidate passed the title/artist gate — noSuchSong")
+            writeDetailedLog("[AMTTML] no candidate passed the title/artist gate — noSuchSong")
             throw LyricsError.noSuchSong
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[AMTTML] best match \(best.candidate.id) (score \(best.score))"
         )
         return best.candidate
@@ -599,7 +599,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         ]
 
         guard let url = components?.url else {
-            writeDebugLog("[AMTTML] failed to build the search URL")
+            writeDetailedLog("[AMTTML] failed to build the search URL")
             throw LyricsError.invalidSource
         }
 
@@ -670,14 +670,14 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
                 if let ttml = Self.extractTtml(from: json, language: context.language) {
                     return ttml
                 }
-                writeDebugLog(
+                writeDetailedLog(
                     "[AMTTML] no ttml with \(variant.name)=\(variant.value) — trying the next form"
                 )
             } catch let error as LyricsError {
                 switch error {
                 case .invalidSource, .noSuchSong:
                     // 400（写法不被接受）或 404（该区没有这首）—— 换下一种写法再试。
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[AMTTML] \(variant.name)=\(variant.value) failed (\(error)) — trying the next form"
                     )
                     continue
@@ -687,7 +687,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
             }
         }
 
-        writeDebugLog("[AMTTML] Apple returned no lyrics ttml for song \(songId) — noSuchSong")
+        writeDetailedLog("[AMTTML] Apple returned no lyrics ttml for song \(songId) — noSuchSong")
         throw LyricsError.noSuchSong
     }
 
@@ -713,7 +713,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
                 guard let attributes = entry["attributes"] as? [String: Any],
                       let ttml = pickTtml(from: attributes, language: language) else { continue }
 
-                writeDebugLog("[AMTTML] using \(key) TTML (\(ttml.count) char)")
+                writeDetailedLog("[AMTTML] using \(key) TTML (\(ttml.count) char)")
                 return ttml
             }
         }
@@ -738,7 +738,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
         // ① 精确语言 → ② 前缀互相包含（`zh-Hans-CN` ↔ `zh-Hans`）→ ③ 字典序第一个非空。
         // ③ 必须有确定顺序：字典本身无序，直接取 `values.first` 会让同一首歌两次拿到不同语言。
         if let exact = map[language], !exact.isEmpty {
-            writeDebugLog("[AMTTML] ttmlLocalizations exact locale \(language)")
+            writeDetailedLog("[AMTTML] ttmlLocalizations exact locale \(language)")
             return exact
         }
 
@@ -750,12 +750,12 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
                 return candidate.hasPrefix(lowered) || lowered.hasPrefix(candidate)
             }),
            !matched.value.isEmpty {
-            writeDebugLog("[AMTTML] ttmlLocalizations prefix locale \(matched.key)")
+            writeDetailedLog("[AMTTML] ttmlLocalizations prefix locale \(matched.key)")
             return matched.value
         }
 
         if let fallback = map.sorted(by: { $0.key < $1.key }).first(where: { !$0.value.isEmpty }) {
-            writeDebugLog("[AMTTML] ttmlLocalizations fallback locale \(fallback.key)")
+            writeDetailedLog("[AMTTML] ttmlLocalizations fallback locale \(fallback.key)")
             return fallback.value
         }
 
@@ -793,7 +793,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
 
         for attempt in 0..<Self.maxAttempts {
             if attempt > 0 {
-                writeDebugLog("[AMTTML] retrying in \(Self.retryDelay)s (attempt \(attempt + 1)/\(Self.maxAttempts))")
+                writeDetailedLog("[AMTTML] retrying in \(Self.retryDelay)s (attempt \(attempt + 1)/\(Self.maxAttempts))")
                 Thread.sleep(forTimeInterval: Self.retryDelay)
             }
 
@@ -803,14 +803,14 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
             case .fatal(let error):
                 throw error
             case .retryable(let reason, let cause):
-                writeDebugLog(
+                writeDetailedLog(
                     "[AMTTML] \(label) attempt \(attempt + 1)/\(Self.maxAttempts) failed: \(reason)"
                 )
                 lastError = cause
             }
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[AMTTML] \(label) — giving up after \(Self.maxAttempts) attempts"
                 + " (service-side problem, not \"no lyrics\")"
         )
@@ -843,17 +843,17 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
 
         if semaphore.wait(timeout: .now() + 20) == .timedOut {
             task.cancel()
-            writeDebugLog("[AMTTML] request timed out for \(label)")
+            writeDetailedLog("[AMTTML] request timed out for \(label)")
             return .retryable(reason: "timeout", cause: .unknownError)
         }
 
         if let responseError {
-            writeDebugLog("[AMTTML] network error for \(label): \(responseError)")
+            writeDetailedLog("[AMTTML] network error for \(label): \(responseError)")
             return .retryable(reason: "network", cause: .unknownError)
         }
 
         guard let data = responseData else {
-            writeDebugLog("[AMTTML] empty response body for \(label)")
+            writeDetailedLog("[AMTTML] empty response body for \(label)")
             return .retryable(reason: "empty body", cause: .unknownError)
         }
 
@@ -866,25 +866,25 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
             // 注意：**未登录**时苹果对歌词资源也回 404（它不告诉你"这是权限问题"）。
             // 这里不把它当令牌错误 —— 令牌缺失在入口就挡掉了，走到这条 404 的多半是
             // 该区确实没有这首歌 / 没有歌词。
-            writeDebugLog("[AMTTML] 404 for \(label)")
+            writeDetailedLog("[AMTTML] 404 for \(label)")
             return .fatal(.noSuchSong)
         case 401, 403:
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMTTML] \(statusCode) for \(label) — media-user-token rejected or expired"
             )
             return .fatal(.invalidAppleMusicToken)
         case 400:
-            writeDebugLog("[AMTTML] 400 Bad Request for \(label): \(response.bodyPreview)")
+            writeDetailedLog("[AMTTML] 400 Bad Request for \(label): \(response.bodyPreview)")
             return .fatal(.invalidSource)
         case 429:
-            writeDebugLog("[AMTTML] 429 rate limited on \(label)")
+            writeDetailedLog("[AMTTML] 429 rate limited on \(label)")
             return .retryable(reason: "429 rate limited", cause: .unknownError)
         default:
             if (500...599).contains(statusCode) {
-                writeDebugLog("[AMTTML] \(statusCode) server error for \(label): \(response.bodyPreview)")
+                writeDetailedLog("[AMTTML] \(statusCode) server error for \(label): \(response.bodyPreview)")
                 return .retryable(reason: "\(statusCode) server error", cause: .unknownError)
             }
-            writeDebugLog("[AMTTML] unexpected status \(statusCode) for \(label): \(response.bodyPreview)")
+            writeDetailedLog("[AMTTML] unexpected status \(statusCode) for \(label): \(response.bodyPreview)")
             return .fatal(.unknownError)
         }
     }
@@ -893,7 +893,7 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
     /// 那边 403 = 令牌坏了，而这里 403 只可能是苹果的机器人防护/地区跳转。
     private func fetchText(_ urlString: String, label: String) throws -> String {
         guard let url = URL(string: urlString) else {
-            writeDebugLog("[AMTTML] bad URL for \(label): \(urlString)")
+            writeDetailedLog("[AMTTML] bad URL for \(label): \(urlString)")
             throw LyricsError.invalidSource
         }
 
@@ -921,30 +921,30 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
 
         if semaphore.wait(timeout: .now() + 20) == .timedOut {
             task.cancel()
-            writeDebugLog("[AMTTML] \(label) timed out")
+            writeDetailedLog("[AMTTML] \(label) timed out")
             throw LyricsError.unknownError
         }
         if let responseError {
-            writeDebugLog("[AMTTML] \(label) network error: \(responseError)")
+            writeDetailedLog("[AMTTML] \(label) network error: \(responseError)")
             throw LyricsError.unknownError
         }
         guard let data = responseData else {
-            writeDebugLog("[AMTTML] \(label) returned nothing")
+            writeDetailedLog("[AMTTML] \(label) returned nothing")
             throw LyricsError.unknownError
         }
         guard statusCode == 200 else {
-            writeDebugLog("[AMTTML] \(label) HTTP \(statusCode)")
+            writeDetailedLog("[AMTTML] \(label) HTTP \(statusCode)")
             throw LyricsError.unknownError
         }
 
-        writeDebugLog("[AMTTML] \(label) -> \(data.count) bytes")
+        writeDetailedLog("[AMTTML] \(label) -> \(data.count) bytes")
         return String(data: data, encoding: .utf8) ?? ""
     }
 
     private func jsonObject(_ response: RawResponse, label: String) throws -> [String: Any] {
         guard let raw = try? JSONSerialization.jsonObject(with: response.data),
               let object = raw as? [String: Any] else {
-            writeDebugLog("[AMTTML] \(label) did not decode as JSON: \(response.bodyPreview)")
+            writeDetailedLog("[AMTTML] \(label) did not decode as JSON: \(response.bodyPreview)")
             throw LyricsError.decodingError
         }
         return object
@@ -990,12 +990,12 @@ final class AppleMusicOfficialTtmlLyricsRepository: LyricsRepository {
     private func logSummary(parsed: AmllTtmlResult, dto: LyricsDto) {
         let wordLines = dto.lines.filter { ($0.words?.count ?? 0) >= 2 }.count
         let translationCount = dto.translation?.lines.filter { !$0.isEmpty }.count ?? 0
-        writeDebugLog(
+        writeDetailedLog(
             "[AMTTML] \(dto.lines.count) line(s), \(wordLines) word-level, "
                 + "\(translationCount) translated, lang=\(dto.languageCode ?? parsed.language ?? "?")"
         )
         if let declared = parsed.declaredDurationMs, let lastEnd = parsed.lastLineEndMs {
-            writeDebugLog(
+            writeDetailedLog(
                 "[AMTTML] declared body dur \(declared)ms, last line end \(lastEnd)ms"
                     + " (neither is the audio length)"
             )

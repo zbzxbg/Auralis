@@ -66,7 +66,7 @@ enum ArtistLogoSource {
             currentImage = image
             headerView.setTitleLogo(image)
             if let image {
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] using Apple Music's logo for \(name)"
                         + " (\(Int(image.size.width))×\(Int(image.size.height)))"
                 )
@@ -92,7 +92,7 @@ enum ArtistLogoSource {
         }
 
         guard let token = try? AppleMusicOfficialTtmlLyricsRepository.webDeveloperToken() else {
-            writeDebugLog("[\(logTag)] no Apple Music token — keeping Spotify's name")
+            writeDetailedLog("[\(logTag)] no Apple Music token — keeping Spotify's name")
             return nil
         }
 

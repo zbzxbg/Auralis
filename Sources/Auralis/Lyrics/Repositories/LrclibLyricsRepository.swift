@@ -94,7 +94,7 @@ private class LrclibTLSDelegate: NSObject, URLSessionTaskDelegate {
         if SecTrustEvaluateWithError(freshTrust, &error) {
             completionHandler(.useCredential, URLCredential(trust: freshTrust))
         } else {
-            writeDebugLog("[LRCLIB] TLS validation failed for \(expectedHost): \(String(describing: error))")
+            writeDetailedLog("[LRCLIB] TLS validation failed for \(expectedHost): \(String(describing: error))")
             completionHandler(.cancelAuthenticationChallenge, nil)
         }
     }
@@ -173,7 +173,7 @@ class LrclibLyricsRepository: LyricsRepository {
         }
         
         guard let url = URL(string: stringUrl) else {
-            writeDebugLog("[LRCLIB] Bad URL: \(stringUrl)")
+            writeDetailedLog("[LRCLIB] Bad URL: \(stringUrl)")
             throw LyricsError.decodingError
         }
 
@@ -205,9 +205,13 @@ class LrclibLyricsRepository: LyricsRepository {
         task.resume()
         semaphore.wait()
 
-        if error != nil, request.url != url {
+        if let error, request.url != url {
             // 直连失败 ⇒ 用原域名再试一次（有些网络反过来：只认域名不认裸 IP）。
-            writeDebugLog("[LRCLIB] IPv4-direct attempt failed (\(error!)), retrying via hostname")
+            let nsError = error as NSError
+            writeDetailedLog(
+                "[LRCLIB] IPv4-direct attempt failed (\(nsError.domain) \(nsError.code):"
+                    + " \(nsError.localizedDescription)), retrying via hostname"
+            )
 
             let fallbackSemaphore = DispatchSemaphore(value: 0)
             let fallbackRequest = URLRequest(url: url)
@@ -224,21 +228,21 @@ class LrclibLyricsRepository: LyricsRepository {
         }
 
         if let error = error {
-            writeDebugLog("[LRCLIB] Request error for \(stringUrl): \(error)")
+            writeDetailedLog("[LRCLIB] Request error for \(stringUrl): \(error)")
             throw error
         }
 
         if statusCode == 429 {
-            writeDebugLog("[LRCLIB] \(stringUrl) rate limited (HTTP 429)")
+            writeDetailedLog("[LRCLIB] \(stringUrl) rate limited (HTTP 429)")
             throw LyricsRequestLimitError()
         }
 
         guard let data else {
-            writeDebugLog("[LRCLIB] No data returned for \(stringUrl)")
+            writeDetailedLog("[LRCLIB] No data returned for \(stringUrl)")
             throw LyricsError.decodingError
         }
 
-        writeDebugLog("[LRCLIB] \(stringUrl) -> \(data.count) bytes")
+        writeDetailedLog("[LRCLIB] \(stringUrl) -> \(data.count) bytes")
         return data
     }
     
@@ -261,7 +265,7 @@ class LrclibLyricsRepository: LyricsRepository {
         } catch {
             // 只报 decodingError 看不出是"没这首歌"还是"回了个 HTML/错误页" ⇒ 带上响应体。
             let body = String(data: data, encoding: .utf8) ?? "<non-utf8>"
-            writeDebugLog("[LRCLIB] Decode error for \(trackName)/\(artistName): \(error). Body: \(body.prefix(300))")
+            writeDetailedLog("[LRCLIB] Decode error for \(trackName)/\(artistName): \(error). Body: \(body.prefix(300))")
             throw error
         }
     }
@@ -290,7 +294,7 @@ class LrclibLyricsRepository: LyricsRepository {
                 sawRecord = true
 
                 guard recordMatchesQuery(song, query: query) else {
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[LRCLIB] Record for \"\(attemptTitle)\" failed verification"
                             + " (record: \"\(song.name)\" / \(song.artistName ?? "?")) — treating as a miss"
                     )
@@ -305,7 +309,7 @@ class LrclibLyricsRepository: LyricsRepository {
             }
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[LRCLIB] No record verified for \"\(query.title)\" - \(query.primaryArtist)"
                 + (sawRecord ? " (records were returned, none matched)" : " (nothing returned)")
         )
@@ -379,7 +383,7 @@ class LrclibLyricsRepository: LyricsRepository {
 
         // 不到一半的行配上了 ⇒ 不采用（整首退回行级），不拿半份逐词去猜。
         guard pairs.count * 2 >= timedLines.count else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[LRCLIB] Lyricsfile paired only \(pairs.count)/\(timedLines.count) line(s)"
                     + " — not adopting word timings"
             )
@@ -425,7 +429,7 @@ class LrclibLyricsRepository: LyricsRepository {
         }
 
         guard result.contains(where: { !$0.isEmpty }) else { return nil }
-        writeDebugLog(
+        writeDetailedLog(
             "[LRCLIB] Lyricsfile word timings adopted — \(pairs.count)/\(timedLines.count) line(s) paired"
         )
         return result
@@ -471,11 +475,11 @@ class LrclibLyricsRepository: LyricsRepository {
     }
 
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
-        writeDebugLog("[LRCLIB] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
+        writeDetailedLog("[LRCLIB] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
         let song = try getRecord(query)
 
         if song.instrumental {
-            writeDebugLog("[LRCLIB] Instrumental — returning empty lyrics")
+            writeDetailedLog("[LRCLIB] Instrumental — returning empty lyrics")
             return LyricsDto(
                 lines: [],
                 timeSynced: false,
@@ -504,7 +508,7 @@ class LrclibLyricsRepository: LyricsRepository {
                     }
                 }
 
-                writeDebugLog("[LRCLIB] Synced lyrics — \(mapped.count) line(s)")
+                writeDetailedLog("[LRCLIB] Synced lyrics — \(mapped.count) line(s)")
                 return LyricsDto(
                     lines: mapped,
                     timeSynced: true,
@@ -528,7 +532,7 @@ class LrclibLyricsRepository: LyricsRepository {
             throw LyricsError.noSuchSong
         }
 
-        writeDebugLog("[LRCLIB] Plain lyrics — \(lines.count) line(s)")
+        writeDetailedLog("[LRCLIB] Plain lyrics — \(lines.count) line(s)")
         return LyricsDto(
             lines: lines.map { content in LyricsLineDto(content: content) },
             timeSynced: false,

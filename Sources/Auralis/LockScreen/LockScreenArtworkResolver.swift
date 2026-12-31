@@ -232,7 +232,7 @@ final class LockScreenArtworkResolver {
         lock.unlock()
         guard shouldWarm else { return }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] warming — \(aspect.rawValue), \"\(title)\""
         )
         Task { [weak self] in
@@ -316,7 +316,7 @@ final class LockScreenArtworkResolver {
                 AnimatedArtworkCache.trimIfNeeded()
 
                 let bytes = (try? stored.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(LockScreenArtwork.logTag)] \(asset.source.rawValue) ready —"
                         + " \(aspect.rawValue), \(bytes / 1024) KB,"
                         + " asked \(Int(size.width))x\(Int(size.height)), \"\(title)\""
@@ -324,7 +324,7 @@ final class LockScreenArtworkResolver {
                 return stored
             } catch {
                 try? FileManager.default.removeItem(at: temporary)
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(LockScreenArtwork.logTag)] \(asset.source.rawValue) failed —"
                         + " \(aspect.rawValue), \(error.localizedDescription)"
                 )
@@ -379,7 +379,7 @@ final class LockScreenArtworkResolver {
             }
         }
         guard let url else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(LockScreenArtwork.logTag)] cover loop unavailable (low power or generator failure) —"
                     + " \(aspect.rawValue), \"\(title)\""
             )
@@ -394,14 +394,14 @@ final class LockScreenArtworkResolver {
 
             let bytes = (try? stored.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             let seconds = String(format: "%.1f", Date().timeIntervalSince(started))
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(LockScreenArtwork.logTag)] generated cover \(style.tag) ready —"
                     + " \(aspect.rawValue), \(bytes / 1024) KB in \(seconds)s,"
                     + " asked \(Int(size.width))x\(Int(size.height)), \"\(title)\""
             )
             return stored
         } catch {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(LockScreenArtwork.logTag)] generated cover failed —"
                     + " \(aspect.rawValue), \(error.localizedDescription)"
             )
@@ -506,7 +506,7 @@ final class LockScreenArtworkResolver {
             // 本地文件：封面就在文件里（`local_file_path` 指向的那一份），不走 CDN。
             if let local = await self.localCoverImage(title: title) {
                 self.keepStill(local, title: title, artist: artist)
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(LockScreenArtwork.logTag)] cover still from the local file —"
                         + " \(Int(local.size.width))x\(Int(local.size.height)), \"\(title)\""
                 )
@@ -538,7 +538,7 @@ final class LockScreenArtworkResolver {
             }
 
             self.keepStill(image, title: title, artist: artist)
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(LockScreenArtwork.logTag)] cover still from track metadata —"
                     + " \(Int(image.size.width))x\(Int(image.size.height)), \"\(title)\""
             )
@@ -565,7 +565,7 @@ final class LockScreenArtworkResolver {
         lock.unlock()
 
         guard first else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] no cover still for \"\(title)\" —"
                 + " the animated keys stay out; the lock screen keeps Spotify's own artwork"
         )
@@ -682,7 +682,7 @@ final class LockScreenArtworkResolver {
         lock.unlock()
 
         if !found {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(LockScreenArtwork.logTag)] sources miss for \"\(title)\" —"
                     + " retrying in \(Int(Self.transientMissRetryInterval))s"
             )
@@ -731,7 +731,7 @@ final class LockScreenArtworkResolver {
         )
 
         // 这一首三条源各找到了什么，一行看完 —— 落在 Fill 上时就是"为什么看起来只有封面"。
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] sources — canvas \(canvas == nil ? "none" : "yes"),"
                 + " apple square \(apple.square == nil ? "none" : "yes")"
                 + " / tall \(apple.tall == nil ? "none" : "yes"), \"\(title)\""
@@ -778,7 +778,7 @@ final class LockScreenArtworkResolver {
         lock.unlock()
 
         guard first else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] Canvas skipped — the player exposes no track metadata;"
                 + " Apple Music still applies"
         )
@@ -793,7 +793,7 @@ final class LockScreenArtworkResolver {
         lock.unlock()
 
         guard first else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] no clip for \"\(title)\" —"
                 + " the lock screen keeps the still cover"
         )

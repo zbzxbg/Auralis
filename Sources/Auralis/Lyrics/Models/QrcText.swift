@@ -99,7 +99,7 @@ enum QrcText {
                 $0.content, title: tags.title, artist: tags.artist
             )
         }) {
-            writeDebugLog("[QQ Music] dropped the title/artist header line — \(header.content)")
+            writeDetailedLog("[QQ Music] dropped the title/artist header line — \(header.content)")
         }
         let kept = all.filter {
             !LyricsCreditLine.isCreditLine($0.content)

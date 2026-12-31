@@ -127,7 +127,7 @@ extension NowPlayingIOS27 {
                 return "\(NSStringFromClass(type(of: view)))"
                     + " \(Int(view.bounds.width))×\(Int(view.bounds.height))"
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] landscape rows — title \(name(landscapeTitleRow)),"
                     + " progress \(name(landscapeProgressRow)),"
                     + " transport \(name(landscapeTransportRow));"
@@ -255,7 +255,7 @@ extension NowPlayingIOS27 {
             if let parent = owner.parent {
                 if !didLogLandscapeHierarchy {
                     didLogLandscapeHierarchy = true
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[\(logTag)] landscape rows — \(NSStringFromClass(type(of: node))) owns"
                             + " \(NSStringFromClass(type(of: owner))), whose parent is"
                             + " \(NSStringFromClass(type(of: parent))) — not detaching this row"
@@ -267,7 +267,7 @@ extension NowPlayingIOS27 {
             owner.didMove(toParent: host)
             if !didLogLandscapeHierarchy {
                 didLogLandscapeHierarchy = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] landscape rows — adopted \(NSStringFromClass(type(of: owner)))"
                         + " under the page's controller before detaching"
                 )

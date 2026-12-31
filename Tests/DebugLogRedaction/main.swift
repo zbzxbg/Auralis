@@ -54,6 +54,13 @@ require(
     !regionQuery.contains("region=jp") && !regionQuery.contains("zh-Hans_JP"),
     "region/locale must be redacted, got: \(regionQuery)"
 )
+let languageQuery = DebugLogSanitizer.sanitize(
+    "[Musixmatch] request /ws/1.1/macro.subtitles.get?q_track=<redacted>&selected_language=zh&subtitle_format=mxm"
+)
+require(
+    !languageQuery.contains("selected_language=zh") && languageQuery.contains("selected_language=<redacted>"),
+    "the chosen lyrics language must be redacted, got: \(languageQuery)"
+)
 
 // 出口 IP：GitHub 403 的响应体会原样整段进日志（`[GitHub] ⚠️ … 403 {"message":"API rate
 // limit exceeded for <ip>. …"}`）。那个地址把用户定位到一个网络出口，而"被限流"这件事
@@ -85,6 +92,17 @@ require(
 require(
     !DebugLogSanitizer.sanitize("GET spotify:user:someuser/x").contains("someuser"),
     "spotify:user id must be redacted"
+)
+let accountPath = "[TokenCapture] len=440 dots=0 token#2 from "
+    + "https://spclient.wg.spotify.com/identity/v3/user/username/opaqueAccount42"
+let accountSafe = DebugLogSanitizer.sanitize(accountPath)
+require(
+    !accountSafe.contains("opaqueAccount42"),
+    "the opaque username path segment must be redacted, got: \(accountSafe)"
+)
+require(
+    accountSafe.contains("/identity/v3/user/username/<redacted>"),
+    "the username path should keep its shape, got: \(accountSafe)"
 )
 
 // ── ③ URL：只留 scheme+host+path ────────────────────────────────────────────
@@ -245,6 +263,82 @@ let firstAliasUses = shared.components(separatedBy: "spotify:track:t1").count - 
 require(
     firstAliasUses >= 2,
     "the same track id appeared twice in the sample and must map to one alias, got \(firstAliasUses)"
+)
+
+// ── ⑨ 各功能自己的句式：曲名 / 艺人 / 裸 id 也必须按同一套规则处理 ──────────
+
+let featureLines = """
+[2027-01-01 03:42:00 +0900] [TokenCapture] len=440 dots=0 token#2 from https://spclient.wg.spotify.com/identity/v3/user/username/opaqueAccount42
+[2027-01-01 03:42:00 +0900] [LockLyrics] track "Night Window"
+[2027-01-01 03:42:00 +0900] [LockArt] warming — tall, "Night Window"
+[2027-01-01 03:42:00 +0900] [AMLL] fuzzy search "Night Window" → 0 candidate(s)
+[2027-01-01 03:42:00 +0900] [KuGou] song search "Night Window": 1 playable match(es)
+[2027-01-01 03:42:00 +0900] [KuGou] dropped the title/artist header line — Night Window - Paper Artist
+[2027-01-01 03:42:00 +0900] [KuGou] "Night Window" — Paper Artist: no usable lyrics
+[2027-01-01 03:42:00 +0900] [KuGou] lyrics 551870060 gave 35 line(s), credit NightContributor
+[2027-01-01 03:42:00 +0900] [QQMusic] searching "Night Window" — Paper Artist
+[2027-01-01 03:42:00 +0900] [QQ Music] dropped the title/artist header line — Night Window - Paper Artist
+[2027-01-01 03:42:00 +0900] [QQMusic] song 643651131 — asking for its lyric
+[2027-01-01 03:42:00 +0900] [LRC] "Night Window" — Paper Artist: 1/5 passed, picking USUYG1734433
+[2027-01-01 03:42:00 +0900] [LRC] USUYG1734433: 18 line(s)
+[2027-01-01 03:42:00 +0900] [Meanings] Night Window — Paper Artist: no Genius song match
+[2027-01-01 03:42:00 +0900] [NetEase] credits — lyricUser=NightUser, transUser=OtherUser → 2 contributor(s)
+[2027-01-01 03:42:00 +0900] [EntityMotion] subject → album|Night Window|Paper Artist
+[2027-01-01 03:42:00 +0900] [EntityMotion] skipped "album|Night Window|Paper Artist" — no catalog match in us
+[2027-01-01 03:42:00 +0900] [MotionCover] skipped "Night Window" — no Apple Music editorial video
+[2027-01-01 03:42:00 +0900] [Release] spotify — "Paper Artist": matched artist id 66icuwRNOsZJv6UCTsP0KH, asking for its albums
+[2027-01-01 03:42:00 +0900] [Release] spotify — "Paper Artist": picked Secret Album / spotify:album:00C345qa1C9et1uiN0yP1I (2 track(s)) through the album search
+[2027-01-01 03:42:00 +0900] [Release] spotify — "Paper Artist": card shows "Secret Album" (2026年8月22日)
+[2027-01-01 03:42:00 +0900] [EntityPageHeader] album page — title "Night Window", artist "Paper Artist", kind "EP"
+[2027-01-01 03:42:00 +0900] [EntityPageHeader] about-artist captured on sight — Paper Artist, 270 char
+[2027-01-01 03:42:00 +0900] [ArtistBio] sheet — name Paper Artist, source 0 (自动), native text 270 char
+[2027-01-01 03:42:00 +0900] [ArtistConcerts] Paper Artist: no Songkick artist id on the search page
+[2027-01-01 03:42:00 +0900] [Musixmatch] request /ws/1.1/macro.subtitles.get?track_spotify_id=SameTrackId0000000001&q_track=<redacted>
+[2027-01-01 03:42:00 +0900] [ISRC] SameTrackId0000000001: lookup failed, status 404, -
+[2027-01-01 03:42:00 +0900] [Lyrics] track changed (SameTrackId0000000001) — clearing word-by-word layer
+[2027-01-01 03:42:00 +0900] [PlayerMenu] copied Spotify track ID SameTrackId0000000001
+[2027-01-01 03:42:00 +0900] [LyricsOffset] player menu: row(s) attached (4) — SomeTableView 414×442, Musixmatch, SameTrackId0000000001, speed row true, copy ID row true
+[2027-01-01 03:42:00 +0900] [Lyrics] Track "Night Window" - Paper Artist (id SameTrackId0000000001)
+"""
+
+let sharedFeatures = DebugLogSanitizer.redactForSharing(DebugLogSanitizer.sanitize(featureLines))
+
+for secret in [
+    "Night Window", "Paper Artist", "NightContributor", "NightUser", "OtherUser",
+    "Secret Album", "opaqueAccount42", "USUYG1734433", "551870060", "643651131",
+    "66icuwRNOsZJv6UCTsP0KH", "SameTrackId0000000001",
+] {
+    require(!sharedFeatures.contains(secret), "shared log still leaks \(secret)")
+}
+require(
+    sharedFeatures.contains("[KuGou] song search \"<redacted>\": 1 playable match(es)"),
+    "tag-specific title redaction must keep the technical tail"
+)
+require(
+    sharedFeatures.contains("[LockArt] warming — tall, \"<redacted>\""),
+    "LockArt title must be replaced in place"
+)
+require(
+    sharedFeatures.contains("[Release] spotify — \"<redacted>\": matched artist id ar1, asking for its albums"),
+    "Release artist name and id must be redacted / aliased"
+)
+require(
+    sharedFeatures.contains("picked <album> / spotify:album:al1"),
+    "the release album name must be redacted while the album alias survives"
+)
+require(
+    sharedFeatures.contains("track_spotify_id=t1")
+        && sharedFeatures.contains("[Lyrics] Track \"<title>\" - <artist> (id <redacted>)"),
+    "bare ids in feature logs must map to the same alias as the shared track"
+)
+require(
+    sharedFeatures.contains("lyricUser=<redacted>, transUser=<redacted> → 2 contributor(s)"),
+    "third-party lyric contributor names must be redacted"
+)
+require(
+    sharedFeatures.contains("[LRC] \"<redacted>\" — <artist>: 1/5 passed, picking <id>")
+        && sharedFeatures.contains("[LRC] <id>: 18 line(s)"),
+    "LRC candidate title, artist and provider id must be redacted"
 )
 
 print("Debug log redaction tests passed")

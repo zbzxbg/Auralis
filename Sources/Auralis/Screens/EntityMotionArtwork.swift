@@ -177,7 +177,7 @@ enum EntityMotionArtwork {
             pendingSubject = nil
             pendingTicks = 0
             // 换页 / 换主体：先把上一位的拆掉，再解析这一位（同一个主体只解析一次）。
-            writeDebugLog("[\(logTag)] subject → \(identity)")
+            writeDetailedLog("[\(logTag)] subject → \(identity)")
             teardownPlayer()
             readyVideo = nil
             readyFieldColour = nil
@@ -319,7 +319,7 @@ enum EntityMotionArtwork {
             }
         }
 
-        writeDebugLog("[\(logTag)] playing \(video.lastPathComponent) in \(type(of: host))")
+        writeDetailedLog("[\(logTag)] playing \(video.lastPathComponent) in \(type(of: host))")
         return view
     }
 
@@ -406,7 +406,7 @@ enum EntityMotionArtwork {
         if view.isUserInteractionEnabled { view.isUserInteractionEnabled = false }
         if wasHidden, unconcealLogCount < 3 {
             unconcealLogCount += 1
-            writeDebugLog("[\(logTag)] the header pass had hidden the motion layer — shown again")
+            writeDetailedLog("[\(logTag)] the header pass had hidden the motion layer — shown again")
         }
         // 播放层不在窗口上（宿主正被换掉 / 页头在重排），或者这一条 item 根本放不出来：
         // 这一拍什么都画不出来，静态照片必须回来垫着 —— 否则那段过渡就是一块空底色。
@@ -453,7 +453,7 @@ enum EntityMotionArtwork {
                         readyFieldColour = match.fieldColourHex.flatMap { hex in UIColor(hexString: hex) }
                         resolveTask = nil
                         let colourNote = match.fieldColourHex.map { ", field colour #\($0)" } ?? ""
-                        writeDebugLog(
+                        writeDetailedLog(
                             "[\(logTag)] ready — \(match.kind) \(match.entityID),"
                                 + " \(max(1, byteSize(local) / 1024)) KB,"
                                 + " \(match.logDescription)"
@@ -473,7 +473,7 @@ enum EntityMotionArtwork {
                     if failedSubjects.count > 64 { failedSubjects.removeAll() }
                     readyFieldColour = nil
                     resolveTask = nil
-                    writeDebugLog("[\(logTag)] skipped \"\(identity)\" — \(message)")
+                    writeDetailedLog("[\(logTag)] skipped \"\(identity)\" — \(message)")
                 }
             }
         }
@@ -634,7 +634,7 @@ enum EntityMotionArtwork {
             guard let editorial = attributes["editorialVideo"] as? [String: Any],
                   let variant = firstVariant(in: editorial, keys: albumKeys) else { continue }
 
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] album matched — \"\(found)\" by \"\(foundArtist)\""
                     + " (album \(id), \(storefront))"
             )

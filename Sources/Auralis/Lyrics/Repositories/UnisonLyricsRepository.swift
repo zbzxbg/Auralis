@@ -38,7 +38,7 @@ final class UnisonLyricsRepository: LyricsRepository {
         let title = query.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let artist = query.primaryArtist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, !artist.isEmpty else {
-            writeDebugLog("[Unison] search skipped — empty title or artist")
+            writeDetailedLog("[Unison] search skipped — empty title or artist")
             throw LyricsError.noSuchSong
         }
 
@@ -49,29 +49,29 @@ final class UnisonLyricsRepository: LyricsRepository {
         if data == nil {
             let lead = Self.leadArtist(artist)
             if lead != artist, let retryURL = Self.searchURL(title: title, artist: lead, query: query) {
-                writeDebugLog("[Unison] retrying with lead artist \"\(lead)\"")
+                writeDetailedLog("[Unison] retrying with lead artist \"\(lead)\"")
                 data = Self.fetchData(retryURL, title: title, artist: lead)
             }
         }
         guard let data else { throw LyricsError.noSuchSong }
 
         if let served = data["song"] as? String, !Self.titlesAgree(served, title) {
-            writeDebugLog("[Unison] rejected \"\(served)\" for requested \"\(title)\"")
+            writeDetailedLog("[Unison] rejected \"\(served)\" for requested \"\(title)\"")
             throw LyricsError.noSuchSong
         }
 
         guard let ttml = data["lyrics"] as? String, !ttml.isEmpty else {
-            writeDebugLog("[Unison] \"\(title)\": response carried no lyric body")
+            writeDetailedLog("[Unison] \"\(title)\": response carried no lyric body")
             throw LyricsError.noSuchSong
         }
 
         guard var dto = Self.makeDto(fromTTML: ttml) else {
-            writeDebugLog("[Unison] \"\(title)\": TTML would not parse into lines")
+            writeDetailedLog("[Unison] \"\(title)\": TTML would not parse into lines")
             throw LyricsError.noSuchSong
         }
         Self.applyAttribution(to: &dto, from: data)
 
-        writeDebugLog(
+        writeDetailedLog(
             "[Unison] \"\(title)\" — \(artist): \(dto.lines.count) line(s), \(Self.describe(data))"
         )
         return dto
@@ -110,19 +110,19 @@ final class UnisonLyricsRepository: LyricsRepository {
         guard let payload = LyricsSourceHTTP.getJSON(url, tag: "Unison") else { return nil }
 
         guard let envelope = payload as? [String: Any] else {
-            writeDebugLog("[Unison] \"\(title)\": response was not an object")
+            writeDetailedLog("[Unison] \"\(title)\": response was not an object")
             return nil
         }
 
         guard isSuccess(envelope["success"]), let data = envelope["data"] as? [String: Any] else {
             let code = envelope["code"] as? String ?? "no code"
-            writeDebugLog("[Unison] \"\(title)\" — \(artist): no match (\(code))")
+            writeDetailedLog("[Unison] \"\(title)\" — \(artist): no match (\(code))")
             return nil
         }
 
         let format = data["format"] as? String ?? "unknown"
         guard format == "ttml" else {
-            writeDebugLog("[Unison] \"\(title)\": came back as \(format), not ttml — skipping")
+            writeDetailedLog("[Unison] \"\(title)\": came back as \(format), not ttml — skipping")
             return nil
         }
 

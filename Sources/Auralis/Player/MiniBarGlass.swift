@@ -97,13 +97,14 @@ enum MiniBarGlassPlate {
         if hidden {
             dockHiddenRequested = true
             if let host = lastHost ?? lastContent?.superview {
-                armDockHide(on: host, animated: animated && !UIAccessibility.isReduceMotionEnabled)
+                // 透明度淡入淡出在「减少动态效果」下也保留；位移由 dock 的动画自己省略。
+                armDockHide(on: host, animated: animated)
             }
         } else {
             guard dockHiddenRequested || dockHiddenHost != nil else { return }
             dockHiddenRequested = false
             if let host = dockHiddenHost, let saved = dockSavedHostAlpha {
-                if animated, !UIAccessibility.isReduceMotionEnabled {
+                if animated {
                     UIView.animate(
                         withDuration: DockCollapseMetrics.fadeDuration,
                         delay: .zero,

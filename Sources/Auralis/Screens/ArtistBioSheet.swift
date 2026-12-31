@@ -70,7 +70,7 @@ final class ArtistBioSheet: UIView {
             currentHost = host
         } else {
             window.addSubview(sheet)
-            writeDebugLog(
+            writeDetailedLog(
                 "[ArtistBio] no view controller to host the sheet — fell back to the window"
                     + " (system Translate stays suppressed there)"
             )
@@ -159,7 +159,7 @@ final class ArtistBioSheet: UIView {
     static func reportForwardedTranslate(_ view: UIView) {
         guard !didReportForwardedTranslate, isInsideSheet(view) else { return }
         didReportForwardedTranslate = true
-        writeDebugLog(
+        writeDetailedLog(
             "[ArtistBio] Translate forwarded to UIKit from the bio sheet"
                 + " (it now has a host view controller) — if the app still crashes here,"
                 + " the missing view controller was not the cause"
@@ -183,7 +183,7 @@ final class ArtistBioSheet: UIView {
             node = current.superview
             level += 1
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[ArtistBio] suppressed Translate — the sheet is on the window, so it has no view"
                 + " controller to present the system translation UI from"
                 + " (UIKit asserts in -[UITextInputController _translate:]);"
@@ -268,7 +268,7 @@ final class ArtistBioSheet: UIView {
         card.addSubview(bodyView)
 
         let source = UserDefaults.artistBioSource
-        writeDebugLog(
+        writeDetailedLog(
             "[ArtistBio] sheet — name \(name.isEmpty ? "MISSING" : name)"
                 + ", source \(source.rawValue) (\(source)), native text "
                 + (text.map { "\($0.count) char" } ?? "none")
@@ -376,7 +376,7 @@ final class ArtistBioSheet: UIView {
     @objc private func wikipediaTapped() {
         guard let wikiURL else { return }
         UIApplication.shared.open(wikiURL, options: [:], completionHandler: nil)
-        writeDebugLog("[ArtistBio] wikipedia link opened")
+        writeDetailedLog("[ArtistBio] wikipedia link opened")
     }
 
     /// **社交链接胶囊**（维基 / 推特 / …）：优先用**读到的真链接**直接打开；
@@ -387,18 +387,18 @@ final class ArtistBioSheet: UIView {
         let link = linkRefs[sender.tag]
         if let url = link.url {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
-            writeDebugLog("[ArtistBio] link tapped — \(link.kind) → opened \(url.host ?? "-")")
+            writeDetailedLog("[ArtistBio] link tapped — \(link.kind) → opened \(url.host ?? "-")")
             return
         }
         if let control = link.control {
             let path = auralisFire(control) ?? "NOTHING (no action, no tap recogniser)"
-            writeDebugLog("[ArtistBio] link tapped — \(link.kind) → \(path)")
+            writeDetailedLog("[ArtistBio] link tapped — \(link.kind) → \(path)")
             return
         }
         if link.kind == "wikipedia", let url = Self.wikipediaURL(for: artistName) {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[ArtistBio] link tapped — \(link.kind) (no URL, no control; opened the fallback)"
         )
     }

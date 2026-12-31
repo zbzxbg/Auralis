@@ -86,14 +86,14 @@ enum TabBarDockCollapse {
     ) {
         if !didLogFirstScrollSample {
             didLogFirstScrollSample = true
-            writeDebugLog(
+            writeDetailedLog(
                 "\(logPrefix) first scroll sample from \(NSStringFromClass(type(of: scrollView)))"
                     + " y=\(Int(offset.y)) source=\(source) enabled=\(isCollapseEnabled)"
             )
         }
         if source == .panGesture, !didLogFirstPanSample {
             didLogFirstPanSample = true
-            writeDebugLog(
+            writeDetailedLog(
                 "\(logPrefix) pan sampling from \(NSStringFromClass(type(of: scrollView)))"
                     + " y=\(Int(offset.y)) dragging=\(scrollView.isDragging)"
             )
@@ -268,7 +268,7 @@ enum TabBarDockCollapse {
 
     private static func noteSkip(_ reason: String) {
         guard reportedSkipReasons.insert(reason).inserted else { return }
-        writeDebugLog("\(logPrefix) scroll sample skipped: \(reason)")
+        writeDetailedLog("\(logPrefix) scroll sample skipped: \(reason)")
     }
 
     // MARK: - 观察当前窗口里的滚动视图
@@ -349,7 +349,7 @@ enum TabBarDockCollapse {
             action: #selector(DockScrollPanWatcher.panStateDidChange(_:))
         )
         watches[id] = watch
-        writeDebugLog(
+        writeDetailedLog(
             "\(logPrefix) observing \(NSStringFromClass(type(of: scrollView)))"
                 + " contentSize=\(Int(scrollView.contentSize.width))x\(Int(scrollView.contentSize.height))"
                 + " bounds=\(Int(scrollView.bounds.width))x\(Int(scrollView.bounds.height))"
@@ -389,6 +389,18 @@ enum TabBarDockCollapse {
               host.bounds.height >= DockCollapseMetrics.minMiniBarHeight else { return }
         guard let snapshot = currentSnapshot() else { return }
 
+        let miniFrame = host.convert(host.bounds, to: window)
+        let tabCenters = DockCollapseGeometry.expandedTabCenters(
+            in: anchor,
+            count: DockCollapseMetrics.expandedTabSlotCount
+        )
+        let transition = DockCollapseTransition(
+            homeOrigin: tabCenters.first
+                ?? CGPoint(x: layout.homeButton.midX, y: layout.homeButton.midY),
+            searchOrigin: tabCenters.dropFirst().first
+                ?? CGPoint(x: layout.searchButton.midX, y: layout.searchButton.midY),
+            playerOrigin: miniFrame
+        )
         let view = overlay ?? makeOverlay()
         overlay = view
         view.frame = window.bounds
@@ -398,6 +410,7 @@ enum TabBarDockCollapse {
         }
         view.apply(layout: layout)
         updatePlayer(view, snapshot: snapshot)
+        view.layoutIfNeeded()
 
         collapsed = true
         currentLayout = layout
@@ -405,10 +418,14 @@ enum TabBarDockCollapse {
 
         TabBarSystemGlass.setDockCollapsed(true, animated: animated)
         MiniBarGlassPlate.setDockHidden(true, animated: animated)
-        view.setActive(true, animated: animated)
+        view.setActive(true, animated: animated, transition: transition)
+        let motion = !animated
+            ? "instant"
+            : (UIAccessibility.isReduceMotionEnabled ? "fade" : "morph")
         writeDebugLog(
-            "\(logPrefix) collapsed (\(reason)) — home \(frameText(layout.homeButton))"
+            "\(logPrefix) collapsed (\(reason), motion=\(motion)) — home \(frameText(layout.homeButton))"
                 + " player \(frameText(layout.player)) search \(frameText(layout.searchButton))"
+                + " from mini \(frameText(miniFrame))"
         )
     }
 
@@ -421,7 +438,10 @@ enum TabBarDockCollapse {
         MiniBarGlassPlate.setDockHidden(false, animated: animated)
         overlay?.setActive(false, animated: animated)
         TabBarSystemGlass.setDockCollapsed(false, animated: animated)
-        writeDebugLog("\(logPrefix) expanded (\(reason))")
+        let motion = !animated
+            ? "instant"
+            : (UIAccessibility.isReduceMotionEnabled ? "fade" : "morph")
+        writeDebugLog("\(logPrefix) expanded (\(reason), motion=\(motion))")
     }
 
     /// 撤下收起态、还原原生迷你条与系统玻璃标签栏；设置关闭、全屏播放页、模态页或几何失效时走这里。

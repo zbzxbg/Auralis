@@ -186,7 +186,7 @@ extension NowPlayingIOS27 {
             if !didLogConnectRecovered {
                 didLogConnectRecovered = true
                 let rect = moved.convert(moved.bounds, to: page)
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] connect: took the moved button back from"
                         + " \(Int(rect.minY)) (off the rotated page) — the middle glyph stays tappable"
                 )
@@ -360,7 +360,7 @@ extension NowPlayingIOS27 {
         row.superview?.setNeedsLayout()
         if !didLogFooterRowFolded {
             didLogFooterRowFolded = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] landscape — the tool row folded away"
                     + " (\(Int(row.bounds.height))pt of column height back to the cover)"
             )
@@ -706,7 +706,7 @@ extension NowPlayingIOS27 {
             func name(_ view: UIView?) -> String {
                 view.map { NSStringFromClass(type(of: $0)) } ?? "missing"
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] footer — connect \(name(connect)), share \(name(share)),"
                     + " queue \(name(queue)); three glyphs at"
                     + " \(Int(frames[0].midX))/\(Int(frames[1].midX))/\(Int(frames[2].midX))"
@@ -917,7 +917,7 @@ extension NowPlayingIOS27 {
 
         if !didLogConnectMoved {
             didLogConnectMoved = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] connect: moved out of the stack to x=\(Int(wanted.midX)),"
                     + " y=\(Int(wanted.midY)) — the relay forwards a real touch"
             )

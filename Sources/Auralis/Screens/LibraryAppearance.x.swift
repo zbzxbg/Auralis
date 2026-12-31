@@ -150,13 +150,13 @@ enum LibraryAppearance {
             if label.font.pointSize == original.pointSize, hasAppliedOnce {
                 fontResetCount += 1
                 if fontResetCount == 1 {
-                    writeDebugLog("[Library] ⚠️ title font was written back (1st time) - reconcile will write it again")
+                    writeDetailedLog("[Library] ⚠️ title font was written back (1st time) - reconcile will write it again")
                 }
             }
             label.font = target
             if !hasAppliedOnce {
                 hasAppliedOnce = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[Library] large title switched to the AM tier: \(Int(original.pointSize))pt → \(Int(target.pointSize))pt"
                 )
             }
@@ -165,7 +165,7 @@ enum LibraryAppearance {
             // 这条日志是"下一版该不该改成自己画标题"的判据。
             if fontResetCount >= 5, !didReportPersistentReset {
                 didReportPersistentReset = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[Library] ⚠️ title font has been written back \(fontResetCount) times - the element keeps overriding it, "
                         + "so drawing our own title needs to be considered"
                 )
@@ -294,7 +294,7 @@ enum LibraryAppearance {
             let parts = trailing.map { control in
                 "\(className(control))[\(control.accessibilityIdentifier ?? "-")]"
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[Library] header restyled — title moved: \(face != nil),"
                     + " \(trailing.count) control(s) packed at the trailing edge:"
                     + " \(parts.joined(separator: " | "))"
@@ -345,14 +345,14 @@ enum LibraryAppearance {
         guard !didLogHeaderCandidates else { return }
         didLogHeaderCandidates = true
         guard let stack = findView(in: header, where: { $0 is UIStackView }) as? UIStackView else {
-            writeDebugLog("[Library] header: no trailing controls and no row stack — left as Spotify's")
+            writeDetailedLog("[Library] header: no trailing controls and no row stack — left as Spotify's")
             return
         }
         let parts = stack.arrangedSubviews.map { part in
             "\(className(part))[\(part.accessibilityIdentifier ?? "-")]"
                 + " \(Int(part.bounds.width))×\(Int(part.bounds.height))"
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[Library] header: no trailing controls — left as Spotify's; row: \(parts.joined(separator: " | "))"
         )
     }
@@ -394,7 +394,7 @@ enum LibraryAppearance {
                 .OBJC_ASSOCIATION_RETAIN_NONATOMIC
             )
             touchedScrims.add(scrim)
-            writeDebugLog(
+            writeDetailedLog(
                 "[Library] the top edge scrim is off — \(className(scrim))"
                     + " (written on a layout pass only, never on the 0.5s tick: it follows the scroll)"
             )
@@ -454,7 +454,7 @@ enum LibraryAppearance {
         view.removeFromSuperview()
         if !didReportQuickScroll {
             didReportQuickScroll = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[Library] the quick-scroll scrubber is off — \(className(view))"
                     + " (taken out of the page, so nothing can bring it back; switching the toggle off puts it back)"
             )
@@ -650,12 +650,12 @@ func activateLibraryAppearance() {
     ]
     let missing = targets.filter { NSClassFromString($0) == nil }
     if missing.count == targets.count {
-        writeDebugLog("[Library] missing \(missing.joined(separator: ", ")) — hook inactive")
+        writeDetailedLog("[Library] missing \(missing.joined(separator: ", ")) — hook inactive")
         return
     }
 
     LibraryAppearanceGroup().activate()
-    writeDebugLog(
+    writeDetailedLog(
         "[Library] library native restyle installed (switch="
             + "\(UserDefaults.libraryLargeTitle ? "ON" : "OFF"))"
             + " — header: title font + title leading + avatar trailing + scrim off;"

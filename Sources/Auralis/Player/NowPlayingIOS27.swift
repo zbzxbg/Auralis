@@ -933,7 +933,7 @@ enum NowPlayingIOS27 {
         loggedLandscapeCover = layout.cover.width
         let rect = NowPlayingLyricsPlate.untransformed(stack, in: page)
         let placed = stack.convert(stack.bounds, to: page)
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] landscape two columns — page \(Int(page.bounds.width))×\(Int(page.bounds.height))"
                 + ", column \(Int(layout.column.minX)),\(Int(layout.column.minY))"
                 + " \(Int(layout.column.width))×\(Int(layout.column.height))"
@@ -964,7 +964,7 @@ enum NowPlayingIOS27 {
                         + " p=\(Int(constraint.priority.rawValue)) c=\(Int(constraint.constant))"
                 )
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] landscape — bottom stack box"
                     + " \(Int(stack.bounds.width))×\(Int(stack.bounds.height))"
                     + ", \(found.count) constraint(s): \(found.joined(separator: ", "))"
@@ -1221,7 +1221,7 @@ enum NowPlayingIOS27 {
             if syncArtworkFrameWithoutShell(in: page) { changed = true }
             if !didLogMissingCover {
                 didLogMissingCover = true
-                writeDebugLog("[\(logTag)] no on-screen artwork yet — nothing new to draw this tick")
+                writeDetailedLog("[\(logTag)] no on-screen artwork yet — nothing new to draw this tick")
             }
             return changed
         }
@@ -1707,7 +1707,7 @@ enum NowPlayingIOS27 {
             changed = true
             if !didLogArtwork {
                 didLogArtwork = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] artwork up — \(Int(image.size.width))×\(Int(image.size.height))"
                         + " in \(NSStringFromClass(type(of: host)))"
                 )
@@ -1729,7 +1729,7 @@ enum NowPlayingIOS27 {
         if !didLogArtworkFrame {
             didLogArtworkFrame = true
             let placed = imageView.frame
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] artwork frame — \(Int(placed.minX)),\(Int(placed.minY))"
                     + " \(Int(placed.width))×\(Int(placed.height))"
                     + " · host \(Int(host.bounds.width))×\(Int(host.bounds.height))"
@@ -1850,7 +1850,7 @@ enum NowPlayingIOS27 {
     private static func noteCoverCornerOnce(side: CGFloat, radius: CGFloat, landscape: Bool) {
         guard !didLogCoverCorner, side > 1 else { return }
         didLogCoverCorner = true
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] cover corner — \(Int(side.rounded()))pt square,"
                 + " r=\(String(format: "%.1f", radius)) continuous curve"
                 + (landscape ? " (landscape column)" : " (lyrics thumbnail)")
@@ -2004,7 +2004,7 @@ enum NowPlayingIOS27 {
         guard !hostWouldCoverControls(host), !hostIsAboveControls(host) else {
             if !didLogCoverHostSkip {
                 didLogCoverHostSkip = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] field: refused a host drawn above npv.bottomStackView"
                         + " — the field would cover the title/progress/transport"
                 )
@@ -2085,7 +2085,7 @@ enum NowPlayingIOS27 {
 
         if !didLogField {
             didLogField = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] field mounted in \(NSStringFromClass(type(of: host)))"
                     + " — blurred-backdrop field: scrim \(Int(blackScrimAlpha * 100))% from"
                     + " \(Int(blackFromRatio * 100))% of the page"
@@ -2165,13 +2165,13 @@ enum NowPlayingIOS27 {
             appleNote = "apple #\(appleKey)"
         }
         if let spotify = backgroundViewModel?.color() {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] field colour #\(colourHex(colour))"
                     + " (OKLab L ≤ \(String(format: "%.2f", fieldLightness)))"
                     + " — \(appleNote), spotify's #\(colourHex(spotify))"
             )
         } else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] field colour #\(colourHex(colour)) — \(appleNote), no spotify colour"
             )
         }
@@ -2179,7 +2179,7 @@ enum NowPlayingIOS27 {
         let readability = readabilityScrimAlpha(for: image)
         if abs(readability - lastReadabilityScrim) > 0.04 {
             lastReadabilityScrim = readability
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] readability scrim \(Int(readability * 100))%"
                     + " — the blurred cover is \(readability > 0 ? "too light for the white text" : "dark enough")"
             )
@@ -2462,7 +2462,7 @@ enum NowPlayingIOS27 {
             didLogBottomStack = true
             let rect = stack.convert(stack.bounds, to: page)
             let title = titleRowView(in: page).map { $0.convert($0.bounds, to: page) }
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] bottom stack lifted \(Int(offset))pt —"
                     + " \(Int(rect.minY))…\(Int(rect.maxY))"
                     + (title.map { ", title row y \(Int($0.minY))" } ?? "")
@@ -2540,7 +2540,7 @@ enum NowPlayingIOS27 {
             if !didLogLandscapeTitle {
                 didLogLandscapeTitle = true
                 let rect = row.convert(row.bounds, to: page)
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] landscape — title row back at its native place"
                         + " \(Int(rect.minX)),\(Int(rect.minY))"
                         + " \(Int(rect.width))×\(Int(rect.height))"
@@ -2567,7 +2567,7 @@ enum NowPlayingIOS27 {
         row.transform = wanted
         if !didLogTitle {
             didLogTitle = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] title row inset to \(Int(titleLeadInset))pt"
                     + " (kept at its native y \(Int(natural.minY)))"
             )
@@ -2632,7 +2632,7 @@ enum NowPlayingIOS27 {
         // 「挂上了」这条日志放在**这一层**：命中区尺寸与落到哪个类上都是这里的局部量。
         if !didLogTitleTapTargets, titleTapButton != nil || artistTapButton != nil {
             didLogTitleTapTargets = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] title/artist tap targets mounted"
                     + " (title \(describeLine(titleLine, titleFrame)),"
                     + " artist \(describeLine(artistLine, artistFrame)))"
@@ -3480,7 +3480,7 @@ enum NowPlayingIOS27 {
                     fallback = candidate
                     if !didLogCoverHostSkip {
                         didLogCoverHostSkip = true
-                        writeDebugLog(
+                        writeDetailedLog(
                             "[\(logTag)] cover host: skipped a full-page ancestor that holds"
                                 + " npv.bottomStackView (its field would cover the controls)"
                         )
@@ -3571,6 +3571,6 @@ enum NowPlayingIOS27 {
                 "titleRow=\(Int(rect.minX)),\(Int(rect.minY)) \(Int(rect.width))×\(Int(rect.height))"
             )
         }
-        writeDebugLog("[\(logTag)] frames — " + parts.joined(separator: " · "))
+        writeDetailedLog("[\(logTag)] frames — " + parts.joined(separator: " · "))
     }
 }

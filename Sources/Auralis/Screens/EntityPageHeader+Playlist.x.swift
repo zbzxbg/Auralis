@@ -702,7 +702,7 @@ extension EntityPageHeaderManager {
             // 这一行能分清"这一页没有 ⋯" 与 "有，但源丢了"。
             if let stale = pinnedMore, stale.window != nil, !didReportPinnedMoreMissing {
                 didReportPinnedMoreMissing = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[EntityPageHeader] pinned ⋯ is still on screen but Spotify's ContextMenuButton is gone"
                         + " — the button has no source and will do nothing"
                 )
@@ -721,7 +721,7 @@ extension EntityPageHeaderManager {
             more = EntityPageHeaderButton()
             more.accessibilityIdentifier = "auralis-pinned-more"
             pinnedMore = more
-            writeDebugLog(
+            writeDetailedLog(
                 "[EntityPageHeader] pinned the ⋯ into the top trailing corner, level with the back button"
                     + " (AM's corner; Spotify keeps its own ⋯ hidden in the row)"
             )
@@ -749,7 +749,7 @@ extension EntityPageHeaderManager {
         if !didReportPinnedMoreGeometry {
             didReportPinnedMoreGeometry = true
             let inWindow = more.convert(more.bounds, to: host)
-            writeDebugLog(
+            writeDetailedLog(
                 "[EntityPageHeader] pinned ⋯ geometry — host window \(Int(host.bounds.width))x\(Int(host.bounds.height)),"
                     + " safeTop \(Int(host.safeAreaInsets.top)), button at \(Int(inWindow.minX)),\(Int(inWindow.minY)),"
                     + " interactive \(more.isUserInteractionEnabled), hidden \(more.isHidden)"
@@ -839,7 +839,7 @@ extension EntityPageHeaderManager {
         pinnedMore = nil
         didReportPinnedMoreMissing = false
         didReportPinnedMoreGeometry = false
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] pinned ⋯ removed"
                 + (reason.isEmpty ? "" : " (\(reason))")
         )
@@ -853,7 +853,7 @@ extension EntityPageHeaderManager {
     static func hidePinnedMore() {
         guard let more = pinnedMore, !more.isHidden else { return }
         more.isHidden = true
-        writeDebugLog(
+        writeDetailedLog(
             "[EntityPageHeader] pinned ⋯ held back — another page or panel is in front of this one"
                 + " (it comes back on the next tick; the button itself is kept)"
         )

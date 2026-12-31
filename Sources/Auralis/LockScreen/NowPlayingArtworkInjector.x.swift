@@ -399,7 +399,7 @@ enum LockScreenArtworkInjector {
         lock.unlock()
 
         guard changed else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] now playing carries animated artwork —"
                 + " keys \(supported.joined(separator: ",")), \"\(title)\""
         )
@@ -418,7 +418,7 @@ enum LockScreenArtworkInjector {
         lock.unlock()
 
         guard first else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] no cover still yet — deferring injection,"
                 + " \"\(title)\" (MPMediaItemPropertyArtwork: \(coverPresent ? "yes" : "no"))"
         )
@@ -442,7 +442,7 @@ enum LockScreenArtworkInjector {
         let resultText = result.map {
             "\(Int($0.size.width))x\(Int($0.size.height))"
         } ?? "nil"
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] preview asked —"
                 + " \(Int(size.width))x\(Int(size.height)) -> \(resultText)"
         )
@@ -466,7 +466,7 @@ enum LockScreenArtworkInjector {
 
         guard first else { return }
         let render = aspect.renderSize
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] clip asked — \(aspect.rawValue),"
                 + " system asked \(Int(requested.width))x\(Int(requested.height))"
                 + " / we render \(Int(render.width))x\(Int(render.height)), \"\(title)\""
@@ -491,7 +491,7 @@ enum LockScreenArtworkInjector {
         lock.unlock()
 
         guard first else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(LockScreenArtwork.logTag)] clip served — \(aspect.rawValue),"
                 + " \(file == nil ? "nil" : "file"), \(String(format: "%.1f", seconds))s,"
                 + " \"\(title)\""

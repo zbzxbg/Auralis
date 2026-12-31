@@ -229,7 +229,7 @@ enum NowPlayingMotionArtwork {
         if artwork.window != nil { player.play() }
         if !didLogPlay {
             didLogPlay = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] attached \(file.lastPathComponent)"
                     + " (\(max(1, byteSize(file) / 1024)) KB) behind the artwork"
             )
@@ -282,7 +282,7 @@ enum NowPlayingMotionArtwork {
                         guard servingKey == key else { return }
                         appleColourHex = hex
                         applePreviewImage = preview
-                        writeDebugLog(
+                        writeDetailedLog(
                             "[\(logTag)] apple colour \(hex)"
                                 + (preview == nil
                                     ? " (no preview frame - the cover cannot be checked)"
@@ -298,7 +298,7 @@ enum NowPlayingMotionArtwork {
                     guard servingKey == key else { return }
                     readyFile = local
                     resolveTask = nil
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[\(logTag)] ready — \"\(track.title)\" by \"\(track.artist)\""
                             + " (id \(track.identifier)), \(max(1, size / 1024)) KB"
                     )
@@ -313,7 +313,7 @@ enum NowPlayingMotionArtwork {
                     // 只记"别再试了"，别让它无限长（连听几百首也不会涨）。
                     if failedKeys.count > 64 { failedKeys.removeAll() }
                     resolveTask = nil
-                    writeDebugLog("[\(logTag)] skipped \"\(track.title)\" — \(message)")
+                    writeDetailedLog("[\(logTag)] skipped \"\(track.title)\" — \(message)")
                 }
             }
         }
@@ -387,7 +387,7 @@ enum NowPlayingMotionArtwork {
             } else {
                 verdict = "different cover"
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] cover check — hamming \(difference)"
                     + " (threshold \(ArtworkFingerprint.matchThreshold), \(verdict))"
             )

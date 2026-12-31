@@ -16,7 +16,7 @@ func activateEntityPageHeader() {
     ]
     let missing = required.filter { NSClassFromString($0) == nil }
     guard missing.isEmpty else {
-        writeDebugLog("[EntityPageHeader] skipped — missing \(missing.joined(separator: ", "))")
+        writeDetailedLog("[EntityPageHeader] skipped — missing \(missing.joined(separator: ", "))")
         return
     }
 
@@ -50,7 +50,7 @@ func activateEntityPageHeader() {
     let aboutEncoding = ArtistAboutDataLoaderProbe.typeEncoding(
         className: SPTArtistAboutDataLoaderHook.targetName
     )
-    writeDebugLog(
+    writeDetailedLog(
         "[EntityPageHeader] on — AM header \(EntityPageHeaderManager.isEnabled ? "ON" : "OFF"),"
             + " page look \(EntityPageAppearance.isEnabled ? "ON" : "OFF")"
             + " (one layout pass drives both; playlist pages"

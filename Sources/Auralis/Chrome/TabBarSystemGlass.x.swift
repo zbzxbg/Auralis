@@ -148,7 +148,7 @@ enum TabBarSystemGlass {
            let route = probeForwardRouteThrottled(in: bar) {
             systemBar.isUserInteractionEnabled = true
             hostView(for: bar)?.isUserInteractionEnabled = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] a forward route showed up — \(describe(route));"
                     + " the system bar takes the touches now (the glass answers the finger, taps are forwarded)"
             )
@@ -210,7 +210,8 @@ enum TabBarSystemGlass {
                 host.isUserInteractionEnabled = false
                 systemBar?.isUserInteractionEnabled = false
             }
-            if animated, !UIAccessibility.isReduceMotionEnabled {
+            if animated {
+                // 开启「减少动态效果」也保留透明度交叉淡化：只淡出不缩放、不位移。
                 UIView.animate(
                     withDuration: DockCollapseMetrics.fadeDuration,
                     delay: 0,
@@ -231,7 +232,7 @@ enum TabBarSystemGlass {
                 host.isUserInteractionEnabled = savedHostInteraction
                 systemBar?.isUserInteractionEnabled = savedBarInteraction
             }
-            if animated, !UIAccessibility.isReduceMotionEnabled {
+            if animated {
                 UIView.animate(
                     withDuration: DockCollapseMetrics.fadeDuration,
                     delay: 0,
@@ -417,7 +418,7 @@ enum TabBarSystemGlass {
         bar.bringSubviewToFront(host)
         objc_setAssociatedObject(bar, &systemBarKey, systemBar, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         objc_setAssociatedObject(bar, &hostKey, host, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] system bar added \(frameText(bar.bounds)) on \(NSStringFromClass(type(of: bar)))"
                 + " — in a host that reports no bottom safe area"
                 + "; forward route probe: \(describe(route))"
@@ -609,7 +610,7 @@ enum TabBarSystemGlass {
             let wanted = (target.width / CGFloat(count)).rounded()
             if abs(systemBar.itemWidth - wanted) > 0.5 {
                 systemBar.itemWidth = wanted
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] item width pinned to \(Int(wanted))pt"
                         + " (\(Int(target.width))pt capsule / \(count) item(s))"
                         + " — UIKit sizes the glass after the items, so this is what makes"
@@ -640,7 +641,7 @@ enum TabBarSystemGlass {
                 right: host.frame.maxX - drawn.maxX
             )
             glassInsets = insets
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] glass insets measured once — left \(Int(insets.left)) right \(Int(insets.right))"
                     + " top \(Int(insets.top)) bottom \(Int(insets.bottom))"
                     + " (UIKit keeps them to itself; the host is expanded by them so the glass lands on our capsule;"
@@ -740,7 +741,7 @@ enum TabBarSystemGlass {
 
         systemBar.items = wanted
         lastSelectionIndex = -1
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] items synced — \(wanted.count) item(s) over \(items.count) slot(s)"
                 + (wanted.count < items.count
                     ? " (the muted Create slot keeps the row at full width; the system bar just"
@@ -963,7 +964,7 @@ enum TabBarSystemGlass {
         typealias ObjectiveCMessage = @convention(c) (AnyObject, Selector, AnyObject) -> Void
         let send = unsafeBitCast(method_getImplementation(method), to: ObjectiveCMessage.self)
         send(container, selector, controllers[index])
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] tap → the container's own \(controllers.count) view controllers"
                 + " (setSelectedViewController: on #\(index))"
         )
@@ -996,7 +997,7 @@ enum TabBarSystemGlass {
             objc_setAssociatedObject(stockBar, &stockTapKey, tap, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             // 这一行是"点一下到底有没有被我们看见"的**判据**：有它而没有 `first tap seen`
             // 就说明触摸没到我们手里（手势没装 / 装了没收到 / 收到了但算不出第几颗，三者靠日志分开）。
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] tap recogniser installed on \(label) — it does not cancel touches,"
                     + " so Spotify still switches the page; we only mirror the bubble at once."
                     + " Waiting for the first tap."
@@ -1027,7 +1028,7 @@ enum TabBarSystemGlass {
         if systemBar.selectedItem !== target { systemBar.selectedItem = target }
         mirroredSelections += 1
         guard mirroredSelections <= 3 else { return }
-        writeDebugLog("[\(logTag)] bubble mirrored straight away — #\(index) (\(reason); no waiting for the 0.5s tick)")
+        writeDetailedLog("[\(logTag)] bubble mirrored straight away — #\(index) (\(reason); no waiting for the 0.5s tick)")
     }
 
     /// 手势**收到了触摸**，但算不出第几颗（= 手势没问题，是"哪一个"的判据不成立）—— 只报一次。
@@ -1044,7 +1045,7 @@ enum TabBarSystemGlass {
     static func noteFirstTapSeen() {
         guard !didNoteFirstTap else { return }
         didNoteFirstTap = true
-        writeDebugLog("[\(logTag)] first tap seen on Spotify's own bar — the bubble now moves at once")
+        writeDetailedLog("[\(logTag)] first tap seen on Spotify's own bar — the bubble now moves at once")
     }
 
     /// 兜底：五条路全不通 ⇒ **把触摸还给 Spotify 自己那条栏**。
@@ -1093,7 +1094,7 @@ enum TabBarSystemGlass {
                     typealias ObjectiveCMessage = @convention(c) (AnyObject, Selector) -> Void
                     let send = unsafeBitCast(method_getImplementation(method), to: ObjectiveCMessage.self)
                     send(target, action)
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[\(logTag)] tap → \(shortName(NSStringFromClass(type(of: target))))"
                             + " \(NSStringFromSelector(action)) (via its IMP)"
                     )
@@ -1103,7 +1104,7 @@ enum TabBarSystemGlass {
                 // 退一步：`NSObject` 那一支（`perform` 需要 NSObjectProtocol）。
                 if let performer = target as? NSObject, performer.responds(to: action) {
                     _ = performer.perform(action, with: recognizer)
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[\(logTag)] tap → \(NSStringFromClass(type(of: performer)))"
                             + " \(NSStringFromSelector(action)) (via perform)"
                     )
@@ -1115,7 +1116,7 @@ enum TabBarSystemGlass {
             // ⇒ 用 `sendAction(to: nil)` 复现同一条路；返回 `false` 说明没人接，
             // 交给下面的兜底（`handleTap` 响应链 / 无障碍 / `UIControl`）。
             if UIApplication.shared.sendAction(action, to: nil, from: recognizer, for: nil) {
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] tap → responder chain \(NSStringFromSelector(action)) (that pair's target is nil)"
                 )
                 fired = true
@@ -1188,7 +1189,7 @@ enum TabBarSystemGlass {
     private static func callHandleTap(in item: UIView) -> Bool {
         guard let found = handleTapHolder(in: item) else { return false }
         _ = found.holder.perform(NSSelectorFromString("handleTap"))
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] tap → \(shortName(NSStringFromClass(type(of: found.holder)))) handleTap (\(found.via))"
         )
         return true
@@ -1360,7 +1361,7 @@ enum TabBarSystemGlass {
                 "container \(shortName(NSStringFromClass(type(of: container)))) { \(fields.joined(separator: " ")) }"
             )
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] tap anatomy — \(pieces.isEmpty ? "no tap recogniser at all" : pieces.joined(separator: "; "))"
         )
     }
@@ -1455,12 +1456,12 @@ enum TabBarSystemGlass {
               let target = item(at: picked.index, on: systemBar) else { return }
         if lastSelectionSignal != picked.signal {
             lastSelectionSignal = picked.signal
-            writeDebugLog("[\(logTag)] selection signal in use: \(picked.signal)")
+            writeDetailedLog("[\(logTag)] selection signal in use: \(picked.signal)")
         }
         guard picked.index != lastSelectionIndex else { return }
         lastSelectionIndex = picked.index
         systemBar.selectedItem = target
-        writeDebugLog("[\(logTag)] selection → #\(picked.index)")
+        writeDetailedLog("[\(logTag)] selection → #\(picked.index)")
     }
 
     private static func selectedIndex(items: [UIView]) -> (index: Int, signal: String)? {
@@ -1593,7 +1594,7 @@ enum TabBarSystemGlass {
         var updated = extra
         updated.bottom = room
         container.additionalSafeAreaInsets = updated
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] made room under Spotify's bar: \(Int(room))pt"
                 + " (glass \(Int(height)) - row \(Int(stockRowHeight)) - inset \(Int(inset)))"
         )
@@ -1616,7 +1617,7 @@ enum TabBarSystemGlass {
         insets.bottom = state.original
         container.additionalSafeAreaInsets = insets
         objc_setAssociatedObject(container, &roomKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        writeDebugLog("[\(logTag)] room restored to \(Int(state.original))pt")
+        writeDetailedLog("[\(logTag)] room restored to \(Int(state.original))pt")
     }
 
     private final class RoomState: NSObject {

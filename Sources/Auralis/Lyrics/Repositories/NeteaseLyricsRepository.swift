@@ -201,12 +201,12 @@ class NeteaseLyricsRepository: LyricsRepository {
         let secKey = String((0..<16).compactMap { _ in secKeyCharacters.randomElement() })
 
         guard let firstPass = aesCbcEncrypt(Data(text.utf8), key: Self.aesFirstKey) else {
-            writeDebugLog("[NetEase] weapiEncrypt AES failure")
+            writeDetailedLog("[NetEase] weapiEncrypt AES failure")
             throw LyricsError.decodingError
         }
         let firstPassBase64 = firstPass.base64EncodedString()
         guard let secondPass = aesCbcEncrypt(Data(firstPassBase64.utf8), key: secKey) else {
-            writeDebugLog("[NetEase] weapiEncrypt AES failure")
+            writeDetailedLog("[NetEase] weapiEncrypt AES failure")
             throw LyricsError.decodingError
         }
         let params = secondPass.base64EncodedString()
@@ -222,7 +222,7 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         guard let message = NeteaseBigUInt(hex: reversedKeyHex),
               let modulus = NeteaseBigUInt(hex: Self.rsaModulusHex) else {
-            writeDebugLog("[NetEase] weapiEncrypt hex parse failure: \(reversedKeyHex)")
+            writeDetailedLog("[NetEase] weapiEncrypt hex parse failure: \(reversedKeyHex)")
             throw LyricsError.decodingError
         }
 
@@ -257,7 +257,7 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         let csrf = csrfToken
         guard let url = URL(string: "\(Self.weapiBaseUrl)\(path)?csrf_token=\(csrf)") else {
-            writeDebugLog("[NetEase] Invalid URL for \(path), csrf=\(csrf)")
+            writeDetailedLog("[NetEase] Invalid URL for \(path), csrf=\(csrf)")
             throw LyricsError.decodingError
         }
 
@@ -330,12 +330,12 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         guard statusCode == 200 else {
             let body = responseData.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            writeDebugLog("[NetEase] Non-200 status \(statusCode) for \(path): \(body.prefix(200))")
+            writeDetailedLog("[NetEase] Non-200 status \(statusCode) for \(path): \(body.prefix(200))")
             throw LyricsError.unknownError
         }
 
         guard let data = responseData else {
-            writeDebugLog("[NetEase] Empty response data for \(path)")
+            writeDetailedLog("[NetEase] Empty response data for \(path)")
             throw LyricsError.decodingError
         }
 
@@ -353,14 +353,14 @@ class NeteaseLyricsRepository: LyricsRepository {
         eapiParams["csrf_token"] = csrfToken
 
         guard let encryptedParams = eapiEncrypt(eapiParams, url: path) else {
-            writeDebugLog("[NetEase] eapiEncrypt failure for \(path)")
+            writeDetailedLog("[NetEase] eapiEncrypt failure for \(path)")
             throw LyricsError.decodingError
         }
 
         let eapiPath = path.replacingOccurrences(of: "/api/", with: "/eapi/")
         let csrf = csrfToken
         guard let url = URL(string: "\(Self.weapiBaseUrl)\(eapiPath)?csrf_token=\(csrf)") else {
-            writeDebugLog("[NetEase] Invalid eapi URL for \(path)")
+            writeDetailedLog("[NetEase] Invalid eapi URL for \(path)")
             throw LyricsError.decodingError
         }
 
@@ -420,12 +420,12 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         guard statusCode == 200 else {
             let body = responseData.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            writeDebugLog("[NetEase] Non-200 eapi status \(statusCode) for \(path): \(body.prefix(200))")
+            writeDetailedLog("[NetEase] Non-200 eapi status \(statusCode) for \(path): \(body.prefix(200))")
             throw LyricsError.unknownError
         }
 
         guard let data = responseData else {
-            writeDebugLog("[NetEase] Empty eapi response data for \(path)")
+            writeDetailedLog("[NetEase] Empty eapi response data for \(path)")
             throw LyricsError.decodingError
         }
 
@@ -458,26 +458,26 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             let body = String(data: data, encoding: .utf8) ?? "<non-utf8 \(data.count) bytes>"
-            writeDebugLog("[NetEase] search response is not JSON (\(data.count) bytes): \(body.prefix(120))")
+            writeDetailedLog("[NetEase] search response is not JSON (\(data.count) bytes): \(body.prefix(120))")
             throw LyricsError.decodingError
         }
 
         if let code = json["code"] as? Int, code != 200 {
-            writeDebugLog("[NetEase] search returned code \(code)")
+            writeDetailedLog("[NetEase] search returned code \(code)")
             throw LyricsError.noSuchSong
         }
 
         // 海外出口下 NetEase 可能把 `result` 加密成字符串（163MusicLyrics 会解码）。
         // 我们还没搬那套解码器 ⇒ 显式失败，让上层回退到别的源，而不是把密文当歌词。
         if let result = json["result"], !(result is [String: Any]) {
-            writeDebugLog("[NetEase] search result is not an object (abroad-encoded?) — unsupported")
+            writeDetailedLog("[NetEase] search result is not an object (abroad-encoded?) — unsupported")
             throw LyricsError.noSuchSong
         }
 
         guard let result = json["result"] as? [String: Any],
               let songs = result["songs"] as? [[String: Any]] else {
             let body = String(data: data, encoding: .utf8) ?? "<non-utf8 \(data.count) bytes>"
-            writeDebugLog("[NetEase] search response malformed (\(data.count) bytes): \(body.prefix(120))")
+            writeDetailedLog("[NetEase] search response malformed (\(data.count) bytes): \(body.prefix(120))")
             throw LyricsError.decodingError
         }
 
@@ -583,9 +583,9 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         let yrc = (json["yrc"] as? [String: Any])?["lyric"] as? String
         let ytlrc = (json["ytlrc"] as? [String: Any])?["lyric"] as? String
-        writeDebugLog("[NetEase] eapi /api/song/lyric/v1 → yrc \(yrc == nil ? "absent" : "\(yrc!.count) chars"), ytlrc \(ytlrc == nil ? "absent" : "\(ytlrc!.count) chars")")
+        writeDetailedLog("[NetEase] eapi /api/song/lyric/v1 → yrc \(yrc == nil ? "absent" : "\(yrc!.count) chars"), ytlrc \(ytlrc == nil ? "absent" : "\(ytlrc!.count) chars")")
         if let yrc {
-            writeDebugLog("[NetEase] yrc raw head: \(yrc.prefix(600))")
+            writeDetailedLog("[NetEase] yrc raw head: \(yrc.prefix(600))")
         }
         return (yrc, ytlrc)
     }
@@ -687,7 +687,7 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         guard let lineRegex = try? NSRegularExpression(pattern: linePattern),
               let wordRegex = try? NSRegularExpression(pattern: wordPattern) else {
-            writeDebugLog("[NetEase] yrc regex compile failed")
+            writeDetailedLog("[NetEase] yrc regex compile failed")
             return parsed
         }
 
@@ -746,7 +746,7 @@ class NeteaseLyricsRepository: LyricsRepository {
             parsed.append((offsetMs: startMs, content: content, words: words))
         }
 
-        writeDebugLog("[NetEase] yrc parsed \(parsed.count) line(s)")
+        writeDetailedLog("[NetEase] yrc parsed \(parsed.count) line(s)")
         return parsed
     }
 
@@ -836,14 +836,14 @@ class NeteaseLyricsRepository: LyricsRepository {
         if let aligned = buildTranslation(ytlrc, originalLines: originalLines) {
             let filled = aligned.lines.filter { !$0.isEmpty }.count
             if filled > 0 {
-                writeDebugLog("[NetEase] word-by-word — translation built from ytlrc (\(filled) line(s))")
+                writeDetailedLog("[NetEase] word-by-word — translation built from ytlrc (\(filled) line(s))")
                 return aligned
             }
         }
 
         let parsed = parseLrc(ytlrc)
         guard !parsed.isEmpty else {
-            writeDebugLog("[NetEase] word-by-word — ytlrc had no usable line")
+            writeDetailedLog("[NetEase] word-by-word — ytlrc had no usable line")
             return nil
         }
 
@@ -863,10 +863,10 @@ class NeteaseLyricsRepository: LyricsRepository {
         }
 
         guard filled > 0 else {
-            writeDebugLog("[NetEase] word-by-word — ytlrc had no usable line")
+            writeDetailedLog("[NetEase] word-by-word — ytlrc had no usable line")
             return nil
         }
-        writeDebugLog("[NetEase] word-by-word — translation paired by line index (\(filled) line(s))")
+        writeDetailedLog("[NetEase] word-by-word — translation paired by line index (\(filled) line(s))")
         return LyricsTranslationDto(
             languageCode: lines.romanizationLanguageCode ?? "zh",
             lines: lines
@@ -907,10 +907,10 @@ class NeteaseLyricsRepository: LyricsRepository {
     // MARK: - LyricsRepository
 
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
-        writeDebugLog("[NetEase] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
+        writeDetailedLog("[NetEase] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
         let cacheKey = String(query.hashValue)
         if let cached = lyricsCache.object(forKey: cacheKey as NSString) {
-            writeDebugLog("[NetEase] Cache hit")
+            writeDetailedLog("[NetEase] Cache hit")
             // 时间轴偏移**不在这里加**了 —— 改成所有源共用的
             // `LyricsTimingOffset`，施加点统一在 `CustomLyrics.storeLyricsDto`。
             // 缓存里存的永远是**未偏移**的原始 dto，所以命中缓存也拿得到最新偏移。
@@ -1001,10 +1001,10 @@ class NeteaseLyricsRepository: LyricsRepository {
             do {
                 songs = try searchSongs(keyword: keyword)
             } catch {
-                writeDebugLog("[NetEase] search #\(index + 1) failed: \(error)")
+                writeDetailedLog("[NetEase] search #\(index + 1) failed: \(error)")
                 continue
             }
-            writeDebugLog(
+            writeDetailedLog(
                 "[NetEase] search #\(index + 1)/\(searchQueries.count) — \(songs.count) result(s)"
             )
             for song in songs {
@@ -1017,7 +1017,7 @@ class NeteaseLyricsRepository: LyricsRepository {
         }
 
         guard !candidates.isEmpty else {
-            writeDebugLog("[NetEase] No search results")
+            writeDetailedLog("[NetEase] No search results")
             throw LyricsError.noSuchSong
         }
 
@@ -1188,7 +1188,7 @@ class NeteaseLyricsRepository: LyricsRepository {
                     return artistQuerySongIDs.contains(id)
                 }
                 selectionIndices = fromArtistQuery.isEmpty ? exact : fromArtistQuery
-                writeDebugLog(
+                writeDetailedLog(
                     "[NetEase] pick pool narrowed to \(selectionIndices.count)/\(candidates.count)"
                         + " candidate(s) — duration within \(exactDurationToleranceMs)ms of \(spotify)ms"
                         + (fromArtistQuery.isEmpty ? "" : ", all found by the title+artist search")
@@ -1222,12 +1222,12 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         guard let chosen else {
             if let spotifyDurationMs {
-                writeDebugLog(
+                writeDetailedLog(
                     "[NetEase] no candidate within ±\(durationToleranceMs / 1000)s of \(spotifyDurationMs)ms"
                         + " (\(candidates.count) candidate(s)) — noSuchSong"
                 )
             } else {
-                writeDebugLog("[NetEase] no usable candidate (\(candidates.count) candidate(s)) — noSuchSong")
+                writeDetailedLog("[NetEase] no usable candidate (\(candidates.count) candidate(s)) — noSuchSong")
             }
             throw LyricsError.noSuchSong
         }
@@ -1236,7 +1236,7 @@ class NeteaseLyricsRepository: LyricsRepository {
         // `songId(from: …)` 都会被解析成这个 Int ——真机编译错误
         // `cannot call value of non-function type 'Int'` 就是这么来的。
         guard let chosenSongId = songId(from: chosen) else {
-            writeDebugLog("[NetEase] Chosen result has no song id")
+            writeDetailedLog("[NetEase] Chosen result has no song id")
             throw LyricsError.noSuchSong
         }
 
@@ -1244,14 +1244,14 @@ class NeteaseLyricsRepository: LyricsRepository {
         let chosenDuration = candidateDuration(chosen).map { "\($0)ms" } ?? "?"
         // 末尾的 `(id …)` 留给导出层的脱敏规则（`DebugLogSanitizer.redactForSharing`
         // 第 4 条会把 “Chosen[i]: … (id N)” 整段换成 `<title> (id <redacted>)`）。
-        writeDebugLog(
+        writeDetailedLog(
             "[NetEase] Chosen[\(chosenIndex)]: \(chosen["name"] as? String ?? "?")"
                 + " — \(chosenArtists.isEmpty ? "?" : chosenArtists)"
                 + " \(chosenDuration)"
                 + " (ours: \(query.primaryArtist) \(spotifyDurationMs.map { "\($0)ms" } ?? "?"))"
                 + " (id \(chosenSongId))"
         )
-        writeDebugLog(
+        writeDetailedLog(
             "[NetEase] pick score — title \(chosenTitleScore), artist \(chosenArtistScore),"
                 + " duration \(chosenDurationScore), total \(chosenScore)"
                 + " (\(candidates.count) candidate(s), \(searchQueries.count) query/queries)"
@@ -1261,13 +1261,13 @@ class NeteaseLyricsRepository: LyricsRepository {
         do {
             rawLyrics = try fetchLyricsRaw(songId: chosenSongId)
         } catch {
-            writeDebugLog("[NetEase] Fetch lyrics error: \(error)")
+            writeDetailedLog("[NetEase] Fetch lyrics error: \(error)")
             throw error
         }
 
         // 网易「纯音乐，请欣赏」= 这首歌是纯音乐（可信分类）：直接返回纯音乐占位。
         if let lrc = rawLyrics.lrc, lrc.contains("纯音乐") {
-            writeDebugLog("[NetEase] Instrumental — returning empty lyrics")
+            writeDetailedLog("[NetEase] Instrumental — returning empty lyrics")
             var dto = LyricsDto(lines: [], timeSynced: false, romanization: .original)
             // **把"源说过这是纯音乐"记在 dto 上** —— 听歌页那层据此写
             // 「此歌曲为纯音乐。」而不是「未找到歌词」（两者数据都是空行，只有这个字段能区分）。
@@ -1278,7 +1278,7 @@ class NeteaseLyricsRepository: LyricsRepository {
 
         // 不把上游「空歌词 → 纯音乐占位」的 bug 带过来：没有可用歌词就抛查无此歌。
         guard let lrc = rawLyrics.lrc, !lrc.isEmpty else {
-            writeDebugLog("[NetEase] No usable lyrics")
+            writeDetailedLog("[NetEase] No usable lyrics")
             throw LyricsError.noSuchSong
         }
 
@@ -1320,7 +1320,7 @@ class NeteaseLyricsRepository: LyricsRepository {
                 do {
                     yrcRaw = try fetchYrcRaw(songId: chosenSongId)
                 } catch {
-                    writeDebugLog("[NetEase] yrc (eapi) fetch failed: \(error)")
+                    writeDetailedLog("[NetEase] yrc (eapi) fetch failed: \(error)")
                 }
                 yrcParsed = parseYrc(yrcRaw?.yrc ?? "")
 
@@ -1337,7 +1337,7 @@ class NeteaseLyricsRepository: LyricsRepository {
 
                 // ① 残 yrc ⇒ 丢掉，当作"没有可用 yrc"。
                 if !yrcParsed.isEmpty, !yrcCoversTheLrc(yrcParsed) {
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[NetEase] yrc looks truncated — \(yrcParsed.map(\.content).joined().count)"
                             + " char(s) vs lrc \(lrcBody.count) char(s); dropping it"
                     )
@@ -1354,7 +1354,7 @@ class NeteaseLyricsRepository: LyricsRepository {
                     var probedRepair = 0
 
                     if chosenName.isEmpty {
-                        writeDebugLog("[NetEase] chosen entry has no comparable title — not probing siblings")
+                        writeDetailedLog("[NetEase] chosen entry has no comparable title — not probing siblings")
                     } else {
                         // 阶段 A（用户规则）：同名 + 同艺人。
                         if !chosenArtists.isEmpty {
@@ -1371,16 +1371,16 @@ class NeteaseLyricsRepository: LyricsRepository {
                                 probedStrict += 1
                                 guard let alt = try? fetchYrcRaw(songId: altId) else {
                                     // （`DebugLogSanitizer`）认这个形状，会换成 `<redacted>`。
-                                    writeDebugLog("[NetEase] same-name sibling (id \(altId)) — yrc fetch failed")
+                                    writeDetailedLog("[NetEase] same-name sibling (id \(altId)) — yrc fetch failed")
                                     continue
                                 }
                                 let altParsed = parseYrc(alt.yrc ?? "")
                                 guard !altParsed.isEmpty, yrcCoversTheLrc(altParsed) else {
-                                    writeDebugLog("[NetEase] same-name sibling (id \(altId)) — no usable yrc")
+                                    writeDetailedLog("[NetEase] same-name sibling (id \(altId)) — no usable yrc")
                                     continue
                                 }
                                 yrcRaw = alt
-                                writeDebugLog(
+                                writeDetailedLog(
                                     "[NetEase] adopted a same-name sibling's yrc (id \(altId)),"
                                         + " \(altParsed.count) line(s); the chosen entry had none"
                                 )
@@ -1402,11 +1402,11 @@ class NeteaseLyricsRepository: LyricsRepository {
                                 guard let alt = try? fetchYrcRaw(songId: altId) else { continue }
                                 let altParsed = parseYrc(alt.yrc ?? "")
                                 guard !altParsed.isEmpty, yrcCoversTheLrc(altParsed) else {
-                                    writeDebugLog("[NetEase] repair sibling (id \(altId)) — no usable yrc")
+                                    writeDetailedLog("[NetEase] repair sibling (id \(altId)) — no usable yrc")
                                     continue
                                 }
                                 yrcRaw = alt
-                                writeDebugLog(
+                                writeDetailedLog(
                                     "[NetEase] adopted a verified same-title sibling's yrc (id \(altId)),"
                                         + " \(altParsed.count) line(s); the chosen entry's yrc was unusable"
                                 )
@@ -1415,7 +1415,7 @@ class NeteaseLyricsRepository: LyricsRepository {
                         }
 
                         if yrcRaw == nil, probedStrict == 0, probedRepair == 0 {
-                            writeDebugLog(
+                            writeDetailedLog(
                                 "[NetEase] no usable yrc and no sibling to probe"
                                     + " (\(candidates.count) candidate(s))"
                             )
@@ -1431,7 +1431,7 @@ class NeteaseLyricsRepository: LyricsRepository {
             }
 
             if !yrcParsed.isEmpty {
-                writeDebugLog("[NetEase] Word-by-word (yrc) lyrics — \(yrcParsed.count) line(s)")
+                writeDetailedLog("[NetEase] Word-by-word (yrc) lyrics — \(yrcParsed.count) line(s)")
                 // `LyricsMarkerFilter.isNonLyricLine` = 与其他源共用的"结构标注行"过滤器。
                 // 网易的 `<Music>` 间奏标记就靠它拦掉。判为标注行的**丢掉整行**，
                 // 而不是留个空行 —— 空行在 AM 渲染层里会占一行高度，看着像"漏了一句"。
@@ -1455,7 +1455,7 @@ class NeteaseLyricsRepository: LyricsRepository {
                     .filter { !LyricsMarkerFilter.isNonLyricLine($0.content) }
             } else {
                 if preferWordByWord {
-                    writeDebugLog("[NetEase] yrc unavailable — falling back to line-synced (lrc)")
+                    writeDetailedLog("[NetEase] yrc unavailable — falling back to line-synced (lrc)")
                 }
                 let parsed = parseLrc(lrc)
                 if parsed.isEmpty {
@@ -1477,12 +1477,12 @@ class NeteaseLyricsRepository: LyricsRepository {
                         fallbackLines.append(LyricsLineDto(content: content, offsetMs: nil))
                     }
                     guard !fallbackLines.isEmpty else {
-                        writeDebugLog("[NetEase] No usable lyrics")
+                        writeDetailedLog("[NetEase] No usable lyrics")
                         throw LyricsError.noSuchSong
                     }
                     lines = fallbackLines
                     timeSynced = false
-                    writeDebugLog("[NetEase] Unsynced lyrics fallback (\(lines.count) line(s))")
+                    writeDetailedLog("[NetEase] Unsynced lyrics fallback (\(lines.count) line(s))")
                 } else {
                     lines = parsed
                         // 与逐字那条路同一条纪律 —— 间奏行**整行丢掉**
@@ -1511,7 +1511,7 @@ class NeteaseLyricsRepository: LyricsRepository {
         var translation: LyricsTranslationDto? = nil
         let hideTranslation = NgzhwmSettingsViewModel.isHideLyricsTranslationEnabled
         if hideTranslation {
-            writeDebugLog("[NetEase] Hide translation enabled — skipping translation layer")
+            writeDetailedLog("[NetEase] Hide translation enabled — skipping translation layer")
         } else if !yrcParsed.isEmpty {
             // 「当返回逐词歌词的时候，不展示歌词翻译」。
             //
@@ -1524,7 +1524,7 @@ class NeteaseLyricsRepository: LyricsRepository {
             } else {
                 // ytlrc 真的没下发（`fetchYrcRaw` 的日志会写着 `ytlrc absent`）——
                 // 这种情况下确实没有译文可用，如实记账，不再假装"逐字歌词不显示翻译"。
-                writeDebugLog("[NetEase] word-by-word — ytlrc absent")
+                writeDetailedLog("[NetEase] word-by-word — ytlrc absent")
             }
         } else if let tlyric = rawLyrics.tlyric, !tlyric.isEmpty {
             translation = buildTranslation(tlyric, originalLines: lines)
@@ -1549,7 +1549,7 @@ class NeteaseLyricsRepository: LyricsRepository {
         // （罗马化 + 首词大写 + 词级对齐）与原生 romanizeLine 处理。
         let usingWordByWord = preferWordByWord && !yrcParsed.isEmpty
         if usingWordByWord {
-            writeDebugLog("[NetEase] word-by-word path — skipping repo-side romaji (defer to display layer)")
+            writeDetailedLog("[NetEase] word-by-word path — skipping repo-side romaji (defer to display layer)")
         }
 
         // **官方罗马音也不再替换正文。**
@@ -1576,7 +1576,7 @@ class NeteaseLyricsRepository: LyricsRepository {
                     guard index < lines.count, lines[index].content != line.content else { return "" }
                     return line.content
                 }
-                writeDebugLog(
+                writeDetailedLog(
                     "[NetEase] official romaji kept for the line above"
                         + " (\(romanized.matched) line(s)) — the lyrics text stays as-is"
                 )
@@ -1594,13 +1594,13 @@ class NeteaseLyricsRepository: LyricsRepository {
         // 把网易云回包里的"贡献歌词 / 贡献翻译"带给显示层
         // （页内歌词署名第二行、自绘歌词页页脚）。
         dto.providerContributors = contributors(from: rawLyrics)
-        writeDebugLog(
+        writeDetailedLog(
             "[NetEase] credits — lyricUser=\(rawLyrics.lyricUser ?? "nil"),"
                 + " transUser=\(rawLyrics.transUser ?? "nil")"
                 + " → \(dto.providerContributors.count) contributor(s)"
         )
 
-        writeDebugLog("[NetEase] Synced lyrics — \(lines.count) line(s)")
+        writeDetailedLog("[NetEase] Synced lyrics — \(lines.count) line(s)")
         // 缓存**原始** dto：时间轴偏移统一在 `CustomLyrics.storeLyricsDto` 加
         // （见 `LyricsTimingOffset`），这里不再碰时间戳。
         lyricsCache.setObject(CachedLyrics(dto: dto), forKey: cacheKey as NSString)

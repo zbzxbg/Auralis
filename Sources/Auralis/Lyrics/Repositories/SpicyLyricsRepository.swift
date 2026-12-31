@@ -68,7 +68,7 @@ class SpicyLyricsRepository: LyricsRepository {
             if delay > 0 {
                 // ⚠️ 不写嵌套双引号字面量（仓库成文规矩）：把 `String(format:)` 先算成变量。
                 let seconds = String(format: "%.1f", delay)
-                writeDebugLog(
+                writeDetailedLog(
                     "[SpicyLyrics] \(trackId) queued (503), retrying in \(seconds)s "
                         + "(attempt \(attempt + 1))"
                 )
@@ -77,7 +77,7 @@ class SpicyLyricsRepository: LyricsRepository {
             let result = try performRequest(trackId: trackId)
             if result.httpStatus != 503 { return result }
         }
-        writeDebugLog("[SpicyLyrics] \(trackId) still queued after all retries")
+        writeDetailedLog("[SpicyLyrics] \(trackId) still queued after all retries")
         throw LyricsError.noSuchSong
     }
 
@@ -91,7 +91,7 @@ class SpicyLyricsRepository: LyricsRepository {
         // 在"没 key"时已经改用 Musixmatch 了，走到这里说明是别处直接调进来 —— 给一句能读懂的原因。
         let apiKey = UserDefaults.effectiveSpicyLyricsApiKey
         guard !apiKey.isEmpty else {
-            writeDebugLog("[SpicyLyrics] \(trackId) skipped — no client key is configured")
+            writeDetailedLog("[SpicyLyrics] \(trackId) skipped — no client key is configured")
             throw LyricsError.missingSpicyKey
         }
 
@@ -119,14 +119,14 @@ class SpicyLyricsRepository: LyricsRepository {
         semaphore.wait()
 
         if let error = responseError {
-            writeDebugLog("[SpicyLyrics] Network error for \(trackId): \(error)")
+            writeDetailedLog("[SpicyLyrics] Network error for \(trackId): \(error)")
             throw error
         }
         guard let data = responseData else {
-            writeDebugLog("[SpicyLyrics] No data for \(trackId)")
+            writeDetailedLog("[SpicyLyrics] No data for \(trackId)")
             throw LyricsError.decodingError
         }
-        writeDebugLog("[SpicyLyrics] HTTP \(responseStatus), \(data.count) bytes for \(trackId)")
+        writeDetailedLog("[SpicyLyrics] HTTP \(responseStatus), \(data.count) bytes for \(trackId)")
         return QueryResult(data: data, httpStatus: responseStatus)
     }
 
@@ -140,7 +140,7 @@ class SpicyLyricsRepository: LyricsRepository {
             // 401 key_not_found（key 被吊销/写错）；403 origin_not_allowed（只有带 Origin 头
             // 的请求才可能撞到 —— 我们不发这个头，撞到就说明面板那一项被关了）。
             // 单独一种错误：混进 noSuchSong 会被当成"这首歌没词"，用户只会去换来源。
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] \(trackId) key rejected (HTTP \(result.httpStatus)): "
                     + SpicyLyricsRepository.bodyPreview(result.data)
             )
@@ -148,32 +148,32 @@ class SpicyLyricsRepository: LyricsRepository {
         case 400:
             // invalid_track_id —— 官方要求 22 位 base62（就是 Spotify 曲目 URL 里那串）。
             // 走到这里说明我们递过去的不是从 Spotify 拿到的 id，属于我方 bug。
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] \(trackId) invalid track id (HTTP 400): "
                     + SpicyLyricsRepository.bodyPreview(result.data)
             )
             throw LyricsError.noSuchSong
         case 404:
-            writeDebugLog("[SpicyLyrics] \(trackId): HTTP 404, no lyrics for that track")
+            writeDetailedLog("[SpicyLyrics] \(trackId): HTTP 404, no lyrics for that track")
             throw LyricsError.noSuchSong
         case 429:
             // publishable key 在应用级限流之外还有**每 IP 限流**（官方文档原话）——
             // 所以它和"这首歌没词"必须分开记：同一个 IP 下多台设备（或运营商 NAT 后面的
             // 一整片用户）共用同一个出口时，429 是最先撞到的一堵墙。
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] \(trackId) rate limited (HTTP 429): "
                     + SpicyLyricsRepository.bodyPreview(result.data)
             )
             throw LyricsRequestLimitError()
         case 500, 502, 503:
             // 503 已经在 `performQuery` 里退避重试过了，走到这里说明重试也用完。
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] \(trackId) server error (HTTP \(result.httpStatus)): "
                     + SpicyLyricsRepository.bodyPreview(result.data)
             )
             throw LyricsError.unknownError
         default:
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] \(trackId) unexpected HTTP \(result.httpStatus): "
                     + SpicyLyricsRepository.bodyPreview(result.data)
             )
@@ -181,7 +181,7 @@ class SpicyLyricsRepository: LyricsRepository {
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: result.data) as? [String: Any] else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] \(trackId) invalid JSON: "
                     + SpicyLyricsRepository.bodyPreview(result.data)
             )
@@ -193,7 +193,7 @@ class SpicyLyricsRepository: LyricsRepository {
         let root = SLObjPackValue.fromJSON(rootJSON)
 
         guard let type = root["Type"]?.stringValue else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] \(trackId) missing Type: "
                     + SpicyLyricsRepository.bodyPreview(result.data)
             )
@@ -203,7 +203,7 @@ class SpicyLyricsRepository: LyricsRepository {
         // `source` 决定署名（spicy_lyrics / apple_music / spotify），排查时很有用。
         // ⚠️ 取出来再拼串：`\(root["source"]…)` 是嵌套双引号字面量，仓库规矩不写。
         let sourceName = root["source"]?.stringValue ?? "?"
-        writeDebugLog("[SpicyLyrics] \(trackId) type=\(type), source=\(sourceName)")
+        writeDetailedLog("[SpicyLyrics] \(trackId) type=\(type), source=\(sourceName)")
 
         let dto: LyricsDto
         switch type {
@@ -211,7 +211,7 @@ class SpicyLyricsRepository: LyricsRepository {
         case "Line":     dto = parseLineLyrics(root)
         case "Static":   dto = parseStaticLyrics(root)
         default:
-            writeDebugLog("[SpicyLyrics] \(trackId) unknown type '\(type)'")
+            writeDetailedLog("[SpicyLyrics] \(trackId) unknown type '\(type)'")
             throw LyricsError.decodingError
         }
 
@@ -351,7 +351,7 @@ class SpicyLyricsRepository: LyricsRepository {
         let backgroundLines = lines.filter { $0.backgroundVocal != nil }.count
         let oppositeAlignedLines = lines.filter { $0.agent?.isFlipped == true }.count
         if backgroundLines > 0 || oppositeAlignedLines > 0 {
-            writeDebugLog(
+            writeDetailedLog(
                 "[SpicyLyrics] structure — \(backgroundLines) background line(s),"
                     + " \(oppositeAlignedLines) opposite-aligned line(s)"
             )
@@ -479,7 +479,7 @@ class SpicyLyricsRepository: LyricsRepository {
         let covered = lineRomanizations.filter { !$0.isEmpty }.count
         guard covered > 0, covered * 2 >= dto.lines.count else {
             if hasTransliterations {
-                writeDebugLog(
+                writeDetailedLog(
                     "[SpicyLyrics] official romanization covered \(covered)/\(dto.lines.count)"
                         + " — discarded, romanizing locally"
                 )
@@ -493,7 +493,7 @@ class SpicyLyricsRepository: LyricsRepository {
         if wordGroups.count == dto.lines.count, wordGroups.contains(where: { !$0.isEmpty }) {
             result.officialRomanizedWordGroups = wordGroups
         }
-        writeDebugLog(
+        writeDetailedLog(
             "[SpicyLyrics] kept official romanization for \(covered)/\(dto.lines.count) line(s)"
                 + (result.officialRomanizedWordGroups.isEmpty ? "" : ", word groups present")
         )
@@ -533,7 +533,7 @@ class SpicyLyricsRepository: LyricsRepository {
     /// 三条解析路共用的日志：只有真的丢了行才写（干净的歌一个字都不多）。
     private func logDroppedInterludes(_ dropped: Int, kept: Int, shape: String) {
         guard dropped > 0 else { return }
-        writeDebugLog(
+        writeDetailedLog(
             "[SpicyLyrics] dropped \(dropped) interlude row(s) — \(kept) line(s) left (\(shape))"
         )
     }
@@ -547,7 +547,7 @@ class SpicyLyricsRepository: LyricsRepository {
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
         let trackId = query.spotifyTrackId
         guard !trackId.isEmpty else {
-            writeDebugLog("[SpicyLyrics] Empty track ID")
+            writeDetailedLog("[SpicyLyrics] Empty track ID")
             throw LyricsError.noSuchSong
         }
         let result = try performQuery(trackId: trackId)

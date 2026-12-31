@@ -78,7 +78,7 @@ extension NowPlayingIOS27 {
 
         if !didLogProgress {
             didLogProgress = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] progress styled — \(NSStringFromClass(type(of: track)))"
                     + " \(Int(track.bounds.width))×\(Int(track.bounds.height)),"
                     + " track \(Int(progressTrackHeight))pt, thumb hidden,"

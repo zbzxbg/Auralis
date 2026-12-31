@@ -92,12 +92,12 @@ class MusixmatchLyricsRepository: LyricsRepository {
         // 自动这条路给 6s：外层对 Musixmatch 只有 5s 预算（`CustomLyrics` 的 requestTimeout），
         // 换到的令牌会落进 UserDefaults —— 就算这一次被外层判超时，下一首也直接有令牌了。
         guard let token = AnonymousTokenHelper.fetchTokenBlocking(totalBudget: 6) else {
-            writeDebugLog("[Musixmatch] no token, and the anonymous request failed — sending without one")
+            writeDetailedLog("[Musixmatch] no token, and the anonymous request failed — sending without one")
             return
         }
         UserDefaults.musixmatchToken = token
         UserDefaults.musixmatchTokenIsAnonymous = true
-        writeDebugLog("[Musixmatch] stored an anonymous token (len=\(token.count))")
+        writeDetailedLog("[Musixmatch] stored an anonymous token (len=\(token.count))")
     }
 
     private func perform(
@@ -137,7 +137,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
         // 其余 query 原样记录，便于和「Safari 能通过」的那条 URL 逐字对比。
         var loggedQuery = finalQuery
         loggedQuery["usertoken"] = "REDACTED"
-        writeDebugLog(
+        writeDetailedLog(
             "[Musixmatch] request \(path)?\(loggedQuery.queryString) "
                 + "— usertokenLen=\(userToken.count), ua=\(UIDevice.current.safariUserAgent)"
         )
@@ -165,20 +165,20 @@ class MusixmatchLyricsRepository: LyricsRepository {
                 .map { "\($0.key)=\($0.value)" }
                 .sorted()
                 .joined(separator: ", ")
-            writeDebugLog("[Musixmatch] \(path) — http \(httpStatus) response headers: \(headers)")
+            writeDetailedLog("[Musixmatch] \(path) — http \(httpStatus) response headers: \(headers)")
         }
 
         if let error = error {
             // 传输层失败（DNS / 连接 / TLS / 取消）以前完全没有日志，
             // 上层只会显示成一句「Musixmatch failed」，看不出是网络问题。
-            writeDebugLog("[Musixmatch] \(path) — transport error: \(error) (http=\(httpStatus))")
+            writeDetailedLog("[Musixmatch] \(path) — transport error: \(error) (http=\(httpStatus))")
             throw error
         }
 
-        writeDebugLog("[Musixmatch] \(path) -> http \(httpStatus), \(data?.count ?? 0) byte(s)")
+        writeDetailedLog("[Musixmatch] \(path) -> http \(httpStatus), \(data?.count ?? 0) byte(s)")
 
         guard let data = data else {
-            writeDebugLog("[Musixmatch] \(path) — empty response body (http=\(httpStatus))")
+            writeDetailedLog("[Musixmatch] \(path) — empty response body (http=\(httpStatus))")
             throw LyricsError.decodingError
         }
 
@@ -202,7 +202,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
             let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
             let message = json["message"] as? [String: Any]
         else {
-            writeDebugLog("[Musixmatch] macro.subtitles.get — response is not JSON / no message: \(bodyHead(data))")
+            writeDetailedLog("[Musixmatch] macro.subtitles.get — response is not JSON / no message: \(bodyHead(data))")
             throw LyricsError.decodingError
         }
 
@@ -214,22 +214,22 @@ class MusixmatchLyricsRepository: LyricsRepository {
         // 否则会先抛 decodingError，把「token 失效」静默吞掉（连带未授权弹窗也永远弹不出来）。
         if let code = statusCode, code != 200 {
             let hint = header?["hint"] as? String ?? "-"
-            writeDebugLog("[Musixmatch] macro.subtitles.get — status_code=\(code), hint=\(hint), body: \(bodyHead(data))")
+            writeDetailedLog("[Musixmatch] macro.subtitles.get — status_code=\(code), hint=\(hint), body: \(bodyHead(data))")
         }
 
         if statusCode == 401 {
-            writeDebugLog("[Musixmatch] 401 — invalid token")
+            writeDetailedLog("[Musixmatch] 401 — invalid token")
             // 匿名令牌会过期：是它就把缓存丢掉，**下一次请求会自动换一个新的**。
             // 自己填的令牌 401 了**不能替他清** —— 那是他自己要改的东西，我们只记一行。
             if UserDefaults.musixmatchTokenIsAnonymous {
-                writeDebugLog(
+                writeDetailedLog(
                     "[Musixmatch] dropping the expired anonymous token"
                         + " — the next request will fetch a new one"
                 )
                 UserDefaults.musixmatchToken = ""
                 UserDefaults.musixmatchTokenIsAnonymous = false
             } else {
-                writeDebugLog(
+                writeDetailedLog(
                     "[Musixmatch] the token was user-provided — not clearing it"
                         + " (the user has to replace it in Settings)"
                 )
@@ -241,7 +241,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
             let body = message["body"] as? [String: Any],
             let macroCalls = body["macro_calls"] as? [String: Any]
         else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Musixmatch] macro.subtitles.get — no macro_calls (status_code=\(statusText)): \(bodyHead(data))"
             )
             throw LyricsError.decodingError
@@ -261,7 +261,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
         }
 
         if let restricted = subtitle["restricted"] as? Bool, restricted {
-            writeDebugLog("[Musixmatch] Lyrics restricted")
+            writeDetailedLog("[Musixmatch] Lyrics restricted")
             throw LyricsError.musixmatchRestricted
         }
 
@@ -349,7 +349,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
         }
 
         if (intValue(richsync, "restricted") ?? 0) != 0 {
-            writeDebugLog("[Musixmatch] richsync restricted")
+            writeDetailedLog("[Musixmatch] richsync restricted")
             throw LyricsError.musixmatchRestricted
         }
 
@@ -360,7 +360,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
             throw LyricsError.decodingError
         }
 
-        writeDebugLog("[Musixmatch] richsync body head: \(richsyncBody.prefix(300))")
+        writeDetailedLog("[Musixmatch] richsync body head: \(richsyncBody.prefix(300))")
 
         guard let lines = try? JSONDecoder().decode(
             [MusixmatchRichSyncLine].self,
@@ -384,11 +384,11 @@ class MusixmatchLyricsRepository: LyricsRepository {
 
 
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
-        writeDebugLog("[Musixmatch] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
+        writeDetailedLog("[Musixmatch] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
         let cacheKey = getCacheKey(for: query)
 
         if let cached = lyricsCache.object(forKey: cacheKey as NSString) {
-            writeDebugLog("[Musixmatch] Cache hit")
+            writeDetailedLog("[Musixmatch] Cache hit")
             return cached.dto
         }
 
@@ -417,13 +417,13 @@ class MusixmatchLyricsRepository: LyricsRepository {
         let macroCalls = try getMacroCalls(data)
 
         // 诊断：宏响应里有哪些子调用，以及是否内嵌了 matcher.track.get（同源 track_id）
-        writeDebugLog("[Musixmatch] macro_calls keys: \(macroCalls.keys.sorted().joined(separator: ","))")
+        writeDetailedLog("[Musixmatch] macro_calls keys: \(macroCalls.keys.sorted().joined(separator: ","))")
         if let matcherCall = macroCalls["matcher.track.get"] as? [String: Any],
             let matcherMessage = matcherCall["message"] as? [String: Any],
             let matcherBody = matcherMessage["body"] as? [String: Any],
             let track = matcherBody["track"] as? [String: Any]
         {
-            writeDebugLog("[Musixmatch] macro matcher.track.get — track_id=\(intValue(track, "track_id") ?? -1), has_richsync=\(intValue(track, "has_richsync") ?? 0)")
+            writeDetailedLog("[Musixmatch] macro matcher.track.get — track_id=\(intValue(track, "track_id") ?? -1), has_richsync=\(intValue(track, "has_richsync") ?? 0)")
         }
 
         if let trackSubtitlesGet = macroCalls["track.subtitles.get"] as? [String: Any],
@@ -456,7 +456,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
                 {
                     richSyncTrackId = tid
                     richSyncHasFlag = (intValue(track, "has_richsync") ?? 0) == 1
-                    writeDebugLog("[Musixmatch] using macro matcher track_id=\(tid), has_richsync=\(richSyncHasFlag ? 1 : 0)")
+                    writeDetailedLog("[Musixmatch] using macro matcher track_id=\(tid), has_richsync=\(richSyncHasFlag ? 1 : 0)")
                 } else {
                     // 兜底：宏里没有时退回单独 matcher.track.get
                     if let (tid, hrs) = try? getTrackId(query) {
@@ -477,12 +477,12 @@ class MusixmatchLyricsRepository: LyricsRepository {
                         }
                         let richFirst = richSync.prefix(5).map { String(format: "%.2f", $0.ts) }.joined(separator: ",")
                         let subFirst = subtitles.prefix(5).map { String(format: "%.2f", Double($0.time.total)) }.joined(separator: ",")
-                        writeDebugLog("[Musixmatch] Word-by-word (richsync) — \(richSync.count) line(s); richsync ts(first5)=[\(richFirst)] subtitle(first5)=[\(subFirst)]")
+                        writeDetailedLog("[Musixmatch] Word-by-word (richsync) — \(richSync.count) line(s); richsync ts(first5)=[\(richFirst)] subtitle(first5)=[\(subFirst)]")
                     } else {
-                        writeDebugLog("[Musixmatch] richsync unavailable — falling back to line-synced lyrics")
+                        writeDetailedLog("[Musixmatch] richsync unavailable — falling back to line-synced lyrics")
                     }
                 } else {
-                    writeDebugLog("[Musixmatch] no richsync — falling back to line-synced lyrics")
+                    writeDetailedLog("[Musixmatch] no richsync — falling back to line-synced lyrics")
                 }
             }
 
@@ -507,10 +507,10 @@ class MusixmatchLyricsRepository: LyricsRepository {
             // 词级数据不可用 —— 全部丢弃，回退纯行级，让 Spotify 原生歌词框架接管。
             let matchedWordLines = lyricsLines.filter { $0.words?.isEmpty == false }.count
             if matchedWordLines * 10 < lyricsLines.count * 3 {
-                writeDebugLog("[Musixmatch] richsync misaligned — words matched \(matchedWordLines)/\(lyricsLines.count) (<30%), dropping to line-synced")
+                writeDetailedLog("[Musixmatch] richsync misaligned — words matched \(matchedWordLines)/\(lyricsLines.count) (<30%), dropping to line-synced")
                 for i in lyricsLines.indices { lyricsLines[i].words = nil }
             } else {
-                writeDebugLog("[Musixmatch] richsync words attached to \(matchedWordLines)/\(lyricsLines.count) line(s)")
+                writeDetailedLog("[Musixmatch] richsync words attached to \(matchedWordLines)/\(lyricsLines.count) line(s)")
             }
 
             // 用于验证是否实际发生了替换（**只剩 path A**：用户把"罗马音语言"直接选成歌词语言，
@@ -591,7 +591,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
                         romanizedByOriginal[line.content] ?? ""
                     }
                     let matched = officialRomanizedLines.filter { !$0.isEmpty }.count
-                    writeDebugLog(
+                    writeDetailedLog(
                         "[Musixmatch] romanization kept as the line above the original — \(matched)/\(lyricsLines.count) line(s)"
                     )
                 }
@@ -620,7 +620,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
                         lines: keep.compactMap { $0 < existing.lines.count ? existing.lines[$0] : nil }
                     )
                 }
-                writeDebugLog(
+                writeDetailedLog(
                     "[Musixmatch] dropped \(droppedRows) interlude row(s) — \(lyricsLines.count) line(s)"
                         + " left; romanization and translation dropped in step"
                 )
@@ -649,7 +649,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
                 officialRomanizedLines: officialRomanizedLines
             )
 
-            writeDebugLog("[Musixmatch] Synced lyrics — \(lyricsDto.lines.count) line(s)")
+            writeDetailedLog("[Musixmatch] Synced lyrics — \(lyricsDto.lines.count) line(s)")
             lyricsCache.setObject(CachedLyrics(dto: lyricsDto), forKey: cacheKey as NSString)
             return lyricsDto
         }
@@ -661,7 +661,7 @@ class MusixmatchLyricsRepository: LyricsRepository {
         {
 
             if lyricsStatusCode == 404 {
-                writeDebugLog("[Musixmatch] 404 — no song")
+                writeDetailedLog("[Musixmatch] 404 — no song")
                 throw LyricsError.noSuchSong
             }
 
@@ -698,13 +698,13 @@ class MusixmatchLyricsRepository: LyricsRepository {
                     languageCode: lyricsLanguage
                 )
 
-                writeDebugLog("[Musixmatch] Plain lyrics — \(plainLines.count) line(s)")
+                writeDetailedLog("[Musixmatch] Plain lyrics — \(plainLines.count) line(s)")
                 lyricsCache.setObject(CachedLyrics(dto: lyricsDto), forKey: cacheKey as NSString)
                 return lyricsDto
             }
         }
 
-        writeDebugLog("[Musixmatch] No usable lyrics")
+        writeDetailedLog("[Musixmatch] No usable lyrics")
         throw LyricsError.decodingError
     }
 }

@@ -102,7 +102,7 @@ enum NowPlayingBackdrop {
 
         let pageBounds = pageView.bounds
         guard pageBounds.width > 1, pageBounds.height > 1 else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] page view has no size yet (\(Int(pageBounds.width))x\(Int(pageBounds.height))) — not applying this time"
             )
             return
@@ -165,7 +165,7 @@ enum NowPlayingBackdrop {
         lastBackdrop = nil
         lastHex = nil
         didLogAttach = false
-        writeDebugLog("[\(logTag)] backdrop removed (1 layer taken away, reason=\(reason))")
+        writeDetailedLog("[\(logTag)] backdrop removed (1 layer taken away, reason=\(reason))")
     }
 
     // MARK: - 自愈（蹭既有节拍，不新开定时器）
@@ -198,7 +198,7 @@ enum NowPlayingBackdrop {
             lastVictim = nil
             lastBackdrop = nil
             reattaches += 1
-            writeDebugLog("[\(logTag)] our layer is gone — re-attaching (time \(reattaches))")
+            writeDetailedLog("[\(logTag)] our layer is gone — re-attaching (time \(reattaches))")
             apply(hex: currentHex() ?? lastHex, in: page)
             return true
         }
@@ -215,7 +215,7 @@ enum NowPlayingBackdrop {
                 lastHex = authoritative
                 colorUpdates += 1
                 didSomething = true
-                writeDebugLog(
+                writeDetailedLog(
                     "[\(logTag)] followed the colour change → \(authoritative) (time \(colorUpdates); "
                         + "that layer's background \(spotifyHex))"
                 )
@@ -293,7 +293,7 @@ enum NowPlayingBackdrop {
             lastHex = hex
             colorUpdates += 1
             if animated {
-                writeDebugLog("[\(logTag)] followed the colour change → \(hex) (time \(colorUpdates); source metadata)")
+                writeDetailedLog("[\(logTag)] followed the colour change → \(hex) (time \(colorUpdates); source metadata)")
             }
         }
 
@@ -441,10 +441,10 @@ enum NowPlayingBackdrop {
         }
 
         if visited >= maxNodes {
-            writeDebugLog("[\(logTag)] tree walk stopped at the \(maxNodes)-node cap (taking only the \(accepted.count) layers found so far)")
+            writeDetailedLog("[\(logTag)] tree walk stopped at the \(maxNodes)-node cap (taking only the \(accepted.count) layers found so far)")
         }
         if invisible > 0 {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] \(invisible) full-page coloured layers are hidden / transparent / not in a window — excluded"
             )
         }
@@ -502,7 +502,7 @@ enum NowPlayingBackdrop {
         let sublayers = victim.layer.sublayers?.count ?? 0
         let manualLayers = max(0, sublayers - victim.subviews.count)
 
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] backdrop \(Int(backdrop.bounds.width))x\(Int(backdrop.bounds.height)) ← extracted colour \(hex)"
                 + ", underlaid beneath \(type(of: victim)) \(frameText(victim.frame))"
                 + " (that layer's background \(victimHex(victim) ?? "nil"), subviews=\(victim.subviews.count), "
@@ -512,7 +512,7 @@ enum NowPlayingBackdrop {
         )
 
         if manualLayers > 0 {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] ⚠️ that layer still carries \(manualLayers) hand-inserted sublayers — if the screenshot still shows no change, "
                     + "they are the ones covering us (next version will raise the backdrop to the top)"
             )
@@ -526,7 +526,7 @@ enum NowPlayingBackdrop {
     private static func logOnce(_ message: String) {
         guard !didLogGiveUp else { return }
         didLogGiveUp = true
-        writeDebugLog("[\(logTag)] \(message)")
+        writeDetailedLog("[\(logTag)] \(message)")
     }
 
     /// 十六进制统一成**大写无 `#`**：`normaliseHex("e84838") == normaliseHex("#E84838")`。

@@ -77,6 +77,10 @@ enum DebugLogSanitizer {
         // 5. 账号标识（用户名那条路径）。
         ("(?i)(spotify:user:)[A-Za-z0-9._-]+", "$1<redacted>"),
 
+        // 5b. 账号标识（`/identity/v3/user/username/<opaque>`）。`logSafeURL` 会保留 path，
+        // 而这个 path 的最后一段是账号的不透明标识，不能进本地日志、统一日志或分享版。
+        ("(?i)(/identity/v3/user/username/)[A-Za-z0-9._-]+", "$1<redacted>"),
+
         // 6. 已知的用户内容 query 参数。**兜底**用：正常路径上 URL 已经在调用方
         // 经 `logSafeURL(_:)` 掐掉了 query，这条只防"某天有人又打了一条整 URL"。
         // `region` 刻意**不在**名单里 —— "日区还是别的区"是有用的排查判据。
@@ -90,7 +94,7 @@ enum DebugLogSanitizer {
         // "默认该隐"那一档（见文件头三档判据）；混进凭证表会让那张表说谎。
         // ⚠️ `enablePassiveProductStateLog` 默认为 true，所以 `country=…` 是**默认就会
         // 进系统统一日志**的，这条不能只放在导出层。
-        ("(?i)(\\b(?:country|region|locale|timezone)=)[^&\\s,;|]*", "$1<redacted>"),
+        ("(?i)(\\b(?:country|region|locale|timezone|selected_language)=)[^&\\s,;|]*", "$1<redacted>"),
 
         // 7. 出口 IP。GitHub 403 的响应体会原样进日志：
         // `[GitHub] ⚠️ … 403 {"message":"API rate limit exceeded for 23.132.124.130. …"}`
@@ -362,7 +366,140 @@ enum DebugLogSanitizer {
             ns.substring(with: match.range(at: 1)) + "<hex-redacted>"
         }
 
+        // 11. 裸 id：日志里有些行不带 `spotify:track:` / `/track/` 外壳，直接写 22 位 id。
+        // 分享版里它们要和 URI / path 里的同一首映射成一个假名，不能原样带走。
+        out = replacing(out, pattern: "(?i)(\\btrack_spotify_id=)([A-Za-z0-9]{10,})") { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1)) + alias("track:\(id)", "track")
+        }
+        out = replacing(out, pattern: "(\\[ISRC\\]\\s+)([A-Za-z0-9]{10,})") { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1)) + alias("track:\(id)", "track")
+        }
+        out = replacing(out, pattern: "(\\[Lyrics\\]\\s+track changed\\s+\\()([A-Za-z0-9]{10,})") { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1)) + alias("track:\(id)", "track")
+        }
+        out = replacing(out, pattern: "(\\[PlayerMenu\\]\\s+copied Spotify track ID\\s+)([A-Za-z0-9]{10,})") { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1)) + alias("track:\(id)", "track")
+        }
+        out = replacing(
+            out,
+            pattern: "(\\[LyricsOffset\\][^\\n]*?,\\s*)([A-Za-z0-9]{22})(,\\s*speed row)"
+        ) { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1))
+                + alias("track:\(id)", "track")
+                + ns.substring(with: match.range(at: 3))
+        }
+        out = replacing(
+            out,
+            pattern: "(\\[Release\\][^\\n]*?\\bmatched artist id\\s+)([A-Za-z0-9]{10,})"
+        ) { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1)) + alias("artist:\(id)", "artist")
+        }
+
+        // 12. 曲名 / 艺人 / 专辑名散落在各功能自己的句式里，共用同一个 `<redacted>` 标记。
+        out = replacing(out, pattern: "(\\[(?:KuGou|QQ Music|Lyrics)\\]\\s+dropped the title/artist header line\\s+—\\s+)[^\\n]*") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<redacted>"
+        }
+        out = replacing(out, pattern: "(\\[KuGou\\]\\s+)\"[^\"]*\"(\\s+—\\s+)[^:\\n]+(:)") { match, ns in
+            ns.substring(with: match.range(at: 1))
+                + "\"<redacted>\""
+                + ns.substring(with: match.range(at: 2))
+                + "<artist>"
+                + ns.substring(with: match.range(at: 3))
+        }
+        out = replacing(out, pattern: "(\\[QQMusic\\]\\s+searching\\s+)\"[^\"]*\"(\\s+—\\s+)[^\\n]+") { match, ns in
+            ns.substring(with: match.range(at: 1))
+                + "\"<redacted>\""
+                + ns.substring(with: match.range(at: 2))
+                + "<artist>"
+        }
+        out = replacing(out, pattern: "(\\[LRC\\]\\s+)\"[^\"]*\"(\\s+—\\s+)[^:\\n]+(:)") { match, ns in
+            ns.substring(with: match.range(at: 1))
+                + "\"<redacted>\""
+                + ns.substring(with: match.range(at: 2))
+                + "<artist>"
+                + ns.substring(with: match.range(at: 3))
+        }
+        out = replacing(out, pattern: "(\\[Meanings\\]\\s+)[^\\n]*?(no Genius song match)") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<redacted>: " + ns.substring(with: match.range(at: 2))
+        }
+        out = replacing(out, pattern: "(\\[EntityMotion\\]\\s+subject\\s+→\\s+[^|\\n]+\\|)[^\\n]*") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<redacted>"
+        }
+        out = replacing(out, pattern: "(\\[ArtistBio\\]\\s+sheet\\s+—\\s+name\\s+)[^,\\n]*") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<artist>"
+        }
+        out = replacing(out, pattern: "(\\[ArtistConcerts\\]\\s+)[^:\\n]+(:)") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<artist>" + ns.substring(with: match.range(at: 2))
+        }
+        out = replacing(out, pattern: "(\\[ArtistLogoSource\\]\\s+using Apple Music's logo for\\s+)[^\\n]+") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<artist>"
+        }
+        out = replacing(out, pattern: "(\\[Release\\]\\s+artist pick cached\\s+—\\s+)[^\\n]+") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<title>"
+        }
+        out = replacing(out, pattern: "(\\[Release\\]\\s+latest release from the page\\s+—\\s+)[^\\n]+") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<title>"
+        }
+        out = replacing(
+            out,
+            pattern: "(\\[Release\\][^\\n]*?: picked\\s+)[^\\n]*?(\\s*/\\s*spotify:album:)"
+        ) { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<album>" + ns.substring(with: match.range(at: 2))
+        }
+        out = replacing(
+            out,
+            pattern: "(\\[EntityPageHeader\\]\\s+about-artist captured on sight\\s+—\\s+)[^,\\n]*"
+        ) { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<artist>"
+        }
+        out = redactingQuotedUserContent(
+            out,
+            tags: [
+                "LockLyrics", "LockArt", "AMLL", "KuGou", "QQMusic",
+                "EntityMotion", "MotionCover", "Release", "EntityPageHeader",
+            ]
+        )
+
+        // 13. 歌词候选的提供方 id / 贡献者名：不属于本机用户，但同样不需要在分享版里公开。
+        out = replacing(out, pattern: "(\\[LRC\\][^\\n]*?\\bpicking\\s+)([A-Za-z0-9]{8,})") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<id>"
+        }
+        out = replacing(out, pattern: "(\\[LRC\\]\\s+)([A-Za-z0-9]{8,})(:\\s+\\d+\\s+line)") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<id>" + ns.substring(with: match.range(at: 3))
+        }
+        out = replacing(out, pattern: "(\\[QQMusic\\]\\s+song\\s+)(\\d{6,})") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<id>"
+        }
+        out = replacing(out, pattern: "(\\[KuGou\\]\\s+lyrics\\s+)(\\d{6,})") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<id>"
+        }
+        out = replacing(out, pattern: "(?i)(\\b(?:lyricUser|transUser)=)[^,\\s]+") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<redacted>"
+        }
+        out = replacing(out, pattern: "(\\[KuGou\\][^\\n]*?\\bcredit\\s+)[^\\n]+") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<redacted>"
+        }
+        out = replacing(out, pattern: "(credited to community author @)[^\\n]+") { match, ns in
+            ns.substring(with: match.range(at: 1)) + "<redacted>"
+        }
+
         return out
+    }
+
+    /// 某些功能把用户的曲名 / 艺人直接写进双引号里。分享版统一把带这些标签的行里
+    /// 每个 `"…"` 换成 `"<redacted>"`；引号外的数量、耗时、类名与判定结果原样保留。
+    private static func redactingQuotedUserContent(_ text: String, tags: [String]) -> String {
+        let markers = tags.map { "[\($0)]" }
+        return text.components(separatedBy: "\n").map { line in
+            guard markers.contains(where: { line.contains($0) }) else { return line }
+            return replacing(line, pattern: "\"[^\"]*\"") { _, _ in "\"<redacted>\"" }
+        }.joined(separator: "\n")
     }
 
     // MARK: - 导出文件

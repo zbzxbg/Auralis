@@ -48,6 +48,12 @@ enum DockCollapseMetrics {
     static let springVelocity: CGFloat = 0.30
     static let pressDuration: TimeInterval = 0.16
     static let pressScale: CGFloat = 0.92
+    /// Home / 搜索从展开态标签格的位置起飞时先缩到的比例。
+    static let originScale: CGFloat = 0.72
+    static let minimumPlayerOriginScale: CGFloat = 0.5
+    static let visibleAlpha: CGFloat = 1
+    static let expandedTabSlotCount: Int = 4
+    static let slotCenterOffset: CGFloat = 0.5
     static let appearScale: CGFloat = 0.82
     /// 收起态播放器淡出时缩到的比例（展开时用）。
     static let playerExitScale: CGFloat = 0.90
@@ -92,7 +98,7 @@ struct DockCollapseLayout: Equatable {
 enum DockCollapseGeometry {
 
     static func isCompact(width: CGFloat) -> Bool {
-        width > 0 && width < DockCollapseMetrics.compactWidthLimit
+        width > .zero && width < DockCollapseMetrics.compactWidthLimit
     }
 
     static func circleDiameter(for width: CGFloat) -> CGFloat {
@@ -115,7 +121,7 @@ enum DockCollapseGeometry {
     static func layout(windowSize: CGSize, anchor: CGRect) -> DockCollapseLayout? {
         let width = windowSize.width
         let height = windowSize.height
-        guard isCompact(width: width), height > 0, anchor.width > 0 else { return nil }
+        guard isCompact(width: width), height > .zero, anchor.width > .zero else { return nil }
 
         let diameter = circleDiameter(for: width)
         let gap = circleGap(for: width)
@@ -133,7 +139,7 @@ enum DockCollapseGeometry {
         let home = CGRect(x: inset, y: rowY, width: diameter, height: rowHeight)
         let player = CGRect(x: inset + sideReserve, y: rowY, width: playerWidth, height: rowHeight)
         let search = CGRect(x: width - inset - diameter, y: rowY, width: diameter, height: rowHeight)
-        let blocking = CGRect(x: 0, y: rowY, width: width, height: max(0, height - rowY))
+        let blocking = CGRect(x: .zero, y: rowY, width: width, height: max(.zero, height - rowY))
         return DockCollapseLayout(
             homeButton: home,
             player: player,
@@ -144,8 +150,24 @@ enum DockCollapseGeometry {
 
     /// 自绘展开栏占住的底部整带：胶囊下方到窗口底都吞掉，避免触摸穿到透明的原生栏。
     static func expandedBlockingRegion(windowSize: CGSize, anchor: CGRect) -> CGRect {
-        let top = min(max(0, anchor.minY - DockCollapseMetrics.expandedBlockingTopInset), windowSize.height)
-        return CGRect(x: 0, y: top, width: windowSize.width, height: max(0, windowSize.height - top))
+        let top = min(max(.zero, anchor.minY - DockCollapseMetrics.expandedBlockingTopInset), windowSize.height)
+        return CGRect(x: .zero, y: top, width: windowSize.width, height: max(.zero, windowSize.height - top))
+    }
+
+    /// 展开态标签栏里每一格的中心（窗口坐标）：胶囊宽度等分，Home / 搜索分别是前两格。
+    /// 收起动画从这两个位置起飞，展开时再飞回去。
+    static func expandedTabCenters(
+        in anchor: CGRect,
+        count: Int = DockCollapseMetrics.expandedTabSlotCount
+    ) -> [CGPoint] {
+        guard count > .zero, anchor.width > .zero else { return [] }
+        let itemWidth = anchor.width / CGFloat(count)
+        return (0..<count).map { index in
+            CGPoint(
+                x: anchor.minX + itemWidth * (CGFloat(index) + DockCollapseMetrics.slotCenterOffset),
+                y: anchor.midY
+            )
+        }
     }
 }
 

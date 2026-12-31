@@ -113,7 +113,7 @@ enum NowPlayingControlsPlate {
         guard count == 1 || count == 2 || count == 10 || count == 100 else { return }
         // **类名不是身份，`accessibilityIdentifier` 才是**：上一首与下一首共用同一个类
         // （`Encore.Button.Tertiary`），只报类名会把它们读成"同一颗按钮被钉了两次"。
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] pinned \(name) id=\(view.accessibilityIdentifier ?? "-") (time \(count))"
         )
     }
@@ -246,7 +246,7 @@ enum NowPlayingControlsPlate {
         let signature = "\(found)/\(pinnedNow)"
         guard lastReportedSignature != signature else { return }
         lastReportedSignature = signature
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] the three transport buttons now use local glyphs - found \(found) button(s), "
                 + "newly pinned \(pinnedNow) this pass (native content is invisible from birth; button action/state/accessibility preserved)"
         )
@@ -330,12 +330,12 @@ enum NowPlayingControlsPlate {
         guard used < channel.limit else { return }
         diagCounts[channel] = used + 1
         if used + 1 == channel.limit {
-            writeDebugLog(
+            writeDetailedLog(
                 "[\(logTag)] '\(channel.rawValue)' diagnostics reached their limit "
                     + "(\(channel.limit) lines) - further lines of this kind are suppressed"
             )
         }
-        writeDebugLog("[\(logTag)] \(message)")
+        writeDetailedLog("[\(logTag)] \(message)")
     }
 
     /// 这颗按钮的身份：优先 id（类名会重复，见 `notePinnedClass`）。
@@ -411,7 +411,7 @@ enum NowPlayingControlsPlate {
         pinnedClassCounts.removeAll()
         foreignOpacityClasses.removeAll()
         diagCounts.removeAll()
-        writeDebugLog("[\(logTag)] restored (pins undone, our glyphs taken away; not a single byte of native was changed)")
+        writeDetailedLog("[\(logTag)] restored (pins undone, our glyphs taken away; not a single byte of native was changed)")
     }
 
     // MARK: - 字形与"缓冲中"
@@ -798,14 +798,14 @@ func activateNowPlayingControls() {
     } ?? false
     if unitIsView {
         NowPlayingControlsGroup().activate()
-        writeDebugLog("[NPVControls] hook installed (\(PlaybackControlsUnitHook.targetName))")
+        writeDetailedLog("[NPVControls] hook installed (\(PlaybackControlsUnitHook.targetName))")
     } else if unitClass != nil {
-        writeDebugLog(
+        writeDetailedLog(
             "[NPVControls] \(PlaybackControlsUnitHook.targetName) is not a UIView on this build"
                 + " - layout hook skipped, glyphs refresh from the page tick"
         )
     } else {
-        writeDebugLog(
+        writeDetailedLog(
             "[NPVControls] missing \(PlaybackControlsUnitHook.targetName)"
                 + " - falling back to 'apply on page entry' (matched by button id, not class name)"
         )
@@ -814,12 +814,12 @@ func activateNowPlayingControls() {
     if let cls = NSClassFromString(PlayButtonTapHook.targetName),
        class_getInstanceMethod(cls, playButtonTapSelector) != nil {
         NowPlayingTapGroup().activate()
-        writeDebugLog(
+        writeDetailedLog(
             "[NPVControls] tap hook installed (\(PlayButtonTapHook.targetName).uiButtonTapped)"
                 + " - the glyph flips right at the tap, without waiting for player state"
         )
     } else {
-        writeDebugLog(
+        writeDetailedLog(
             "[NPVControls] no \(PlayButtonTapHook.targetName).uiButtonTapped"
                 + " - glyphs only update on layout passes/ticks (one beat behind, functionality unaffected)"
         )

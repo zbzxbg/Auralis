@@ -44,7 +44,7 @@ class PetitLyricsRepository: LyricsRepository {
         }
 
         if statusCode == 429 {
-            writeDebugLog("[Petit] rate limited (HTTP 429)")
+            writeDetailedLog("[Petit] rate limited (HTTP 429)")
             throw LyricsRequestLimitError()
         }
 
@@ -112,7 +112,7 @@ class PetitLyricsRepository: LyricsRepository {
         }
 
         guard songMatchesQuery(song, query: query) else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Petit] Search result \"\(song.title)\" / \(song.artist ?? "?") failed verification"
                     + " against \"\(query.title)\" / \(query.primaryArtist) — treating as a miss"
             )
@@ -146,14 +146,14 @@ class PetitLyricsRepository: LyricsRepository {
     
     
     func getLyrics(_ query: LyricsSearchQuery, options: LyricsOptions) throws -> LyricsDto {
-        writeDebugLog("[Petit] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
+        writeDetailedLog("[Petit] Fetching lyrics for \"\(query.title)\" - \(query.primaryArtist)")
         var adoptedByIsrc = false
         let searchResult: PetitSong
 
         if let isrc = query.isrc, !isrc.isEmpty, let hit = try searchSongByIsrc(query) {
             searchResult = hit
             adoptedByIsrc = true
-            writeDebugLog("[Petit] ISRC lookup adopted lyricsId \(hit.lyricsId) for \(isrc)")
+            writeDetailedLog("[Petit] ISRC lookup adopted lyricsId \(hit.lyricsId) for \(isrc)")
         } else {
             searchResult = try searchSong(query)
         }
@@ -165,7 +165,7 @@ class PetitLyricsRepository: LyricsRepository {
 
         // 取回来的那条要**再核对一次**：下面交出去的是它的词，不是搜索命中那一条。
         guard songVerifiedForAdoption(song, query: query, adoptedByIsrc: adoptedByIsrc) else {
-            writeDebugLog(
+            writeDetailedLog(
                 "[Petit] Fetched song \"\(song.title)\" / \(song.artist ?? "?") failed verification"
                     + " against \"\(query.title)\" / \(query.primaryArtist) — treating as a miss"
             )
@@ -189,7 +189,7 @@ class PetitLyricsRepository: LyricsRepository {
             if !Self.didDumpRawXml {
                 Self.didDumpRawXml = true
                 if let xml = String(data: lyricsData, encoding: .utf8) {
-                    writeDebugLog("[Petit] raw XML head: \(xml.prefix(1000))")
+                    writeDetailedLog("[Petit] raw XML head: \(xml.prefix(1000))")
                 }
             }
             
@@ -219,23 +219,23 @@ class PetitLyricsRepository: LyricsRepository {
             let mergedLines = Self.mergeShortOverlaps(timedLines)
             let mergedCount = timedLines.count - mergedLines.count
             if mergedCount > 0 {
-                writeDebugLog("[Petit] merged \(mergedCount) short overlapping line(s) into the previous line")
+                writeDetailedLog("[Petit] merged \(mergedCount) short overlapping line(s) into the previous line")
             }
             let centiLineCount = mergedLines.filter { Self.isCentiseconds($0) }.count
             if centiLineCount > 0 {
-                writeDebugLog(
+                writeDetailedLog(
                     "[Petit] time unit: \(centiLineCount)/\(mergedLines.count) line(s) use centiseconds"
                         + " (decided per line; line starts stay in milliseconds)"
                 )
             } else {
-                writeDebugLog("[Petit] time unit: milliseconds (all \(mergedLines.count) line(s))")
+                writeDetailedLog("[Petit] time unit: milliseconds (all \(mergedLines.count) line(s))")
             }
 
             // 诊断：首末行时间跨度（行起始 = 毫秒，不乘任何系数）
             if let firstLine = mergedLines.first?.words.first?.starttime,
                 let lastLine = mergedLines.last?.words.first?.starttime
             {
-                writeDebugLog("[Petit] line span: first=\(firstLine)ms last=\(lastLine)ms (\(lyrics.lines.count) lines)")
+                writeDetailedLog("[Petit] line span: first=\(firstLine)ms last=\(lastLine)ms (\(lyrics.lines.count) lines)")
             }
 
             let wordByWordEnabled = NgzhwmSettingsViewModel.isWordByWordLyricsEnabled
@@ -249,7 +249,7 @@ class PetitLyricsRepository: LyricsRepository {
             let unreliable = coverage < Self.minimumWordTimingCoverage
             let preserveWords = wordByWordEnabled && !unreliable
             if wordByWordEnabled && unreliable {
-                writeDebugLog(
+                writeDetailedLog(
                     "[Petit] word timing covers \(Int(coverage * 100))% of a line (median) — line-level fallback"
                 )
             }
@@ -263,9 +263,9 @@ class PetitLyricsRepository: LyricsRepository {
             // 推出来的三个呼吸点，不交给一行空白。
             let droppedBlankLines = lyrics.lines.count - mergedLines.count - mergedCount
             if droppedBlankLines > 0 {
-                writeDebugLog("[Petit] dropped \(droppedBlankLines) blank line(s) (no text)")
+                writeDetailedLog("[Petit] dropped \(droppedBlankLines) blank line(s) (no text)")
             }
-            writeDebugLog("[Petit] Words-synced lyrics — \(mergedLines.count) line(s)\(preserveWords ? " (word-by-word preserved)" : "")")
+            writeDetailedLog("[Petit] Words-synced lyrics — \(mergedLines.count) line(s)\(preserveWords ? " (word-by-word preserved)" : "")")
             var dto = LyricsDto(
                 lines: mergedLines.map {
                     LyricsLineDto(
@@ -288,7 +288,7 @@ class PetitLyricsRepository: LyricsRepository {
             // 一起做，保证"空白行不进 payload"这条在源头就成立）。
             let lines = stringLyrics.components(separatedBy: .newlines)
                 .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            writeDebugLog("[Petit] Plain lyrics — \(lines.count) line(s)")
+            writeDetailedLog("[Petit] Plain lyrics — \(lines.count) line(s)")
             var dto = LyricsDto(
                 lines: lines.map { LyricsLineDto(content: $0) },
                 timeSynced: false,
@@ -325,7 +325,7 @@ class PetitLyricsRepository: LyricsRepository {
             contributors.append(LyricsContributor(role: .uploader, name: poster, url: nil))
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[Petit] credits — poster=\(poster.isEmpty ? "nil" : poster),"
                 + " \(contributors.count) kept"
         )
@@ -485,7 +485,7 @@ class PetitLyricsRepository: LyricsRepository {
         if words.count > 1 && words.allSatisfy({ $0.starttime == lineOffsetMs }) {
             if !Self.didLogDegenerate {
                 Self.didLogDegenerate = true
-                writeDebugLog("[Petit] degenerate wordsSynced (all words same starttime \(lineOffsetMs)) — fall back to line-level")
+                writeDetailedLog("[Petit] degenerate wordsSynced (all words same starttime \(lineOffsetMs)) — fall back to line-level")
             }
             return nil
         }
@@ -529,7 +529,7 @@ class PetitLyricsRepository: LyricsRepository {
 
         if !Self.didLogTextMismatch {
             Self.didLogTextMismatch = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[Petit] word text does not match the line — chars \(characters.count) vs words \(words.count)"
                     + ", line-level only: \"\(line.linestring.prefix(60))\""
             )

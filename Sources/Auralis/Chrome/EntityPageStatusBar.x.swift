@@ -48,7 +48,7 @@ enum EntityPageStatusBar {
         // ⚠️ 拼好再传：**字符串插值里不要出现引号** —— 本仓库 `swift_member_check.py` 那套
         // "去掉字符串"的扫描器遇到嵌套引号会提前收尾，剩下的英文单词会被当成裸标识符误报
         let described = style.map { name(of: $0) } ?? "released — the app's own style applies again"
-        writeDebugLog("[\(logTag)] \(described)")
+        writeDetailedLog("[\(logTag)] \(described)")
     }
 
     /// 放开（离开页面 / 关开关）。
@@ -98,7 +98,7 @@ enum EntityPageStatusBar {
             cls = class_getSuperclass(current)
         }
 
-        writeDebugLog(
+        writeDetailedLog(
             "[\(logTag)] deciding controller \(NSStringFromClass(type(of: deciding)))"
                 + " in \(NSStringFromClass(type(of: root)));"
                 + " `*` marks a class that implements preferredStatusBarStyle itself"
@@ -163,14 +163,14 @@ class EntityPageStatusBarHostHook: ClassHook<UIViewController> {
 func activateEntityPageStatusBar() {
     // 与 `EntityPageRepaint` 同一条纪律：状态栏只为「满幅封面 + 取色底」那颗开关服务。
     guard UserDefaults.entityPageDissolve else {
-        writeDebugLog("[\(EntityPageStatusBar.logTag)] off — the page field switch is off")
+        writeDetailedLog("[\(EntityPageStatusBar.logTag)] off — the page field switch is off")
         return
     }
 
     EntityPageStatusBarGroup().activate()
     let host = EntityPageStatusBarHostHook.targetName
     let hostPresent = NSClassFromString(host) != nil
-    writeDebugLog(
+    writeDetailedLog(
         "[\(EntityPageStatusBar.logTag)] on — preferredStatusBarStyle is ours: the status bar follows"
             + " the page's cover colour (AM flips it the same way: dark text on a light artist page,"
             + " light text on a dark one); the page host class \(hostPresent ? "is" : "is NOT")"

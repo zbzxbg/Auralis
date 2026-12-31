@@ -74,7 +74,7 @@ enum HomeHeaderAppearance {
         guard let header = findView(in: page, where: { className($0).contains("HomeHeaderView") }) else {
             if !didLogMissing {
                 didLogMissing = true
-                writeDebugLog("[Home] ⚠️ no HomeHeaderView on the page — the header is left as Spotify's")
+                writeDetailedLog("[Home] ⚠️ no HomeHeaderView on the page — the header is left as Spotify's")
             }
             return
         }
@@ -94,7 +94,7 @@ enum HomeHeaderAppearance {
     private static func standDown(in page: UIView) {
         if !didLogStandDown {
             didLogStandDown = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[Home] standing down — the hide-home-header switch owns this header,"
                     + " so the Apple Music title would sit on a hidden view; scrim still collected"
                     + " (it is the header's sibling, not its child)"
@@ -173,7 +173,7 @@ enum HomeHeaderAppearance {
         // 上一版就是这么写的，结果整行没进日志⇒ 我们白猜了一轮。
         if !didLog, header.bounds.width > 1 {
             didLog = true
-            writeDebugLog(
+            writeDetailedLog(
                 "[Home] header restyled — title \(text) at \(Int(font.pointSize))pt, frame \(frameText(frame))"
                     + "; row \(frameText(stack.convert(stack.bounds, to: header)))"
                     + "; avatar \(face.map { frameText($0.convert($0.bounds, to: header)) } ?? "not found")"
@@ -209,7 +209,7 @@ enum HomeHeaderAppearance {
             "\(className(part))[\(part.accessibilityIdentifier ?? "-")]"
                 + " \(Int(part.bounds.width))×\(Int(part.bounds.height))"
         }
-        writeDebugLog("[Home] avatar not recognised — row: \(parts.joined(separator: " | "))")
+        writeDetailedLog("[Home] avatar not recognised — row: \(parts.joined(separator: " | "))")
     }
 
     /// 我们那颗标题：不是任何 stack 的 arranged subview（`header.addSubview` 直接加）。
@@ -377,11 +377,11 @@ func activateHomeHeaderAppearance() {
     let targets = [HomeHeaderAppearanceHook.targetName, HomeHeaderLayoutHook.targetName]
     let missing = targets.filter { NSClassFromString($0) == nil }
     if missing.count == targets.count {
-        writeDebugLog("[Home] missing \(missing.joined(separator: ", ")) — hook inactive")
+        writeDetailedLog("[Home] missing \(missing.joined(separator: ", ")) — hook inactive")
         return
     }
     HomeHeaderAppearanceGroup().activate()
-    writeDebugLog(
+    writeDetailedLog(
         "[Home] home header restyle installed (switch=\(UserDefaults.homeLargeTitle ? "ON" : "OFF"))"
             + " — a large title at the leading edge, the avatar at the trailing edge, the pills and the scrim gone"
             + (missing.isEmpty ? "" : " (missing targets: \(missing.joined(separator: ", ")))")
