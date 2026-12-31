@@ -122,6 +122,17 @@ require(LyricsMatch.lengthGap(127_242, 127_000) == 242, "argument order does not
 require(LyricsMatch.lengthGap(0, 127_000) == nil, "zero candidate length is unknown")
 require(LyricsMatch.lengthGap(127_000, nil) == nil, "missing track length is unknown")
 
+// MARK: - 重音折叠与 with / feat 署名（上游 a2463ba）
+
+require(LyricsMatch.key("Déjà Vu") == LyricsMatch.key("Deja Vu"),
+        "Latin accents are folded in the key")
+require(LyricsMatch.sameRecording("Déjà Vu", "Deja Vu"),
+        "an accented title and its plain spelling are the same recording")
+require(LyricsMatch.key("ば") != LyricsMatch.key("は"),
+        "kana is not folded — ば must not become は")
+require(LyricsMatch.sameRecording("Song (with Justin Bieber)", "Song (feat. Justin Bieber)"),
+        "(with X) and (feat. X) are the same credit, not a version difference")
+
 // MARK: - 结果
 
 if failures == 0 {

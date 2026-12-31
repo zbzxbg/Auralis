@@ -52,9 +52,15 @@ struct SettingsEntry: Identifiable {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
 
-        let needle = trimmed.lowercased()
-        return ([titleKey.localized] + aliases).contains {
-            $0.lowercased().contains(needle)
+        // localizedStandardContains：大小写 / 重音 / 全半角都不敏感（`resume` 搜得到 `résumé`，
+        // `ａｄｓ` 搜得到 `ads`）。再叠一层「去掉空格」比较，`lyrics offset` 与 `lyricsoffset`
+        // 等价（上游 4828815）。
+        let compactNeedle = trimmed.filter { !$0.isWhitespace }
+        return ([titleKey.localized] + aliases).contains { candidate in
+            if candidate.localizedStandardContains(trimmed) { return true }
+            guard !compactNeedle.isEmpty else { return false }
+            let compactCandidate = candidate.filter { !$0.isWhitespace }
+            return compactCandidate.localizedStandardContains(compactNeedle)
         }
     }
 }

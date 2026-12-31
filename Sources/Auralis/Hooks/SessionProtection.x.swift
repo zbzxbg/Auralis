@@ -417,12 +417,14 @@ class URLSessionTaskResumeHook: ClassHook<NSObject> {
                     task.cancel()
                     return
                 }
-                if elapsed > 30 && path.contains("signup/public") {
+                // 注册 / 登录表单相关的两条只在已登录（拿到访问令牌）后才拦：
+                // 没登录时用户可能还在填表，30 秒宽限不够（上游 1756c37）。
+                if elapsed > 30 && path.contains("signup/public") && SpotifyResponsePatcher.shouldBlockSignup {
                     writeDebugLog("[NET] Cancelled signup/public at \(elapsedInt)s")
                     task.cancel()
                     return
                 }
-                if elapsed > 30 && path.contains("pses/screenconfig") {
+                if elapsed > 30 && path.contains("pses/screenconfig") && SpotifyResponsePatcher.shouldBlockSignup {
                     writeDebugLog("[NET] Cancelled pses/screenconfig at \(elapsedInt)s")
                     task.cancel()
                     return

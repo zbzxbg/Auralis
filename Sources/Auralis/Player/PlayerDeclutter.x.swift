@@ -43,7 +43,9 @@ enum PlayerCard: String, CaseIterable {
         case .liveEvents: return ["LiveEvents_", "OnTourEventCard"]
         case .exploreArtist: return ["WatchFeed"]
         case .releaseCountdown: return ["Prerelease"]
-        case .credits: return ["Creator_Credits"]
+        // 9.2.10 起卡片本体（`Creator_Credits`）的模块名在视图名里看不到了，只能按它里面的行
+        // 来认（上游 11aad46）。两个 marker 都留：旧版本命中第一个，新版本命中第二个。
+        case .credits: return ["Creator_Credits", "AgentRowElementKit"]
         case .merch: return ["Merch_"]
         case .recommendations: return ["RelatedContentRecommendations"]
         }

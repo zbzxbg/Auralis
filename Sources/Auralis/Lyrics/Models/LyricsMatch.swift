@@ -20,9 +20,17 @@ enum LyricsMatch {
         dropped.formUnion(.punctuationCharacters)
         // ⚠️ 是 `.symbols`，不是 `.symbolCharacters` —— 后者不存在（编译现场）。
         dropped.formUnion(.symbols)
-        return text.lowercased()
+        return folded(text)
+            .lowercased()
             .components(separatedBy: dropped)
             .joined()
+    }
+
+    /// 只折叠**拉丁字母**的重音（`Déjà Vu` → `Deja Vu`），与上游 `LyricsIdentity.words` 同一把尺子：
+    /// 曲库与 Spotify 常一边写带重音的标题、一边写不带（上游 a2463ba / #417）。
+    /// `Latin-ASCII` 不会动假名/汉字（`ば` 不会被当成 `は`）。
+    private static func folded(_ text: String) -> String {
+        text.applyingTransform(StringTransform("Latin-ASCII"), reverse: false) ?? text
     }
 
     /// 标题的**主名**：去掉成对的括号段（`(Live)`、`（人狂热症）`、`[Explicit]`、`【…】`）。
@@ -85,7 +93,8 @@ enum LyricsMatch {
             let segmentWords = words(segment)
             guard let first = segmentWords.first else { continue }
             // 合作者署名不是版本差异：那一栏由 `sameArtist` / 标题主名各自管。
-            if ["feat", "featuring", "ft"].contains(first) { continue }
+            // `(with X)` 与 `(feat. X)` 是同一件事的两种写法，一样跳过（上游 a2463ba）。
+            if ["feat", "featuring", "ft", "with"].contains(first) { continue }
             tokens.formUnion(segmentWords.filter(performanceWords.contains))
         }
         return tokens
@@ -174,7 +183,8 @@ enum LyricsMatch {
         var dropped = CharacterSet.whitespacesAndNewlines
         dropped.formUnion(.punctuationCharacters)
         dropped.formUnion(.symbols)
-        return text.lowercased()
+        return folded(text)
+            .lowercased()
             .components(separatedBy: dropped)
             .filter { !$0.isEmpty }
     }

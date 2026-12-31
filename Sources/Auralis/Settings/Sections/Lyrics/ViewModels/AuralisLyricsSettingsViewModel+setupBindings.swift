@@ -28,6 +28,9 @@ extension AuralisLyricsSettingsViewModel {
                 }
                 
                 if url.host == "lrclib.net" {
+                    // 改回默认地址要**立刻**写回仓库，否则共享实例还指着上一个自定义服务器，
+                    // 直到重启才恢复（上游 3e7ab71 / #409）。
+                    LrclibLyricsRepository.shared.apiUrl = urlString
                     return Just(.originalURL).eraseToAnyPublisher()
                 }
                 

@@ -51,6 +51,8 @@ final class SponsorBlockSkipper {
     // Local preload is not evidence that the current episode's server fetch ran.
     private var needsServerFetch = false
     private var emptyEpisodeIDs: Set<String> = []
+    /// 上一次成功拉取时打开着的分类。只请求开着的分类 ⇒ 分类一变就要重拉一次（上游 04812c2）。
+    private var fetchedCategories: [String] = []
     private var lastSeekMonotonicMs: UInt64 = 0
     private var probedURIs: Set<String> = []
 
@@ -142,25 +144,7 @@ final class SponsorBlockSkipper {
         let isEpisodeURI = uriString.hasPrefix("spotify:episode:") || uriString.contains("/episode/")
         guard isEpisodeURI, let episodeID = extractEpisodeID(fromURI: uriString) else {
             queue.async {
-                // Stop the timer immediately before clearing state, so that
-                // any in-flight poll tick sees empty segments and cannot seek a music track.
-                self.stopPolling()
-                let wasActive = (self.currentEpisodeID != nil) || !self.currentSegments.isEmpty
-                if wasActive {
-                    writeDebugLog("[SB] track changed away (isPodcastFlag=\(isPodcastFlag ? "Y" : "N") isVideoFlag=\(isVideoFlag ? "Y" : "N") uri=\(uriString.isEmpty ? "<nil>" : uriString)) — clearing")
-                    self.currentEpisodeID = nil
-                    self.currentSegments = []
-                    self.needsServerFetch = false
-                    self.dismissedUUIDs.removeAll()
-                    self.promptedUUIDs.removeAll()
-                    self.lastDuration = 0
-                    self.lastIsPlaying = false
-                    self.pendingSeekTarget = nil
-                    self.preSeekPosition = nil
-                    // Clear cached seek selector so it cannot be reused on a non-episode track.
-                    self.seekSelectorCached = nil
-                    self.broadcastSegments()
-                }
+                self.clearEpisode(reason: "track changed away (isPodcastFlag=\(isPodcastFlag ? "Y" : "N") isVideoFlag=\(isVideoFlag ? "Y" : "N") uri=\(uriString.isEmpty ? "<nil>" : uriString))")
             }
             return
         }
@@ -230,6 +214,10 @@ final class SponsorBlockSkipper {
                 self.broadcastSegments()
             }
 
+            // 只请求开着的分类 ⇒ 用户新开一个分类时必须重拉一次，否则旧结果里没有它（上游 04812c2）。
+            let categoriesChanged = options.enabledCategoriesArray() != self.fetchedCategories
+            if categoriesChanged { self.emptyEpisodeIDs.removeAll() }
+
             if episodeID != self.currentEpisodeID {
                 self.currentEpisodeID = episodeID
                 self.needsServerFetch = true
@@ -243,7 +231,7 @@ final class SponsorBlockSkipper {
                 self.broadcastSegments()
                 writeDebugLog("[SB] new episode \(episodeID) (preloaded \(self.currentSegments.count) local)")
                 self.fetchSegments(for: episodeID, options: options)
-            } else if self.currentSegments.isEmpty
+            } else if (self.currentSegments.isEmpty || categoriesChanged)
                       && !self.fetchInFlight
                       && !self.emptyEpisodeIDs.contains(episodeID) {
                 self.fetchSegments(for: episodeID, options: options)
@@ -261,12 +249,41 @@ final class SponsorBlockSkipper {
     func settingsDidChange() {
         queue.async {
             let options = UserDefaults.sponsorBlockOptions
-            if options.enabled, let episodeID = self.currentEpisodeID,
-               self.needsServerFetch, !self.emptyEpisodeIDs.contains(episodeID) {
-                self.fetchSegments(for: episodeID, options: options)
+            guard options.enabled else {
+                self.clearEpisode(reason: "SponsorBlock is off")
+                return
+            }
+            if let episodeID = self.currentEpisodeID {
+                let categoriesChanged = options.enabledCategoriesArray() != self.fetchedCategories
+                if categoriesChanged { self.emptyEpisodeIDs.removeAll() }
+                if (self.needsServerFetch || categoriesChanged),
+                   !self.fetchInFlight,
+                   !self.emptyEpisodeIDs.contains(episodeID) {
+                    self.fetchSegments(for: episodeID, options: options)
+                }
             }
             self.refreshPolling()
         }
+    }
+
+    /// 停表 + 清空当前分集的状态。**先停表再清**：让在途的 poll tick 看到空 segments，
+    /// 不可能对一首歌发起 seek（上游 04812c2 把这段从"切走"分支抽出来复用）。
+    private func clearEpisode(reason: String) {
+        stopPolling()
+        guard currentEpisodeID != nil || !currentSegments.isEmpty else { return }
+        writeDebugLog("[SB] \(reason) — clearing")
+        currentEpisodeID = nil
+        currentSegments = []
+        needsServerFetch = false
+        dismissedUUIDs.removeAll()
+        promptedUUIDs.removeAll()
+        lastDuration = 0
+        lastIsPlaying = false
+        pendingSeekTarget = nil
+        preSeekPosition = nil
+        // Clear cached seek selector so it cannot be reused on a non-episode track.
+        seekSelectorCached = nil
+        broadcastSegments()
     }
 
     private func hasPollingWork(options: SponsorBlockOptions) -> Bool {
@@ -427,6 +444,9 @@ final class SponsorBlockSkipper {
         guard options.enabled, UserDefaults.sponsorBlockOptions.enabled, !fetchInFlight else { return }
         fetchInFlight = true
         needsServerFetch = false
+        // 记下**这次请求**用的分类：失败后不再因为「分类和上次成功的不一样」每拍重拉；
+        // 用户在请求期间又改分类时，下一拍自然会再拉一次。
+        fetchedCategories = options.enabledCategoriesArray()
         writeDebugLog("[SB] fetching segments for \(episodeID)")
         SponsorBlockAPI.fetchSegments(episodeID: episodeID, options: options) { [weak self] result in
             guard let self else { return }
@@ -435,6 +455,7 @@ final class SponsorBlockSkipper {
                 self.fetchInFlight = false
                 switch result {
                 case .success(let segs):
+                    self.fetchedCategories = options.enabledCategoriesArray()
                     let merged = self.mergeWithLocal(serverSegs: segs, episodeID: episodeID)
                     self.currentSegments = merged
                     self.broadcastSegments()
@@ -561,11 +582,12 @@ final class SponsorBlockSkipper {
         return nil
     }
 
-    // Some player observers report seconds, others ms. Use 10_000 as the gate:
-    // any audio > 2.7h would exceed this in seconds, but Spotify episodes don't.
+    // Some player observers report seconds, others ms. Use 100_000 as the gate:
+    // 27 hours in seconds, 100 seconds in ms. (At 10_000 a 3-hour episode reported in
+    // seconds was read as ms and every position divided by 1000 — upstream 04812c2.)
     private func normalizeSeconds(_ raw: Double, durationHint: Double) -> Double {
-        if raw > 10_000 { return raw / 1000.0 }
-        if durationHint > 10_000 { return raw / 1000.0 }
+        if raw > 100_000 { return raw / 1000.0 }
+        if durationHint > 100_000 { return raw / 1000.0 }
         return raw
     }
 

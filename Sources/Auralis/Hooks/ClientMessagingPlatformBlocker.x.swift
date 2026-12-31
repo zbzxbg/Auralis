@@ -35,6 +35,7 @@ struct CMPFullscreenContainerGroup: HookGroup {}
 struct CMPModalContainerGroup: HookGroup {}
 struct CMPBottomSheetPageGroup: HookGroup {}
 struct CMPBannerViewGroup: HookGroup {}
+struct CMPBannerHostGroup: HookGroup {}
 struct UpsellElementViewGroup: HookGroup {}
 
 // 全屏接管、居中模态、底部页各自有专门的容器视图控制器。
@@ -101,6 +102,34 @@ class CMPBannerViewHook: ClassHook<UIView> {
     }
 }
 
+// 横幅的宿主控制器按横幅高度把整个 App 往下推。被我们藏掉/摘掉的横幅视图高度还在，
+// 顶部就会留一条空黑带（上游 5b0c347 / #372）。宿主自己没有横幅时用的就是 0，
+// 所以只在「bannerView 子树里确实还有我们的横幅类」时回 0，其余原样返回。
+class CMPBannerHostHook: ClassHook<UIViewController> {
+    typealias Group = CMPBannerHostGroup
+    static let targetName = "SPTBannerViewController"
+
+    func calculatedBannerHeightForCurrentWidth() -> CGFloat {
+        if let bannerClass = findTweakClass(CMPBannerViewHook.targetName),
+           let banner = target.value(forKey: "bannerView") as? UIView {
+            // 我们的 CMPBannerViewHook 是「藏掉 + 摘掉」：要么子树里还找得到横幅类（只藏没摘），
+            // 要么 bannerView 自己已经是被藏且摘离父视图的那一个 —— 两种都按 0 高。
+            if containsView(of: bannerClass, in: banner) || (banner.isHidden && banner.superview == nil) {
+                return 0
+            }
+        }
+        return orig.calculatedBannerHeightForCurrentWidth()
+    }
+}
+
+private func containsView(of cls: AnyClass, in root: UIView) -> Bool {
+    if root.isKind(of: cls) { return true }
+    for subview in root.subviews where containsView(of: cls, in: subview) {
+        return true
+    }
+    return false
+}
+
 // 从 Hub/队列组件树里渲出来的推销"元素"视图。目标名里带 UpsellBanner / PremiumUpsell，
 // 所以 **DSA 或状态类界面不可能被误伤**。
 class UpsellBannerElementUIHook: ClassHook<NSObject> {
@@ -154,7 +183,7 @@ func activateClientMessagingPlatformBlocker() {
     ]
 
     var activated = 0
-    let total = containerHooks.count + viewHooks.count
+    let total = containerHooks.count + viewHooks.count + 1
 
     // 每个目标都先查"类在不在 + 方法在不在"，缺了只记一行日志 ——
     // 版本换一个名字不至于把整组 hook 带崩（用 `findTweakClass` 是为了兜住"注册晚一步"）。
@@ -181,6 +210,17 @@ func activateClientMessagingPlatformBlocker() {
         activate()
         activated += 1
         cmpLog("\(label) hook activated")
+    }
+
+    // 横幅宿主：类在、两个方法（高度计算 + bannerView 读取）都在才挂。
+    if let cls = findTweakClass(CMPBannerHostHook.targetName),
+       class_getInstanceMethod(cls, Selector(("calculatedBannerHeightForCurrentWidth"))) != nil,
+       class_getInstanceMethod(cls, Selector(("bannerView"))) != nil {
+        CMPBannerHostGroup().activate()
+        activated += 1
+        cmpLog("BannerHost hook activated")
+    } else {
+        cmpLog("BannerHost unavailable; a hidden banner keeps its space")
     }
 
     cmpLog("activated \(activated)/\(total) compatible hooks")

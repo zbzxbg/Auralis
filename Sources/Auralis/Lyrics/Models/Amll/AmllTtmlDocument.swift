@@ -134,8 +134,8 @@ enum AmllTtmlDocument {
     static func parse(_ source: String) -> AmllTtmlNode? {
         guard let data = source.data(using: .utf8) else { return nil }
         if let root = attempt(data) { return root }
-        // 众包 TTML 里偶尔出现 HTML 的 `&nbsp;` 或未转义的裸 `&`，严格 XML 会整份拒收。
-        // 只修这两类实体问题后重试一次，不改变标签结构、属性与命名空间。
+        // 众包 TTML 里偶尔出现 HTML 的 `&nbsp;`、未转义的裸 `&` 或歌词里的裸 `<`，
+        // 严格 XML 会整份拒收。只修这三类文本问题后重试一次，不改变标签结构、属性与命名空间。
         let sanitized = sanitizingEntities(source)
         guard sanitized != source, let retryData = sanitized.data(using: .utf8) else { return nil }
         writeDebugLog("[AMLL] XMLParser rejected raw entities — retrying sanitized TTML")
@@ -154,15 +154,26 @@ enum AmllTtmlDocument {
 
     private static func sanitizingEntities(_ source: String) -> String {
         var result = source.replacingOccurrences(of: "&nbsp;", with: " ")
-        guard result.contains("&"),
-              let regex = try? NSRegularExpression(
-                  pattern: "&(?!(amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)"
-              ) else { return result }
-        result = regex.stringByReplacingMatches(
-            in: result,
-            range: NSRange(location: 0, length: (result as NSString).length),
-            withTemplate: "&amp;"
-        )
+        if result.contains("&"),
+           let regex = try? NSRegularExpression(
+               pattern: "&(?!(amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)"
+           ) {
+            result = regex.stringByReplacingMatches(
+                in: result,
+                range: NSRange(location: 0, length: (result as NSString).length),
+                withTemplate: "&amp;"
+            )
+        }
+        // 歌词里的裸 `<`（如 `a <3 b`）同样会让严格 XML 整份拒收（上游 c25d5fc）。
+        // 只转义**不像标签开头**的：后面不是字母 / 下划线 / `/` / `!` / `?` 的那些。
+        if result.contains("<"),
+           let loose = try? NSRegularExpression(pattern: "<(?![A-Za-z_/!?])") {
+            result = loose.stringByReplacingMatches(
+                in: result,
+                range: NSRange(location: 0, length: (result as NSString).length),
+                withTemplate: "&lt;"
+            )
+        }
         return result
     }
 }

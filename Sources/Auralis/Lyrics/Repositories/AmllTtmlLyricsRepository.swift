@@ -132,7 +132,11 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             // 「AMLL 优先」那一跳，或者用户把来源直接选成 AMLL ⇒ 设置页那句
             // "需要开启 AMLL 优先或歌词来源选择 AMLL"自动成立，不用再判一次。
             guard UserDefaults.experimentsOptions.amllFuzzySearch else {
-                rememberDefinitiveMiss(trackId, error: exactError)
+                // 元数据还没抓到（标题/艺人空）时 raw 索引根本没法查 ⇒ 这次 404 不能记成
+                // 会话级未命中，否则之后拿着完整元数据重试也会被直接跳过（上游 c25d5fc）。
+                if canConsultRawIndex(query) {
+                    rememberDefinitiveMiss(trackId, error: exactError)
+                }
                 throw exactError
             }
 
@@ -156,7 +160,9 @@ class AmllTtmlLyricsRepository: LyricsRepository {
             }
             guard let picked else {
                 writeDebugLog("[AMLL] fuzzy search produced no usable candidate — noSuchSong")
-                rememberDefinitiveMiss(trackId, error: exactError)
+                if canConsultRawIndex(query) {
+                    rememberDefinitiveMiss(trackId, error: exactError)
+                }
                 throw exactError
             }
 
@@ -223,6 +229,13 @@ class AmllTtmlLyricsRepository: LyricsRepository {
     }
 
     // MARK: - 直连 AMLL TTML DB（官方 API 的后备）
+
+    /// raw 索引只有「标题 + 至少一位艺人」都拿得到时才会被查（见 `indexedRawFile`）。
+    /// 元数据还没抓到的早期 404 不代表曲库没有这首歌 —— 那种情况下不记会话级未命中。
+    private func canConsultRawIndex(_ query: LyricsSearchQuery) -> Bool {
+        guard !Self.normalized(query.title.strippedTrackTitle).isEmpty else { return false }
+        return query.allArtistNames.contains { !Self.normalized($0).isEmpty }
+    }
 
     private func rememberDefinitiveMiss(_ trackId: String, error: Error) {
         guard case LyricsError.noSuchSong = error else { return }

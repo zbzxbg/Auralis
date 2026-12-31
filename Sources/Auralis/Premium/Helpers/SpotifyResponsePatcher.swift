@@ -706,6 +706,17 @@ enum SpotifyResponsePatcher {
         unavailableLyricsBytes(original: original) ?? Data()
     }
 
+    /// 注册 / 登录表单相关的拦截**只在已经登录之后**才生效。
+    ///
+    /// 以前只要启动超过 30 秒就无条件拦 `signup/public` 与 `pses/screenconfig` ——
+    /// 可用户还在填注册表单、或输验证码时早就超过 30 秒了，结果注册流程被自己的
+    /// 会话保护掐断（上游 1756c37 / #423）。没拿到访问令牌就说明还没登录，
+    /// 这两条放行；登出保护本身（DeleteToken / session purge / token revoke）不受影响。
+    static var shouldBlockSignup: Bool {
+        guard let token = spotifyAccessTokenSnapshot() else { return false }
+        return !token.isEmpty
+    }
+
     static func shouldBlock(_ url: URL) -> Bool {
         let elapsed = Date().timeIntervalSince(tweakInitTime)
         let path = url.path.lowercased()
@@ -730,13 +741,16 @@ enum SpotifyResponsePatcher {
         // 30s grace: signup/public is part of fresh-login; blocking pre-30s
         // breaks first-launch.
         if elapsed > 30 {
-            return url.isAccountValidate || url.isOndemandSelector
+            return (shouldBlockSignup && (
+                    url.isAccountValidate
+                    || url.path.contains("signup/public")
+                    // ⚠️ **`apresolve` 不在这里拦** —— 见
+                    // `blockedResponseData` 里那段说明（它不是登出端点，是"音频接入点在哪"）。
+                    || url.path.contains("pses/screenconfig")
+                ))
+                || url.isOndemandSelector
                 || url.isTrialsFacade || url.isPremiumMarketing || url.isPendragonFetchMessageList
                 || url.isPushkaTokens
-                || url.path.contains("signup/public")
-                // ⚠️ **`apresolve` 不在这里拦** —— 见
-                // `blockedResponseData` 里那段说明（它不是登出端点，是"音频接入点在哪"）。
-                || url.path.contains("pses/screenconfig")
                 || url.path.contains("v1/customize")
         }
         return false

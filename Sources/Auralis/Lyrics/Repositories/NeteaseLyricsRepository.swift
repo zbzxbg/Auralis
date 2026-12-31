@@ -680,7 +680,10 @@ class NeteaseLyricsRepository: LyricsRepository {
         var parsed: [(offsetMs: Int, content: String, words: [LyricsWordDto])] = []
 
         let linePattern = "^\\[(\\d+),(\\d+)\\]"
-        let wordPattern = "\\((\\d+),(\\d+)(?:,\\d+)?\\)([^\\(]*)"
+        // 只认 `(起始,时长[,标志])` 这种**纯数字**标记；其余括号属于歌词正文。
+        // 以前用 `([^\\(]*)` 取词：正文里一出现 `(oh` 这类括号（背景人声 / 和声），
+        // 从那里起整段被截掉、后面的词也错位（上游 c25d5fc / #401）。
+        let wordPattern = "\\(([0-9]+),([0-9]+)(?:,[^()]*)?\\)"
 
         guard let lineRegex = try? NSRegularExpression(pattern: linePattern),
               let wordRegex = try? NSRegularExpression(pattern: wordPattern) else {
@@ -714,13 +717,21 @@ class NeteaseLyricsRepository: LyricsRepository {
                 options: [],
                 range: NSRange(location: 0, length: rest.length)
             )
-            for wordMatch in wordMatches {
-                guard wordMatch.numberOfRanges >= 4,
+            for (index, wordMatch) in wordMatches.enumerated() {
+                guard wordMatch.numberOfRanges >= 3,
                       let wordStart = Int(rest.substring(with: wordMatch.range(at: 1))),
                       let wordDuration = Int(rest.substring(with: wordMatch.range(at: 2))) else {
                     continue
                 }
-                let wordText = rest.substring(with: wordMatch.range(at: 3))
+                // 一个词从**这个标记的结尾**一直到**下一个标记的开头** ——
+                // 中间夹着的任何括号、空格都是歌词原文，不能吞。
+                let textStart = wordMatch.range.location + wordMatch.range.length
+                let textEnd = index + 1 < wordMatches.count
+                    ? wordMatches[index + 1].range.location
+                    : rest.length
+                guard textEnd >= textStart else { continue }
+                let wordText = rest.substring(with: NSRange(location: textStart, length: textEnd - textStart))
+                guard !wordText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                 content += wordText
                 words.append(
                     LyricsWordDto(text: wordText, startMs: wordStart, endMs: wordStart + wordDuration)

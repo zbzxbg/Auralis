@@ -637,6 +637,22 @@ do {
     print("  FAIL 实体容错 — XML 解析抛错 \(error)")
 }
 
+// 歌词里的裸 `<`（`a <3 b`）：严格 XML 同样会整份拒收，容错重试要把它当普通文本保留
+// （上游 c25d5fc / #401）。
+let looseLessThanTTML = """
+<tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+  <p begin="0s" end="1s">a &lt;3 b and <3</p>
+</div></body></tt>
+"""
+do {
+    let parsed = try AmllTtmlParser.parse(looseLessThanTTML)
+    requireEqual(parsed.lines.count, 1, "裸 < 容错后仍只有一行")
+    requireEqual(parsed.lines.first?.plainText ?? "", "a <3 b and <3", "裸 < 按普通文本保留")
+} catch {
+    failures += 1
+    print("  FAIL 裸 < 容错 — XML 解析抛错 \(error)")
+}
+
 if failures == 0 {
     print("AmllTtmlApple: all assertions passed")
 } else {
