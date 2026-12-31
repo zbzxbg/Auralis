@@ -54,6 +54,10 @@ struct LyricsDto {
 }
 
 func writeDebugLog(_ message: String) {}
+// 生产代码里这三个入口都在 Tweak.x.swift；测试只编模型层文件，必须在这里补齐，
+// 否则 AmllTtmlDocument/Parser/Mapper 里新增的一行日志就会让整组测试编不过。
+func writeDetailedLog(_ message: String) {}
+func writeErrorLog(_ message: String) {}
 
 extension Array where Element == String {
     var romanizationLanguageCode: String? { nil }

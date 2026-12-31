@@ -22,6 +22,10 @@ import Foundation
 // 需要 SwiftUI，进不了这条链；这里只管"数据给对了没有"。
 
 func writeDebugLog(_ message: String) {}
+// 生产代码里这三个入口都在 Tweak.x.swift；测试只编模型层文件，必须在这里补齐，
+// 否则 AmllTtmlDocument/Parser/Mapper 里新增的一行日志就会让整组测试编不过。
+func writeDetailedLog(_ message: String) {}
+func writeErrorLog(_ message: String) {}
 
 extension String {
     var localized: String { self }
