@@ -56,12 +56,17 @@ class PollingLifecycleChecks(unittest.TestCase):
         self.assertIn("self.lastPosition = positionSec", process)
         self.assertIn("self.currentEpisodeID = episodeID", process)
         self.assertIn("self.currentSegments = self.mergeWithLocal(serverSegs: []", process)
-        self.assertIn("self.currentSegments = []", process)
         fetch = section(text, "private func fetchSegments", "private func seek(player:")
         self.assertIn("guard options.enabled, UserDefaults.sponsorBlockOptions.enabled", fetch)
         check = section(text, "private func checkAndSkip", "private func undoSkip")
         self.assertIn("guard options.enabled, UserDefaults.sponsorBlockOptions.enabled", check)
-        settings = section(text, "func settingsDidChange", "private func hasPollingWork")
+        settings = section(text, "func settingsDidChange", "private func clearEpisode")
+        # Turning SponsorBlock off no longer clears inside the callback (upstream 7.6.0):
+        # settingsDidChange clears through clearEpisode, while the callback only keeps the
+        # snapshot current with local segments, fetch and skip staying gated on options.enabled.
+        self.assertIn('self.clearEpisode(reason: "SponsorBlock is off")', settings)
+        self.assertIn("currentSegments = []",
+                      section(text, "private func clearEpisode", "private func hasPollingWork"))
         self.assertIn("self.fetchSegments(for: episodeID", settings)
         self.assertIn("self.refreshPolling()", settings)
         self.assertIn("SponsorBlockSkipper.shared.settingsDidChange()",
@@ -71,8 +76,11 @@ class PollingLifecycleChecks(unittest.TestCase):
         text = source("SponsorBlock/SponsorBlockSkipper.swift")
         process = section(text, "func processStateChange", "func settingsDidChange")
         self.assertIn("self.needsServerFetch = true", process)
-        settings = section(text, "func settingsDidChange", "private func hasPollingWork")
+        # settingsDidChange's own body only: clearEpisode sits right after it and legitimately
+        # early-exits on currentSegments.isEmpty.
+        settings = section(text, "func settingsDidChange", "private func clearEpisode")
         self.assertIn("self.needsServerFetch", settings)
+        self.assertIn("self.needsServerFetch || categoriesChanged", settings)
         self.assertIn("!self.emptyEpisodeIDs.contains(episodeID)", settings)
         self.assertNotIn("currentSegments.isEmpty", settings)
         fetch = section(text, "private func fetchSegments", "private func seek(player:")
