@@ -205,9 +205,13 @@ class LrclibLyricsRepository: LyricsRepository {
         task.resume()
         semaphore.wait()
 
-        if let error, request.url != url {
+        // ⚠️ 这里不能写 `if let error`：它会把外层 `var error` 遮蔽成同名 `let`，
+        // 下面 fallback 回调里的 `error = err` 就变成给常量赋值（编译错误），
+        // 同时类型也对不上（外层是 `Error?`，遮蔽变量是 `Error`）。
+        // 用 `primaryError` 接住，日志里读它，外层 `error` 留给回调写。
+        if let primaryError = error, request.url != url {
             // 直连失败 ⇒ 用原域名再试一次（有些网络反过来：只认域名不认裸 IP）。
-            let nsError = error as NSError
+            let nsError = primaryError as NSError
             writeDetailedLog(
                 "[LRCLIB] IPv4-direct attempt failed (\(nsError.domain) \(nsError.code):"
                     + " \(nsError.localizedDescription)), retrying via hostname"

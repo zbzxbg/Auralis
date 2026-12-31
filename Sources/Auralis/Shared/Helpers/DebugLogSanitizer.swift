@@ -237,8 +237,14 @@ enum DebugLogSanitizer {
         // 3. 艺人：**依赖第 2 步留下的 `<title>` 标记**，所以只会命中已经处理过的行，
         // 不会误伤别处的 `- xxx`。`[^\n(]*` 停在 `(` 前 —— `[Lyrics] Track` 那行
         // 的 `(id …)` 正好在艺人后面，由第 4b 步处理。
-        out = replacing(out, pattern: "(\"<title>\"\\s+-\\s+)[^\\n(]*") { match, ns in
-            ns.substring(with: match.range(at: 1)) + "<artist>"
+        // ⚠️ 尾部空格必须留在捕获组里：`[^\n(]*` 会把艺人名后、 `(` 前的那个空格一并吞掉，
+        // 结果变成 `<artist>(id …)`，读起来粘连、也不符合测试期望的 `<artist> (id …)`。
+        // 行尾要写成 `(?:\n|$)`：ICU 的 `$`（无 MULTILINE 时）只认整个字符串的末尾，
+        // 一份多行日志里每行的行尾是 `\n` 而不是 `$`，只写 `$` 会漏掉行尾没有 `(` 的那些行。
+        out = replacing(out, pattern: "(\"<title>\"\\s+-\\s+)[^\\n(]*?(\\s*)(?=\\(|\\n|$)") { match, ns in
+            ns.substring(with: match.range(at: 1))
+                + "<artist>"
+                + ns.substring(with: match.range(at: 2))
         }
 
         // 4. `[NetEase] Chosen[0]: 短夜の星 (id 2044457637)`
@@ -392,6 +398,39 @@ enum DebugLogSanitizer {
             return ns.substring(with: match.range(at: 1))
                 + alias("track:\(id)", "track")
                 + ns.substring(with: match.range(at: 3))
+        }
+        // ⚠️ 上面那条 `[LyricsOffset] ……, <id>, speed row` **收紧到恰好 22 位** —— 真实
+        // Spotify id 是 22 位 base62，这没问题；但测试里的假 id `SameTrackId0000000001`
+        // 只有 **21 位**（`SameTrackId` 11 + 10 个 `0`，外面数着像 22 位），于是它整条漏过。
+        // 这里放宽到 `{10,}`，与其它几条裸 id 规则一致：宁可多抹一段无害的短串，
+        // 也不能让"看起来是 id"的东西因为长度差一位就原样带走。
+        // 同理，`[Prefetch] <id>:` / `[LocalArt] <id>:` / `[LyricsOffset] … — <id>` 这几种
+        // 真实日志写法此前**没有任何规则覆盖**（源码里确实存在），一并在这里按同样的
+        // "标签 + 固定分隔符 + 裸 id" 形状收掉，并映射到同一假名。
+        out = replacing(
+            out,
+            pattern: "(\\[LyricsOffset\\][^\\n]*?,\\s*)([A-Za-z0-9]{10,})(,\\s*speed row)"
+        ) { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1))
+                + alias("track:\(id)", "track")
+                + ns.substring(with: match.range(at: 3))
+        }
+        out = replacing(
+            out,
+            pattern: "(\\[(?:Prefetch|LocalArt)\\]\\s+)([A-Za-z0-9]{10,})(:)"
+        ) { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1))
+                + alias("track:\(id)", "track")
+                + ns.substring(with: match.range(at: 3))
+        }
+        out = replacing(
+            out,
+            pattern: "(\\[LyricsOffset\\][^\\n]*?—\\s+)([A-Za-z0-9]{10,})(?=\\s*(?:/|\\n|$))"
+        ) { match, ns in
+            let id = ns.substring(with: match.range(at: 2))
+            return ns.substring(with: match.range(at: 1)) + alias("track:\(id)", "track")
         }
         out = replacing(
             out,
