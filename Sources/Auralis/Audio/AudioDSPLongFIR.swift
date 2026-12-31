@@ -36,7 +36,7 @@ final class AudioDSPLongFIR {
         let length = max(1, min(maxFrames, usable.map(\.count).max() ?? 0))
         let count = (length + block - 1) / block
         self.partitions = count
-        func alloc<T>(_ type: T.Type, _ count: Int) -> UnsafeMutablePointer<T> {
+        func alloc<T: ExpressibleByIntegerLiteral>(_ type: T.Type, _ count: Int) -> UnsafeMutablePointer<T> {
             let p = UnsafeMutablePointer<T>.allocate(capacity: max(count, 1))
             p.initialize(repeating: 0, count: max(count, 1))
             return p
