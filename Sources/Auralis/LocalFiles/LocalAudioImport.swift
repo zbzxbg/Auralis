@@ -13,7 +13,11 @@ enum LocalAudioImporter {
     /// 选择器允许的音频类型：Spotify 自己的 `Info.plist`（`CFBundleDocumentTypes`）声明的那几种
     /// （mp3 / m4a / aac / wav / aiff / flac），另加 `.mpeg4Audio`（m4a 的父类型，覆盖 m4b 有声书）。
     /// 不用父类型 `.audio`：那样选择器会让用户选到 Spotify 根本不扫的格式，拷进 Documents 也不会出现。
-    static let contentTypes: [UTType] = [.mp3, .mpeg4Audio, .aac, .wav, .aiff, .flac]
+    ///
+    /// `UTType` 没有 `.aac` / `.flac` 静态成员（Apple 只预定义了 mp3 / m4a / wav / aiff 这几种），
+    /// 这两种按扩展名向系统查；查不到就不列进去 —— 宁可少一种可选，也不放宽成 `.audio`。
+    static let contentTypes: [UTType] = [.mp3, .mpeg4Audio, .wav, .aiff]
+        + ["aac", "flac"].compactMap { UTType(filenameExtension: $0) }
 
     /// 一次导入的结果：成功拷进去的（`Documents` 里的目标 URL）与逐文件失败原因。
     struct Outcome {
