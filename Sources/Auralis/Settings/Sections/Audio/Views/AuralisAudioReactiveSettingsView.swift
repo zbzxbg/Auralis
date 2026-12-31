@@ -18,11 +18,14 @@ struct AuralisAudioReactiveSettingsView: View {
         "coverPulseEnabled",
         "musicHapticsEnabled",
         "musicHapticsStrength",
+        "musicHapticsStrengthPercent",
+        "musicHapticsFollows",
     ]
 
     @State private var coverPulse = UserDefaults.coverPulseEnabled
     @State private var musicHaptics = UserDefaults.musicHapticsEnabled
-    @State private var musicHapticsStrength = UserDefaults.musicHapticsStrength
+    @State private var musicHapticsStrengthPercent = Double(UserDefaults.musicHapticsStrengthPercent)
+    @State private var musicHapticsFollows = UserDefaults.musicHapticsFollows
 
     var body: some View {
         List {
@@ -51,14 +54,30 @@ struct AuralisAudioReactiveSettingsView: View {
                 // `musicHaptics` 是本页的 `@State`，跟着上面那个 `Toggle` 一起变，所以这一组
                 // 拨开关的当场就长出来 / 收起来（列表上挂了 `.animation`）。
                 if musicHaptics {
-                    Picker("music_haptics_strength".localized, selection: $musicHapticsStrength) {
-                        Text("music_haptics_strength_low".localized).tag(1)
-                        Text("music_haptics_strength_medium".localized).tag(2)
-                        Text("music_haptics_strength_high".localized).tag(3)
+                    Text("music_haptics_follows".localized)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    Picker("music_haptics_follows".localized, selection: $musicHapticsFollows) {
+                        Text("music_haptics_follows_all".localized).tag(0)
+                        Text("music_haptics_follows_beat".localized).tag(1)
+                        Text("music_haptics_follows_bass".localized).tag(2)
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: musicHapticsStrength) { value in
-                        UserDefaults.musicHapticsStrength = value
+                    .onChange(of: musicHapticsFollows) { value in
+                        UserDefaults.musicHapticsFollows = value
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("music_haptics_strength".localized)
+                            Spacer()
+                            Text(verbatim: "\(Int(musicHapticsStrengthPercent.rounded()))%")
+                                .foregroundColor(.secondary)
+                        }
+                        Slider(value: $musicHapticsStrengthPercent, in: 20...200, step: 10)
+                            .onChange(of: musicHapticsStrengthPercent) { value in
+                                UserDefaults.musicHapticsStrengthPercent = Int(value.rounded())
+                            }
                     }
 
                     // 「试一下」用的是同一个引擎与同一档强度 ——
@@ -93,6 +112,7 @@ struct AuralisAudioReactiveSettingsView: View {
     private func refreshShadowFromDefaults() {
         coverPulse = UserDefaults.coverPulseEnabled
         musicHaptics = UserDefaults.musicHapticsEnabled
-        musicHapticsStrength = UserDefaults.musicHapticsStrength
+        musicHapticsStrengthPercent = Double(UserDefaults.musicHapticsStrengthPercent)
+        musicHapticsFollows = UserDefaults.musicHapticsFollows
     }
 }

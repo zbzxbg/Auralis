@@ -19,14 +19,28 @@ enum AudioDSPAutoEq {
     /// 启动与设置改动后接上当前该生效的那条自定义链：图形均衡优先，其次 AutoEq 档。
     /// `AudioDSP.syncWithSettings()` 会调它，重复调用没有副作用。
     static func applyStoredChain() {
+        // 任意频点的 GraphicEQ 曲线优先：取内置十五个频点处的插值增益，复用同一条级联链。
+        if let text = UserDefaults.dspGraphicEQText, let curve = AudioDSPGraphicEQCurve.parse(text) {
+            AudioDSP.applyGraphicEQCurve(curve)
+            return
+        }
         if UserDefaults.dspGraphicEQEnabled {
+            AudioDSP.applyGraphicEQCurve(nil)
             AudioDSP.applyChain(AudioDSPGraphicEQ.chain(gains: UserDefaults.dspGraphicEQGains))
             return
         }
         guard let text = UserDefaults.dspAutoEqText else {
+            AudioDSP.applyGraphicEQCurve(nil)
             AudioDSP.applyChain(nil)
             return
         }
+        // A downloaded AutoEq headphone correction is a GraphicEQ line. It uses the same curve
+        // mapping as the manual GraphicEQ field instead of the ParametricEQ filter parser.
+        if let curve = AudioDSPGraphicEQCurve.parse(text) {
+            AudioDSP.applyGraphicEQCurve(curve)
+            return
+        }
+        AudioDSP.applyGraphicEQCurve(nil)
         AudioDSP.applyChain(AudioDSPFilterChain.autoeq(text))
     }
 
@@ -40,6 +54,7 @@ enum AudioDSPAutoEq {
         lastImportFailed = false
         UserDefaults.dspAutoEqText = text
         UserDefaults.dspAutoEqName = name
+        AudioDSP.applyGraphicEQCurve(nil)
         AudioDSP.applyChain(chain)
         return true
     }
@@ -48,6 +63,21 @@ enum AudioDSPAutoEq {
         lastImportFailed = false
         UserDefaults.dspAutoEqText = nil
         UserDefaults.dspAutoEqName = nil
-        AudioDSP.applyChain(nil)
+        applyStoredChain()
+    }
+
+    /// Import a downloaded AutoEq `GraphicEQ:` headphone correction. It replaces any installed
+    /// ParametricEQ and is shown in the same headphone-correction section.
+    @discardableResult
+    static func importGraphicEQ(text: String, name: String) -> Bool {
+        guard AudioDSPGraphicEQCurve.parse(text) != nil else {
+            lastImportFailed = true
+            return false
+        }
+        lastImportFailed = false
+        UserDefaults.dspAutoEqText = text
+        UserDefaults.dspAutoEqName = name
+        applyStoredChain()
+        return true
     }
 }

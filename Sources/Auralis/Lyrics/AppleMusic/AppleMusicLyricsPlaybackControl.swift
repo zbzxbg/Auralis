@@ -51,6 +51,75 @@ enum WordByWordPlaybackControl {
         return false
     }
 
+    // MARK: 手势用的附加动作
+
+    /// Relative seek by `delta` seconds, clamped at the start of the track.
+    @discardableResult
+    static func seek(bySeconds delta: Double) -> Bool {
+        guard let position = WordByWordPositionResolver.shared.currentPositionSeconds() else {
+            writeDebugLog("[Shell] ⚠️ seek(bySeconds:) unavailable — no position source")
+            return false
+        }
+        let target = max(0, position + delta)
+        let sent = WordByWordSeeker.seek(toMs: Int((target * 1000).rounded()))
+        if !sent {
+            writeDebugLog("[Shell] ⚠️ seek(bySeconds:) unavailable — no seek path")
+        }
+        return sent
+    }
+
+    /// Toggle shuffle through the player when it exposes a method, else tap Spotify's own control.
+    @discardableResult
+    static func toggleShuffle() -> Bool {
+        if let player = statefulPlayer as? NSObject {
+            for name in ["toggleShuffle", "toggleShuffleMode"] {
+                let selector = Selector(name)
+                guard player.responds(to: selector) else { continue }
+                writeDebugLog("[Shell] toggleShuffle via statefulPlayer.\(name)()")
+                player.perform(selector)
+                return true
+            }
+        }
+        if tapNativeControl(labels: ["shuffle", "随机"], excluding: ["queue", "队列"], action: "shuffle") {
+            return true
+        }
+        writeDebugLog("[Shell] ⚠️ toggleShuffle unavailable")
+        return false
+    }
+
+    /// Cycle repeat through the player when it exposes a method, else tap Spotify's own control.
+    @discardableResult
+    static func toggleRepeat() -> Bool {
+        if let player = statefulPlayer as? NSObject {
+            for name in ["toggleRepeat", "toggleRepeatMode"] {
+                let selector = Selector(name)
+                guard player.responds(to: selector) else { continue }
+                writeDebugLog("[Shell] toggleRepeat via statefulPlayer.\(name)()")
+                player.perform(selector)
+                return true
+            }
+        }
+        if tapNativeControl(labels: ["repeat", "循环"], excluding: ["queue", "队列"], action: "repeat") {
+            return true
+        }
+        writeDebugLog("[Shell] ⚠️ toggleRepeat unavailable")
+        return false
+    }
+
+    /// Like the playing track by tapping Spotify's own add-to-liked control when its label says so.
+    @discardableResult
+    static func likeCurrentTrack() -> Bool {
+        if tapNativeControl(
+            labels: ["add to liked", "add to liked songs", "添加至喜欢的歌曲", "添加到喜欢的歌曲"],
+            excluding: ["unlike", "remove", "dislike", "取消喜欢", "移除"],
+            action: "like"
+        ) {
+            return true
+        }
+        writeDebugLog("[Shell] ⚠️ likeCurrentTrack unavailable")
+        return false
+    }
+
     // MARK: 切歌
 
     @discardableResult

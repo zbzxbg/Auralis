@@ -67,6 +67,8 @@ struct ExperimentsOptions: Codable, Equatable {
     /// 效果也没有在真机上定性过，所以由用户按自己的机型决定要不要开，
     /// 不是装好模型就自动出现。
     var karaokeVocalRemoval: Bool
+    /// 「忽略发热和内存警告」—— 打开后过热与内存警告不再暂停 Karaoke；默认关。
+    var karaokeIgnoreResourceWarnings: Bool
 
     init(
         liveContainerSharing: Bool,
@@ -76,7 +78,8 @@ struct ExperimentsOptions: Codable, Equatable {
         appleMusicOfficialTtml: Bool = false,
         pseudoWordByWordLyrics: Bool = false,
         aggressiveMarkerRemoval: Bool = false,
-        karaokeVocalRemoval: Bool = false
+        karaokeVocalRemoval: Bool = false,
+        karaokeIgnoreResourceWarnings: Bool = false
     ) {
         self.liveContainerSharing = liveContainerSharing
         self.showInstagramDestination = showInstagramDestination
@@ -86,6 +89,7 @@ struct ExperimentsOptions: Codable, Equatable {
         self.pseudoWordByWordLyrics = pseudoWordByWordLyrics
         self.aggressiveMarkerRemoval = aggressiveMarkerRemoval
         self.karaokeVocalRemoval = karaokeVocalRemoval
+        self.karaokeIgnoreResourceWarnings = karaokeIgnoreResourceWarnings
     }
 
     /// 手写解码：`liveContainerSharing` 之外那些都是**后加的**字段，早期盘上根本没有它们。
@@ -107,5 +111,9 @@ struct ExperimentsOptions: Codable, Equatable {
             ?? false
         karaokeVocalRemoval = try container.decodeIfPresent(Bool.self, forKey: .karaokeVocalRemoval)
             ?? false
+        karaokeIgnoreResourceWarnings = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .karaokeIgnoreResourceWarnings
+        ) ?? false
     }
 }

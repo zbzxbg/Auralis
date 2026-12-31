@@ -14,9 +14,15 @@ struct AuralisHeadGestureSettingsView: View {
     /// 本页拥有的键（写属性名即可 —— 本仓库的键名与属性名同名）。
     private static let ownedKeys = [
         "headGestureControlsEnabled",
+        "headGestureSensitivity",
+        "headGestureNodAction",
+        "headGestureShakeAction",
     ]
 
     @State private var headGestures = UserDefaults.headGestureControlsEnabled
+    @State private var sensitivity = UserDefaults.headGestureSensitivity
+    @State private var nodAction = UserDefaults.headGestureNodAction
+    @State private var shakeAction = UserDefaults.headGestureShakeAction
     /// 「现在有没有能出姿态数据的耳机」不是 `@Published`，它由 CoreMotion 的连接事件异步改。
     /// 进页面、动开关、重置时各重读一次，另外页面开着时每秒补读一次 —— 否则
     /// 「先开页面、后连耳机」这一路（事件在之后才来）会一直停在"没连"。
@@ -34,6 +40,42 @@ struct AuralisHeadGestureSettingsView: View {
                         HeadGestureControls.syncWithSettings()
                         motionAvailable = HeadGestureControls.isMotionAvailable
                     }
+
+                if headGestures {
+                    Picker("head_gestures_nod_action".localized, selection: $nodAction) {
+                        ForEach(HeadGestureAction.allCases, id: \.rawValue) { action in
+                            Text(action.titleKey.localized).tag(action.rawValue)
+                        }
+                    }
+                    .onChange(of: nodAction) { value in
+                        UserDefaults.headGestureNodAction = value
+                    }
+
+                    Picker("head_gestures_shake_action".localized, selection: $shakeAction) {
+                        ForEach(HeadGestureAction.allCases, id: \.rawValue) { action in
+                            Text(action.titleKey.localized).tag(action.rawValue)
+                        }
+                    }
+                    .onChange(of: shakeAction) { value in
+                        UserDefaults.headGestureShakeAction = value
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("head_gestures_sensitivity".localized)
+                            Spacer()
+                            Text(verbatim: "\(sensitivity)%")
+                                .foregroundColor(.secondary)
+                        }
+                        Slider(value: Binding<Double>(
+                            get: { Double(sensitivity) },
+                            set: { value in
+                                sensitivity = Int(value.rounded())
+                                UserDefaults.headGestureSensitivity = sensitivity
+                            }
+                        ), in: 50...200, step: 10)
+                    }
+                }
             }
 
             Section {
@@ -45,6 +87,9 @@ struct AuralisHeadGestureSettingsView: View {
                 keys: Self.ownedKeys,
                 afterReset: {
                     headGestures = UserDefaults.headGestureControlsEnabled
+                    sensitivity = UserDefaults.headGestureSensitivity
+                    nodAction = UserDefaults.headGestureNodAction
+                    shakeAction = UserDefaults.headGestureShakeAction
                     HeadGestureControls.syncWithSettings()
                     motionAvailable = HeadGestureControls.isMotionAvailable
                 }
@@ -54,6 +99,9 @@ struct AuralisHeadGestureSettingsView: View {
         .listStyle(InsetGroupedListStyle())
         .onAppear {
             headGestures = UserDefaults.headGestureControlsEnabled
+            sensitivity = UserDefaults.headGestureSensitivity
+            nodAction = UserDefaults.headGestureNodAction
+            shakeAction = UserDefaults.headGestureShakeAction
             HeadGestureControls.syncWithSettings()
             motionAvailable = HeadGestureControls.isMotionAvailable
         }

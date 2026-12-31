@@ -37,6 +37,26 @@ struct AuralisAudioEffectsSettingsView: View {
         "dspImpulseEnabled",
         "dspImpulseName",
         "dspImpulseMix",
+        "dspImpulseMode",
+        "dspGraphicEQText",
+        "dspUserPresets",
+        "dspCompanderEnabled",
+        "dspMultibandEnabled",
+        "dspMultibandGains",
+        "dspMultibandTime",
+        "dspWideningEnabled",
+        "dspWideningLevel",
+        "dspBassBoostEnabled",
+        "dspBassBoostGainDb",
+        "dspReverbEnabled",
+        "dspReverbPreset",
+        "dspReverbAmount",
+        "dspTubeEnabled",
+        "dspTubeDriveDb",
+        "dspPostGainDb",
+        "dspLimiterEnabled",
+        "dspLimiterThresholdDb",
+        "dspLimiterReleaseMs",
     ]
 
     /// 「自己调过」不是 `AudioDSPPreset` 的档位，但选择器要能显示它。
@@ -57,6 +77,7 @@ struct AuralisAudioEffectsSettingsView: View {
     @State private var autoEqName = UserDefaults.dspAutoEqName
     @State private var autoEqFailed = false
     @State private var isEditingAutoEq = false
+    @State private var showHeadphoneLibrary = false
     @State private var autoEqDraft = ""
     @State private var autoEqEditorFailed = false
     @State private var graphicEQEnabled = UserDefaults.dspGraphicEQEnabled
@@ -65,6 +86,28 @@ struct AuralisAudioEffectsSettingsView: View {
     @State private var impulseName = UserDefaults.dspImpulseName
     @State private var impulseMix = UserDefaults.dspImpulseMix
     @State private var impulseFailed = false
+    @State private var companderEnabled = UserDefaults.dspCompanderEnabled
+    @State private var multibandEnabled = UserDefaults.dspMultibandEnabled
+    @State private var multibandGains = UserDefaults.dspMultibandGains
+    @State private var multibandTime = UserDefaults.dspMultibandTime
+    @State private var wideningEnabled = UserDefaults.dspWideningEnabled
+    @State private var wideningLevel = UserDefaults.dspWideningLevel
+    @State private var bassBoostEnabled = UserDefaults.dspBassBoostEnabled
+    @State private var bassBoostGain = UserDefaults.dspBassBoostGainDb
+    @State private var reverbEnabled = UserDefaults.dspReverbEnabled
+    @State private var reverbPreset = UserDefaults.dspReverbPreset
+    @State private var reverbAmount = UserDefaults.dspReverbAmount
+    @State private var tubeEnabled = UserDefaults.dspTubeEnabled
+    @State private var tubeDrive = UserDefaults.dspTubeDriveDb
+    @State private var postGain = UserDefaults.dspPostGainDb
+    @State private var limiterEnabled = UserDefaults.dspLimiterEnabled
+    @State private var limiterThreshold = UserDefaults.dspLimiterThresholdDb
+    @State private var limiterRelease = UserDefaults.dspLimiterReleaseMs
+    @State private var impulseMode = UserDefaults.dspImpulseMode
+    @State private var graphicEQText = UserDefaults.dspGraphicEQText ?? ""
+    @State private var userPresets: [String] = AudioDSPPresetLibrary.userPresetNames()
+    @State private var presetNameDraft = ""
+    @State private var isSavingPreset = false
 
     var body: some View {
         List {
@@ -126,6 +169,11 @@ struct AuralisAudioEffectsSettingsView: View {
                     header: Text("audio_effects_compander".localized),
                     footer: Text("audio_effects_compander_description".localized)
                 ) {
+                    Toggle("audio_effects_compander_enabled".localized, isOn: $companderEnabled)
+                        .onChange(of: companderEnabled) { value in
+                            UserDefaults.dspCompanderEnabled = value
+                            AudioDSP.reloadParameters()
+                        }
                     HStack(spacing: 10) {
                         Slider(value: $compander, in: 0...1, step: 0.05)
                             .onChange(of: compander) { value in
@@ -190,6 +238,68 @@ struct AuralisAudioEffectsSettingsView: View {
                 }
 
                 Section(
+                    header: Text("audio_effects_presets_library".localized),
+                    footer: Text("audio_effects_presets_library_description".localized)
+                ) {
+                    ForEach(0..<AudioDSPPresetLibrary.builtInCount, id: \.self) { index in
+                        Button {
+                            AudioDSPPresetLibrary.applyBuiltIn(index)
+                            AudioDSPAutoEq.applyStoredChain()
+                            refreshShadowFromDefaults()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AudioDSPPresetLibrary.builtIns[index].titleKey.localized)
+                                Text(AudioDSPPresetLibrary.builtIns[index].detailKey.localized)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                Section(header: Text("audio_effects_user_presets".localized)) {
+                    ForEach(userPresets, id: \.self) { name in
+                        HStack {
+                            Button(name) {
+                                AudioDSPPresetLibrary.load(name: name)
+                                AudioDSPAutoEq.applyStoredChain()
+                                refreshShadowFromDefaults()
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                AudioDSPPresetLibrary.delete(name: name)
+                                userPresets = AudioDSPPresetLibrary.userPresetNames()
+                            } label: {
+                                Text("audio_effects_user_presets_delete".localized)
+                            }
+                        }
+                    }
+                    Button("audio_effects_user_presets_save".localized) {
+                        presetNameDraft = ""
+                        isSavingPreset = true
+                    }
+                }
+
+                Section(header: Text("audio_effects_tone_preamp_post".localized)) {
+                    HStack(spacing: 10) {
+                        Text("audio_effects_post_gain".localized)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .frame(width: 88, alignment: .leading)
+                        Slider(value: $postGain, in: -12...12, step: 0.5)
+                            .onChange(of: postGain) { value in
+                                UserDefaults.dspPostGainDb = value
+                                AudioDSP.reloadParameters()
+                            }
+                        Text(verbatim: String(format: "%+.1f dB", postGain))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                            .frame(width: 56, alignment: .trailing)
+                    }
+                }
+
+                Section(
                     header: Text("audio_effects_autoeq".localized),
                     footer: Text("audio_effects_autoeq_footer".localized)
                 ) {
@@ -207,6 +317,19 @@ struct AuralisAudioEffectsSettingsView: View {
                             onCancel: {},
                             onFailure: { _ in autoEqFailed = true }
                         )
+                    }
+
+                    Button("audio_effects_autoeq_library".localized) {
+                        showHeadphoneLibrary = true
+                    }
+                    .sheet(
+                        isPresented: $showHeadphoneLibrary,
+                        onDismiss: {
+                            autoEqName = UserDefaults.dspAutoEqName
+                            autoEqFailed = false
+                        }
+                    ) {
+                        AutoEqHeadphoneLibraryView()
                     }
 
                     // AutoEq 的 ParametricEQ 是一小段纯文本：除了导入文件，也允许直接写/改。
@@ -261,6 +384,16 @@ struct AuralisAudioEffectsSettingsView: View {
                                 .foregroundColor(.secondary)
                                 .frame(width: 40, alignment: .trailing)
                         }
+                    }
+
+                    Picker("audio_effects_impulse_mode".localized, selection: $impulseMode) {
+                        ForEach(AudioDSPImpulseMode.allCases, id: \.rawValue) { mode in
+                            Text(mode.titleKey.localized).tag(mode.rawValue)
+                        }
+                    }
+                    .onChange(of: impulseMode) { value in
+                        UserDefaults.dspImpulseMode = value
+                        AudioDSP.reloadParameters()
                     }
 
                     Button("audio_effects_impulse_import".localized) {
@@ -338,6 +471,227 @@ struct AuralisAudioEffectsSettingsView: View {
                             }
                         }
                     }
+
+                    TextField("audio_effects_graphic_eq_text_placeholder".localized, text: $graphicEQText)
+                        .font(.system(.caption, design: .monospaced))
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .onChange(of: graphicEQText) { value in
+                            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            UserDefaults.dspGraphicEQText = trimmed.isEmpty ? nil : value
+                            AudioDSPAutoEq.applyStoredChain()
+                        }
+                }
+
+                Section(
+                    header: Text("audio_effects_multiband".localized),
+                    footer: Text("audio_effects_multiband_description".localized)
+                ) {
+                    Toggle("audio_effects_multiband_enabled".localized, isOn: $multibandEnabled)
+                        .onChange(of: multibandEnabled) { value in
+                            UserDefaults.dspMultibandEnabled = value
+                            AudioDSP.reloadParameters()
+                        }
+                    if multibandEnabled {
+                        ForEach(0..<AudioDSPMultiband.bandCount, id: \.self) { index in
+                            HStack(spacing: 10) {
+                                Text(verbatim: AudioDSPBands.label(for: AudioDSPMultiband.frequencies[index]))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 56, alignment: .leading)
+                                Slider(
+                                    value: Binding(
+                                        get: { multibandGains[index] },
+                                        set: { value in
+                                            multibandGains[index] = value
+                                            UserDefaults.dspMultibandGains = multibandGains
+                                            AudioDSP.reloadParameters()
+                                        }
+                                    ),
+                                    in: -1...1,
+                                    step: 0.05
+                                )
+                                Text(verbatim: String(format: "%+.2f", multibandGains[index]))
+                                    .font(.caption)
+                                    .monospacedDigit()
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 42, alignment: .trailing)
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            Text("audio_effects_multiband_time".localized)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .frame(width: 56, alignment: .leading)
+                            Slider(value: $multibandTime, in: AudioDSPMultiband.timeRange.lowerBound...AudioDSPMultiband.timeRange.upperBound, step: 0.01)
+                                .onChange(of: multibandTime) { value in
+                                    UserDefaults.dspMultibandTime = value
+                                    AudioDSP.reloadParameters()
+                                }
+                            Text(verbatim: String(format: "%.2f s", multibandTime))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .frame(width: 54, alignment: .trailing)
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text("audio_effects_widening".localized),
+                    footer: Text("audio_effects_widening_description".localized)
+                ) {
+                    Toggle("audio_effects_widening_enabled".localized, isOn: $wideningEnabled)
+                        .onChange(of: wideningEnabled) { value in
+                            UserDefaults.dspWideningEnabled = value
+                            AudioDSP.reloadParameters()
+                        }
+                    if wideningEnabled {
+                        HStack(spacing: 10) {
+                            Slider(value: $wideningLevel, in: AudioDSPWidening.minLevel...AudioDSPWidening.maxLevel, step: 1)
+                                .onChange(of: wideningLevel) { value in
+                                    UserDefaults.dspWideningLevel = value
+                                    AudioDSP.reloadParameters()
+                                }
+                            Text(verbatim: "\(Int(wideningLevel))%")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .frame(width: 44, alignment: .trailing)
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text("audio_effects_bass_boost".localized),
+                    footer: Text("audio_effects_bass_boost_description".localized)
+                ) {
+                    Toggle("audio_effects_bass_boost_enabled".localized, isOn: $bassBoostEnabled)
+                        .onChange(of: bassBoostEnabled) { value in
+                            UserDefaults.dspBassBoostEnabled = value
+                            AudioDSP.reloadParameters()
+                        }
+                    if bassBoostEnabled {
+                        HStack(spacing: 10) {
+                            Slider(value: $bassBoostGain, in: AudioDSPBassLift.minGainDb...AudioDSPBassLift.maxGainDb, step: 0.5)
+                                .onChange(of: bassBoostGain) { value in
+                                    UserDefaults.dspBassBoostGainDb = value
+                                    AudioDSP.reloadParameters()
+                                }
+                            Text(verbatim: String(format: "+%.1f dB", bassBoostGain))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .frame(width: 56, alignment: .trailing)
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text("audio_effects_reverb".localized),
+                    footer: Text("audio_effects_reverb_description".localized)
+                ) {
+                    Toggle("audio_effects_reverb_enabled".localized, isOn: $reverbEnabled)
+                        .onChange(of: reverbEnabled) { value in
+                            UserDefaults.dspReverbEnabled = value
+                            AudioDSP.reloadParameters()
+                        }
+                    if reverbEnabled {
+                        Picker("audio_effects_reverb_preset".localized, selection: $reverbPreset) {
+                            ForEach(0..<AudioDSPReverb.presetCount, id: \.self) { index in
+                                Text("audio_effects_reverb_preset_\(index)".localized).tag(index)
+                            }
+                        }
+                        .onChange(of: reverbPreset) { value in
+                            UserDefaults.dspReverbPreset = value
+                            AudioDSP.reloadParameters()
+                        }
+                        HStack(spacing: 10) {
+                            Text("audio_effects_reverb_amount".localized)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Slider(value: $reverbAmount, in: AudioDSPReverb.amountRange.lowerBound...AudioDSPReverb.amountRange.upperBound, step: 1)
+                                .onChange(of: reverbAmount) { value in
+                                    UserDefaults.dspReverbAmount = value
+                                    AudioDSP.reloadParameters()
+                                }
+                            Text(verbatim: "\(Int(reverbAmount))%")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .frame(width: 40, alignment: .trailing)
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text("audio_effects_tube".localized),
+                    footer: Text("audio_effects_tube_description".localized)
+                ) {
+                    Toggle("audio_effects_tube_enabled".localized, isOn: $tubeEnabled)
+                        .onChange(of: tubeEnabled) { value in
+                            UserDefaults.dspTubeEnabled = value
+                            AudioDSP.reloadParameters()
+                        }
+                    if tubeEnabled {
+                        HStack(spacing: 10) {
+                            Slider(value: $tubeDrive, in: AudioDSPTube.driveRange.lowerBound...AudioDSPTube.driveRange.upperBound, step: 0.5)
+                                .onChange(of: tubeDrive) { value in
+                                    UserDefaults.dspTubeDriveDb = value
+                                    AudioDSP.reloadParameters()
+                                }
+                            Text(verbatim: String(format: "%+.1f dB", tubeDrive))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .frame(width: 56, alignment: .trailing)
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text("audio_effects_limiter".localized),
+                    footer: Text("audio_effects_limiter_description".localized)
+                ) {
+                    Toggle("audio_effects_limiter_enabled".localized, isOn: $limiterEnabled)
+                        .onChange(of: limiterEnabled) { value in
+                            UserDefaults.dspLimiterEnabled = value
+                            AudioDSP.reloadParameters()
+                        }
+                    if limiterEnabled {
+                        HStack(spacing: 10) {
+                            Text("audio_effects_limiter_threshold".localized)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .frame(width: 88, alignment: .leading)
+                            Slider(value: $limiterThreshold, in: AudioDSPLimiter.thresholdRange.lowerBound...AudioDSPLimiter.thresholdRange.upperBound, step: 0.1)
+                                .onChange(of: limiterThreshold) { value in
+                                    UserDefaults.dspLimiterThresholdDb = value
+                                    AudioDSP.reloadParameters()
+                                }
+                            Text(verbatim: String(format: "%.1f dB", limiterThreshold))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .frame(width: 56, alignment: .trailing)
+                        }
+                        HStack(spacing: 10) {
+                            Text("audio_effects_limiter_release".localized)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .frame(width: 88, alignment: .leading)
+                            Slider(value: $limiterRelease, in: AudioDSPLimiter.releaseRange.lowerBound...AudioDSPLimiter.releaseRange.upperBound, step: 5)
+                                .onChange(of: limiterRelease) { value in
+                                    UserDefaults.dspLimiterReleaseMs = value
+                                    AudioDSP.reloadParameters()
+                                }
+                            Text(verbatim: "\(Int(limiterRelease)) ms")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .frame(width: 56, alignment: .trailing)
+                        }
+                    }
                 }
 
                 Section(footer: Text("audio_effects_per_device_description".localized)) {
@@ -369,6 +723,34 @@ struct AuralisAudioEffectsSettingsView: View {
         .animation(.default, value: graphicEQEnabled)
         .sheet(isPresented: $isEditingAutoEq) {
             autoEqEditor
+        }
+        .sheet(isPresented: $isSavingPreset) {
+            NavigationStack {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("audio_effects_user_presets_name_hint".localized)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    TextField("audio_effects_user_presets_name_placeholder".localized, text: $presetNameDraft)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                    Spacer()
+                }
+                .padding()
+                .navigationTitle("audio_effects_user_presets_save_title".localized)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("audio_effects_autoeq_editor_cancel".localized) { isSavingPreset = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("audio_effects_autoeq_editor_apply".localized) {
+                            if AudioDSPPresetLibrary.save(name: presetNameDraft) {
+                                userPresets = AudioDSPPresetLibrary.userPresetNames()
+                                isSavingPreset = false
+                            }
+                        }
+                    }
+                }
+            }
         }
         .onAppear {
             // 备份导入 / 别处改过键时，显示与运行态都对齐一次。
@@ -646,6 +1028,26 @@ struct AuralisAudioEffectsSettingsView: View {
         impulseMix = UserDefaults.dspImpulseMix
         impulseFailed = false
         autoEqFailed = false
+        companderEnabled = UserDefaults.dspCompanderEnabled
+        multibandEnabled = UserDefaults.dspMultibandEnabled
+        multibandGains = UserDefaults.dspMultibandGains
+        multibandTime = UserDefaults.dspMultibandTime
+        wideningEnabled = UserDefaults.dspWideningEnabled
+        wideningLevel = UserDefaults.dspWideningLevel
+        bassBoostEnabled = UserDefaults.dspBassBoostEnabled
+        bassBoostGain = UserDefaults.dspBassBoostGainDb
+        reverbEnabled = UserDefaults.dspReverbEnabled
+        reverbPreset = UserDefaults.dspReverbPreset
+        reverbAmount = UserDefaults.dspReverbAmount
+        tubeEnabled = UserDefaults.dspTubeEnabled
+        tubeDrive = UserDefaults.dspTubeDriveDb
+        postGain = UserDefaults.dspPostGainDb
+        limiterEnabled = UserDefaults.dspLimiterEnabled
+        limiterThreshold = UserDefaults.dspLimiterThresholdDb
+        limiterRelease = UserDefaults.dspLimiterReleaseMs
+        impulseMode = UserDefaults.dspImpulseMode
+        graphicEQText = UserDefaults.dspGraphicEQText ?? ""
+        userPresets = AudioDSPPresetLibrary.userPresetNames()
     }
 }
 

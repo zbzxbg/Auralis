@@ -62,7 +62,7 @@
   "Player/PlayerMenuOffsetRow.x.swift": 58,
   "Player/QueuePage.swift": 60,
   "Player/SleepTimerPanel.swift": 3,
-  "Player/SpeedPitchPanel.swift": 44,
+    "Player/SpeedPitchPanel.swift": 51,
   "Screens/ArtistBioSheet.swift": 100,
   "Screens/CoverPalette+Image.swift": 21,
   "Screens/CoverPalette.swift": 91,

@@ -45,10 +45,15 @@ extension UserDefaults {
     private static let coverPulseEnabledKey = "coverPulseEnabled"
     private static let musicHapticsEnabledKey = "musicHapticsEnabled"
     private static let musicHapticsStrengthKey = "musicHapticsStrength"
+    private static let musicHapticsStrengthPercentKey = "musicHapticsStrengthPercent"
+    private static let musicHapticsFollowsKey = "musicHapticsFollows"
     /// 「歌词 → 导入歌词」：匹配到用户的文件时优先用它。
     private static let importedLyricsEnabledKey = "importedLyricsEnabled"
     /// AirPods 点头/摇头切歌（见 `HeadGestureControls`），默认关。
     private static let headGestureControlsEnabledKey = "headGestureControlsEnabled"
+    private static let headGestureSensitivityKey = "headGestureSensitivity"
+    private static let headGestureNodActionKey = "headGestureNodAction"
+    private static let headGestureShakeActionKey = "headGestureShakeAction"
     /// 音频效果（十段 EQ + 前置增益，见 `AudioDSP`），默认关。
     private static let dspEnabledKey = "dspEnabled"
     private static let dspPreampDbKey = "dspPreampDb"
@@ -76,6 +81,27 @@ extension UserDefaults {
     private static let dspImpulseEnabledKey = "dspImpulseEnabled"
     private static let dspImpulseNameKey = "dspImpulseName"
     private static let dspImpulseMixKey = "dspImpulseMix"
+    /// 效果链各段的独立开关与参数（见 AudioDSP / AudioDSPEffects）。
+    private static let dspCompanderEnabledKey = "dspCompanderEnabled"
+    private static let dspMultibandEnabledKey = "dspMultibandEnabled"
+    private static let dspMultibandGainsKey = "dspMultibandGains"
+    private static let dspMultibandTimeKey = "dspMultibandTime"
+    private static let dspWideningEnabledKey = "dspWideningEnabled"
+    private static let dspWideningLevelKey = "dspWideningLevel"
+    private static let dspBassBoostEnabledKey = "dspBassBoostEnabled"
+    private static let dspBassBoostGainDbKey = "dspBassBoostGainDb"
+    private static let dspReverbEnabledKey = "dspReverbEnabled"
+    private static let dspReverbPresetKey = "dspReverbPreset"
+    private static let dspReverbAmountKey = "dspReverbAmount"
+    private static let dspTubeEnabledKey = "dspTubeEnabled"
+    private static let dspTubeDriveDbKey = "dspTubeDriveDb"
+    private static let dspPostGainDbKey = "dspPostGainDb"
+    private static let dspLimiterEnabledKey = "dspLimiterEnabled"
+    private static let dspLimiterThresholdDbKey = "dspLimiterThresholdDb"
+    private static let dspLimiterReleaseMsKey = "dspLimiterReleaseMs"
+    private static let dspImpulseModeKey = "dspImpulseMode"
+    private static let dspGraphicEQTextKey = "dspGraphicEQText"
+    private static let dspUserPresetsKey = "dspUserPresets"
     private static let dumpViewTreeKey = "dumpViewTree"
     /// 「更详细的日志记录」的总键：合并「转储视图树」与「转储 customize 响应体」两颗旧开关。
     private static let detailedLoggingKey = "detailedLogging"
@@ -169,8 +195,13 @@ extension UserDefaults {
         coverPulseEnabledKey,
         musicHapticsEnabledKey,
         musicHapticsStrengthKey,
+        musicHapticsStrengthPercentKey,
+        musicHapticsFollowsKey,
         importedLyricsEnabledKey,
         headGestureControlsEnabledKey,
+        headGestureSensitivityKey,
+        headGestureNodActionKey,
+        headGestureShakeActionKey,
         dspEnabledKey,
         dspPreampDbKey,
         dspBandGainsDbKey,
@@ -187,6 +218,29 @@ extension UserDefaults {
         dspDeviceProfilesKey,
         dspAutoEqTextKey,
         dspAutoEqNameKey,
+        dspImpulseEnabledKey,
+        dspImpulseNameKey,
+        dspImpulseMixKey,
+        dspImpulseModeKey,
+        dspCompanderEnabledKey,
+        dspMultibandEnabledKey,
+        dspMultibandGainsKey,
+        dspMultibandTimeKey,
+        dspWideningEnabledKey,
+        dspWideningLevelKey,
+        dspBassBoostEnabledKey,
+        dspBassBoostGainDbKey,
+        dspReverbEnabledKey,
+        dspReverbPresetKey,
+        dspReverbAmountKey,
+        dspTubeEnabledKey,
+        dspTubeDriveDbKey,
+        dspPostGainDbKey,
+        dspLimiterEnabledKey,
+        dspLimiterThresholdDbKey,
+        dspLimiterReleaseMsKey,
+        dspGraphicEQTextKey,
+        dspUserPresetsKey,
         dumpViewTreeKey,
         detailedLoggingKey,
         hideMiniPlayerBarKey,
@@ -364,9 +418,10 @@ extension UserDefaults {
     }
 
     /// When true, the `si` tracking parameter is stripped from shared Spotify links.
+    /// On by default; only an explicit stored `false` turns it off.
     static var cleanShareLinks: Bool {
         get {
-            container.object(forKey: cleanShareLinksKey) as? Bool ?? false
+            container.object(forKey: cleanShareLinksKey) as? Bool ?? true
         }
         set (cleanShareLinks) {
             container.set(cleanShareLinks, forKey: cleanShareLinksKey)
@@ -629,14 +684,38 @@ extension UserDefaults {
         }
     }
 
-    /// 音乐触感的强度档 1…3，默认 2（中档）。每次触发都重新读，改动立即生效。
-    static var musicHapticsStrength: Int {
+    /// 音乐触感强度百分比 20…200（默认 100 = 原中档的力度）。每次触发都重新读，改动立即生效。
+    ///
+    /// 旧版本存的是 1…3 档；只有旧键存在且没有新键时才迁移：1→60%、2→100%、3→150%。
+    static var musicHapticsStrengthPercent: Int {
         get {
-            let raw = container.object(forKey: musicHapticsStrengthKey) as? Int ?? 2
-            return min(max(raw, 1), 3)
+            if let stored = container.object(forKey: musicHapticsStrengthPercentKey) as? Int {
+                return min(max(stored, 20), 200)
+            }
+            if let legacy = container.object(forKey: musicHapticsStrengthKey) as? Int {
+                switch legacy {
+                case 1: return 60
+                case 3: return 150
+                default: return 100
+                }
+            }
+            return 100
         }
         set {
-            container.set(min(max(newValue, 1), 3), forKey: musicHapticsStrengthKey)
+            container.set(min(max(newValue, 20), 200), forKey: musicHapticsStrengthPercentKey)
+            container.removeObject(forKey: musicHapticsStrengthKey)
+        }
+    }
+
+    /// 音乐触感跟着什么走：0 = 全部（底鼓、军鼓与低频轰鸣），1 = 只要鼓点（不要轰鸣），
+    /// 2 = 只要低音（只打底鼓 + 轰鸣）。默认 0。
+    static var musicHapticsFollows: Int {
+        get {
+            let raw = container.object(forKey: musicHapticsFollowsKey) as? Int ?? 0
+            return min(max(raw, 0), 2)
+        }
+        set {
+            container.set(min(max(newValue, 0), 2), forKey: musicHapticsFollowsKey)
         }
     }
 
@@ -650,6 +729,39 @@ extension UserDefaults {
         }
         set {
             container.set(newValue, forKey: headGestureControlsEnabledKey)
+        }
+    }
+
+    /// 头部手势灵敏度 50…200（百分比）。阈值按它缩放：超过 100 时更小的动作也算数。
+    static var headGestureSensitivity: Int {
+        get {
+            let raw = container.object(forKey: headGestureSensitivityKey) as? Int ?? 100
+            return min(max(raw, 50), 200)
+        }
+        set {
+            container.set(min(max(newValue, 50), 200), forKey: headGestureSensitivityKey)
+        }
+    }
+
+    /// 点头触发的 `HeadGestureAction` 原始值；未设置时为 4（下一首），保留原有行为。
+    static var headGestureNodAction: Int {
+        get {
+            let raw = container.object(forKey: headGestureNodActionKey) as? Int ?? 4
+            return min(max(raw, 0), 8)
+        }
+        set {
+            container.set(min(max(newValue, 0), 8), forKey: headGestureNodActionKey)
+        }
+    }
+
+    /// 摇头触发的 `HeadGestureAction` 原始值；未设置时为 5（上一首），保留原有行为。
+    static var headGestureShakeAction: Int {
+        get {
+            let raw = container.object(forKey: headGestureShakeActionKey) as? Int ?? 5
+            return min(max(raw, 0), 8)
+        }
+        set {
+            container.set(min(max(newValue, 0), 8), forKey: headGestureShakeActionKey)
         }
     }
 
@@ -897,6 +1009,139 @@ extension UserDefaults {
         }
         set {
             container.set(min(max(newValue, 0), 1), forKey: dspImpulseMixKey)
+        }
+    }
+
+    // MARK: - 效果链各段（AudioDSPEffects）
+
+    /// 静态十段压缩器 / 七段多段压缩器的独立开关。静态压缩器默认开，多段默认关。
+    static var dspCompanderEnabled: Bool {
+        get { container.object(forKey: dspCompanderEnabledKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: dspCompanderEnabledKey) }
+    }
+
+    static var dspMultibandEnabled: Bool {
+        get { container.object(forKey: dspMultibandEnabledKey) as? Bool ?? false }
+        set { container.set(newValue, forKey: dspMultibandEnabledKey) }
+    }
+
+    /// 七段压缩 / 扩展的每段量（−1…1，正 = 压 / 扩，负 = 反向），缺省全 0。
+    static var dspMultibandGains: [Double] {
+        get {
+            let stored = (container.array(forKey: dspMultibandGainsKey) as? [NSNumber])?.map(\.doubleValue) ?? []
+            if stored.count == AudioDSPMultiband.bandCount { return AudioDSPMultiband.clamped(stored) }
+            return AudioDSPMultiband.defaultGains
+        }
+        set { container.set(AudioDSPMultiband.clamped(newValue), forKey: dspMultibandGainsKey) }
+    }
+
+    /// 七段压缩 / 扩展的释放时间常数（秒，0.05…0.5）。
+    static var dspMultibandTime: Double {
+        get { AudioDSPMultiband.clampedTime(container.object(forKey: dspMultibandTimeKey) as? Double ?? AudioDSPMultiband.defaultTime) }
+        set { container.set(AudioDSPMultiband.clampedTime(newValue), forKey: dspMultibandTimeKey) }
+    }
+
+    /// 立体声加宽：默认关，50 = 原样，<50 收窄，>50 只加宽 150 Hz 以上。
+    static var dspWideningEnabled: Bool {
+        get { container.object(forKey: dspWideningEnabledKey) as? Bool ?? false }
+        set { container.set(newValue, forKey: dspWideningEnabledKey) }
+    }
+
+    static var dspWideningLevel: Double {
+        get { AudioDSPWidening.clamped(container.object(forKey: dspWideningLevelKey) as? Double ?? AudioDSPWidening.defaultLevel) }
+        set { container.set(AudioDSPWidening.clamped(newValue), forKey: dspWideningLevelKey) }
+    }
+
+    /// 动态低音增强：默认关，最大提升 1…15 dB。
+    static var dspBassBoostEnabled: Bool {
+        get { container.object(forKey: dspBassBoostEnabledKey) as? Bool ?? false }
+        set { container.set(newValue, forKey: dspBassBoostEnabledKey) }
+    }
+
+    static var dspBassBoostGainDb: Double {
+        get { AudioDSPBassLift.clamped(container.object(forKey: dspBassBoostGainDbKey) as? Double ?? AudioDSPBassLift.defaultGainDb) }
+        set { container.set(AudioDSPBassLift.clamped(newValue), forKey: dspBassBoostGainDbKey) }
+    }
+
+    /// 混响：默认关，九个房间预设 + 湿度 0…100。
+    static var dspReverbEnabled: Bool {
+        get { container.object(forKey: dspReverbEnabledKey) as? Bool ?? false }
+        set { container.set(newValue, forKey: dspReverbEnabledKey) }
+    }
+
+    static var dspReverbPreset: Int {
+        get { AudioDSPReverb.clampedPreset(container.object(forKey: dspReverbPresetKey) as? Int ?? AudioDSPReverb.defaultPreset) }
+        set { container.set(AudioDSPReverb.clampedPreset(newValue), forKey: dspReverbPresetKey) }
+    }
+
+    static var dspReverbAmount: Double {
+        get { AudioDSPReverb.clampedAmount(container.object(forKey: dspReverbAmountKey) as? Double ?? AudioDSPReverb.defaultAmount) }
+        set { container.set(AudioDSPReverb.clampedAmount(newValue), forKey: dspReverbAmountKey) }
+    }
+
+    /// 电子管染色：默认关，驱动 0…18 dB。
+    static var dspTubeEnabled: Bool {
+        get { container.object(forKey: dspTubeEnabledKey) as? Bool ?? false }
+        set { container.set(newValue, forKey: dspTubeEnabledKey) }
+    }
+
+    static var dspTubeDriveDb: Double {
+        get { AudioDSPTube.clamped(container.object(forKey: dspTubeDriveDbKey) as? Double ?? AudioDSPTube.defaultDriveDb) }
+        set { container.set(AudioDSPTube.clamped(newValue), forKey: dspTubeDriveDbKey) }
+    }
+
+    /// 后级增益（dB，−12…+12），默认 0；在限幅之前。
+    static var dspPostGainDb: Double {
+        get {
+            let raw = container.object(forKey: dspPostGainDbKey) as? Double ?? 0
+            return raw.isFinite ? min(max(raw, -12), 12) : 0
+        }
+        set { container.set(newValue.isFinite ? min(max(newValue, -12), 12) : 0, forKey: dspPostGainDbKey) }
+    }
+
+    /// 峰值限幅器：默认开，阈值 −24…0 dB（默认 −0.3），释放 10…500 ms（默认 100）。
+    static var dspLimiterEnabled: Bool {
+        get { container.object(forKey: dspLimiterEnabledKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: dspLimiterEnabledKey) }
+    }
+
+    static var dspLimiterThresholdDb: Double {
+        get { AudioDSPLimiter.clampedThreshold(container.object(forKey: dspLimiterThresholdDbKey) as? Double ?? AudioDSPLimiter.defaultThresholdDb) }
+        set { container.set(AudioDSPLimiter.clampedThreshold(newValue), forKey: dspLimiterThresholdDbKey) }
+    }
+
+    static var dspLimiterReleaseMs: Double {
+        get { AudioDSPLimiter.clampedReleaseMs(container.object(forKey: dspLimiterReleaseMsKey) as? Double ?? AudioDSPLimiter.defaultReleaseMs) }
+        set { container.set(AudioDSPLimiter.clampedReleaseMs(newValue), forKey: dspLimiterReleaseMsKey) }
+    }
+
+    /// 卷积 IR 的处理模式：0 = 原始，1 = 裁剪尾部，2 = 最小相位。
+    static var dspImpulseMode: Int {
+        get { min(max(container.object(forKey: dspImpulseModeKey) as? Int ?? 0, 0), 2) }
+        set { container.set(min(max(newValue, 0), 2), forKey: dspImpulseModeKey) }
+    }
+
+    /// 图形均衡的原始 GraphicEQ 文本（「GraphicEQ: f g; f g; …」）；空 = 没装，用内置十五段。
+    static var dspGraphicEQText: String? {
+        get {
+            let value = container.string(forKey: dspGraphicEQTextKey)
+            return value?.isEmpty == false ? value : nil
+        }
+        set {
+            if let newValue, !newValue.isEmpty { container.set(newValue, forKey: dspGraphicEQTextKey) }
+            else { container.removeObject(forKey: dspGraphicEQTextKey) }
+        }
+    }
+
+    /// 用户保存的整套效果预设（名称 → 键值快照的 JSON 字符串）。
+    static var dspUserPresetsJSON: String? {
+        get {
+            let value = container.string(forKey: dspUserPresetsKey)
+            return value?.isEmpty == false ? value : nil
+        }
+        set {
+            if let newValue, !newValue.isEmpty { container.set(newValue, forKey: dspUserPresetsKey) }
+            else { container.removeObject(forKey: dspUserPresetsKey) }
         }
     }
 

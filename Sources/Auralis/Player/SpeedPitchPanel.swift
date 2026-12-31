@@ -13,6 +13,7 @@ struct SpeedPitchPanelContent: View {
     @State private var speed: Double
     @State private var semitones: Double
     @State private var follows: Bool
+    @State private var reverbAmount: Double
     @State private var available: Bool
 
     init() {
@@ -20,6 +21,9 @@ struct SpeedPitchPanelContent: View {
         _speed = State(initialValue: SpeedPitch.snapped(SpeedPitch.speed, semitones: follows))
         _semitones = State(initialValue: SpeedPitch.rounded(SpeedPitch.semitones))
         _follows = State(initialValue: follows)
+        _reverbAmount = State(
+            initialValue: UserDefaults.dspReverbEnabled ? UserDefaults.dspReverbAmount : 0
+        )
         _available = State(initialValue: SpeedPitch.speedAvailable)
     }
 
@@ -89,6 +93,32 @@ struct SpeedPitchPanelContent: View {
             }
 
             Section {
+                VStack(spacing: 10) {
+                    Text(reverbText)
+                        .font(.system(size: 30, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.auralisNumericText)
+
+                    Slider(
+                        value: $reverbAmount,
+                        in: AudioDSPReverb.amountRange,
+                        step: AudioDSPReverb.amountStep
+                    ) {
+                        Text("speed_pitch_reverb".localized)
+                    } minimumValueLabel: {
+                        Text("0%").font(.caption).foregroundStyle(.secondary)
+                    } maximumValueLabel: {
+                        Text("100%").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 6)
+            } header: {
+                Text("speed_pitch_reverb".localized)
+            } footer: {
+                Text("speed_pitch_reverb_footer".localized)
+            }
+
+            Section {
                 Button("speed_pitch_reset".localized) {
                     speed = 1
                     semitones = 0
@@ -114,6 +144,17 @@ struct SpeedPitchPanelContent: View {
                 SpeedPitch.speed = snapped
             }
         }
+        .onChange(of: reverbAmount) { value in
+            let amount = AudioDSPReverb.clampedAmount(value)
+            UserDefaults.dspReverbAmount = amount
+            // The panel's slider is the effect's own wet amount: zero means off, anything above it
+            // enables the reverb (and the master chain, so the change is audible immediately).
+            UserDefaults.dspReverbEnabled = amount > 0
+            if amount > 0, !UserDefaults.dspEnabled {
+                UserDefaults.dspEnabled = true
+            }
+            AudioDSP.syncWithSettings()
+        }
         .onAppear {
             available = SpeedPitch.speedAvailable
         }
@@ -138,6 +179,10 @@ struct SpeedPitchPanelContent: View {
         }
         let value = Int(semitones.rounded())
         return value > 0 ? "+\(value) st" : "\(value) st"
+    }
+
+    private var reverbText: String {
+        "\(Int(AudioDSPReverb.clampedAmount(reverbAmount).rounded()))%"
     }
 }
 
@@ -241,6 +286,9 @@ enum SpeedPitchMenuRow {
         var parts: [String] = []
         if speed != 1 { parts.append(String(format: "%.2f×", speed)) }
         if semitones != 0 { parts.append(semitones > 0 ? "+\(semitones) st" : "\(semitones) st") }
+        if UserDefaults.dspReverbEnabled, UserDefaults.dspReverbAmount > 0 {
+            parts.append("\(Int(UserDefaults.dspReverbAmount.rounded()))%")
+        }
         return parts.joined(separator: " · ")
     }
 

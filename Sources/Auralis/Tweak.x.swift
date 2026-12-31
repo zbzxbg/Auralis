@@ -977,6 +977,8 @@ struct Auralis: Tweak {
             HeadGestureControls.syncWithSettings()
             // 音频效果（十段 EQ / 前置增益）：开关开着才装 tap，并把系数算好。
             AudioDSP.syncWithSettings()
+            // 过热 / 内存警告时暂停 Karaoke；开关在「实验 → 卡拉OK」里，默认关。
+            KaraokeResourceGuard.start()
 
             // ⚠️⚠️ 这个 `return` 把 `init` 切成了两段 —— 它后面那句 "For other versions"
             // 底下整段在 **9.1/9.2 族（本仓的目标版本）上永远不会执行**。

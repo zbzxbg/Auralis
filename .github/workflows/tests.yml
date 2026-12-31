@@ -687,10 +687,21 @@ jobs:
       - name: Audio DSP filters (biquad EQ + presets)
         run: |
           swiftc Sources/Auralis/Audio/AudioDSPFilters.swift \
+                 Sources/Auralis/Audio/AudioDSPEffects.swift \
                  Sources/Auralis/Audio/AudioImpulse.swift \
+                 Sources/Auralis/Audio/AudioDSPPresets.swift \
                  Tests/AudioDSP/main.swift \
                  -o audio-dsp-tests
           ./audio-dsp-tests
+
+      # Partitioned FFT long convolution: compare block output with direct convolution,
+      # and check reset() clears the overlap tail.
+      - name: Audio DSP long FIR (partitioned FFT convolution)
+        run: |
+          swiftc Sources/Auralis/Audio/AudioDSPLongFIR.swift \
+                 Tests/AudioDSPLongFIR/main.swift \
+                 -o audio-dsp-long-fir-tests
+          ./audio-dsp-long-fir-tests
 
       # 音乐触感的 onset 判定（`AudioOnsetDetector`）。拍准不准、丢不丢拍全在这个纯算术层：
       # 时刻必须取起涨的第一个 hop、长响段之后与稳定重音必须都成立、持续音与纯高频不许误报。

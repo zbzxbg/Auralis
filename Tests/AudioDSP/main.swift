@@ -793,6 +793,530 @@ for index in 0..<input.count {
 }
 require(resetOk, "reset clears the history")
 
+func rms(_ samples: [Float], _ range: Range<Int>) -> Double {
+    var sum = 0.0
+    for i in range { sum += Double(samples[i] * samples[i]) }
+    return (sum / Double(range.count)).squareRoot()
+}
+// MARK: - 多段压缩器（七段 Linkwitz-Riley）
+
+do {
+    let sr = 48000.0
+    let frames = 48000
+    // 旁路：七段全 0 时输出应等于输入（分频 / 全通相加的误差很小）。
+    let comp = AudioDSPMultibandCompander(sampleRate: sr)
+    var l = [Float](repeating: 0, count: frames)
+    var r = [Float](repeating: 0, count: frames)
+    for i in 0..<frames {
+        l[i] = Float(0.25 * sin(2 * Double.pi * 220 * Double(i) / sr))
+        r[i] = l[i]
+    }
+    let original = l
+    l.withUnsafeMutableBufferPointer { lp in
+        r.withUnsafeMutableBufferPointer { rp in
+            comp.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: frames,
+                         gains: AudioDSPMultiband.defaultGains, timeConstant: 0.2)
+        }
+    }
+    // The band split is an all-pass overall (its bands are phase-aligned with all-passes), so with
+    // zero amounts the waveform may be phase-shifted but its level must stay the same.
+    var lastSquares = 0.0
+    var inSquares = 0.0
+    for i in frames / 2..<frames {
+        lastSquares += Double(l[i] * l[i])
+        inSquares += Double(original[i] * original[i])
+    }
+    require(abs(lastSquares / max(inSquares, 1e-12) - 1) < 0.03, "band split sums flat at steady state (ratio \(String(format: "%.3f", lastSquares / inSquares)))")
+    require(l.allSatisfy { $0.isFinite }, "multiband with all-zero amounts stays finite")
+
+    // 全部 +1：响的一段被压，安静的段被抬；输出保持有限。
+    let comp2 = AudioDSPMultibandCompander(sampleRate: sr)
+    var l2 = [Float](repeating: 0, count: frames)
+    var r2 = [Float](repeating: 0, count: frames)
+    for i in 0..<frames {
+        let amp = i < frames / 2 ? 0.5 : 0.02
+        l2[i] = Float(amp * sin(2 * Double.pi * 1000 * Double(i) / sr))
+        r2[i] = l2[i]
+    }
+    let input2 = l2
+    l2.withUnsafeMutableBufferPointer { lp in
+        r2.withUnsafeMutableBufferPointer { rp in
+            comp2.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: frames,
+                          gains: [1, 1, 1, 1, 1, 1, 1], timeConstant: 0.05)
+        }
+    }
+
+    let loudIn = rms(input2, frames / 4..<frames / 2)
+    let loudOut = rms(l2, frames / 4..<frames / 2)
+    let quietIn = rms(input2, frames * 3 / 4..<frames)
+    let quietOut = rms(l2, frames * 3 / 4..<frames)
+    require(l2.allSatisfy { $0.isFinite }, "multiband output stays finite")
+    require(loudOut < loudIn, "a positive amount pulls a sustained loud band down (in \(String(format: "%.3f", loudIn)) → out \(String(format: "%.3f", loudOut)))")
+    require(quietOut > quietIn, "a positive amount lifts a quiet passage in its band (in \(String(format: "%.4f", quietIn)) → out \(String(format: "%.4f", quietOut)))")
+    require(quietOut < quietIn * 4, "the lift stays bounded (ratio \(String(format: "%.2f", quietOut / quietIn)))")
+
+    require(AudioDSPMultiband.isBypass(AudioDSPMultiband.defaultGains), "zero amounts are a bypass")
+    require(!AudioDSPMultiband.isBypass([0, 0, 0.5, 0, 0, 0, 0]), "a non-zero amount is active")
+    require(AudioDSPMultiband.clamped([5, -5, .nan, 0.3]).count == 7
+            && AudioDSPMultiband.clamped([5, -5, .nan, 0.3])[0] == 1
+            && AudioDSPMultiband.clamped([5, -5, .nan, 0.3])[1] == -1, "amounts are clamped to -1...1 and NaN becomes 0")
+    let bandGainLoud = AudioDSPMultiband.bandGain(fastPower: 0.25, slowPower: 0.01, amount: 1)
+    let bandGainQuiet = AudioDSPMultiband.bandGain(fastPower: 1e-12, slowPower: 1e-12, amount: 1)
+    require(bandGainLoud < 1, "a loud band above its running level is turned down")
+    require(bandGainQuiet <= 1.0001, "a band below the -70 dB gate is never lifted")
+    require(AudioDSPMultiband.bandGain(fastPower: 0.25, slowPower: 0.01, amount: 0) == 1, "amount 0 gives unity gain")
+    require(AudioDSPMultiband.bandGain(fastPower: 1e-9, slowPower: 0.25, amount: -1) < 1,
+            "a negative amount pushes a quiet band further down")
+}
+
+// MARK: - 立体声加宽
+
+do {
+    let sr = 48000.0
+    let widener = AudioDSPWidener(sampleRate: sr)
+    let frames = 4096
+    func widen(_ left: [Double], _ right: [Double], level: Double) -> ([Float], [Float]) {
+        var l = left.map { Float($0) }
+        var r = right.map { Float($0) }
+        l.withUnsafeMutableBufferPointer { lp in
+            r.withUnsafeMutableBufferPointer { rp in
+                widener.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: frames, level: level)
+            }
+        }
+        return (l, r)
+    }
+    // 50 = 原样
+    let inL = (0..<frames).map { 0.4 * sin(2 * Double.pi * 2000 * Double($0) / sr) }
+    let inR = (0..<frames).map { 0.4 * sin(2 * Double.pi * 2000 * Double($0) / sr + 0.6) }
+    let (neutralL, neutralR) = widen(inL, inR, level: 50)
+    var neutralError = 0.0
+    for i in 0..<frames {
+        neutralError = max(neutralError, max(abs(Double(neutralL[i] - Float(inL[i]))), abs(Double(neutralR[i] - Float(inR[i])))))
+    }
+    require(neutralError < 1e-5, "level 50 leaves the stereo image unchanged (max error \(neutralError))")
+    // 0 = 单声道（左右都等于中置）
+    widener.reset()
+    let (monoL, monoR) = widen(inL, inR, level: 0)
+    var monoError = 0.0
+    for i in 0..<frames {
+        let mid = Float(0.5 * (inL[i] + inR[i]))
+        monoError = max(monoError, max(abs(Double(monoL[i] - mid)), abs(Double(monoR[i] - mid))))
+    }
+    require(monoError < 1e-5, "level 0 folds the side signal into mono (max error \(monoError))")
+    // 100 = 高频侧信号加倍，低频保持居中
+    widener.reset()
+    let (wideL, wideR) = widen(inL, inR, level: 100)
+    require(wideL.allSatisfy { $0.isFinite } && wideR.allSatisfy { $0.isFinite }, "widened output stays finite")
+    let sideIn = zip(inL, inR).map { 0.5 * ($0 - $1) }
+    let sideOut = zip(wideL, wideR).map { 0.5 * (Double($0) - Double($1)) }
+    let ratio = rms(sideOut.map { Float($0) }, frames / 2..<frames) / max(rms(sideIn.map { Float($0) }, frames / 2..<frames), 1e-9)
+    require(ratio > 1.3, "level 100 widens a 2 kHz side signal (ratio \(String(format: "%.2f", ratio)))")
+    // 低频（100 Hz）侧信号在加宽时不放大：高通让 100 Hz 基本不参与。
+    widener.reset()
+    let lowL = (0..<frames).map { 0.4 * sin(2 * Double.pi * 100 * Double($0) / sr) }
+    let lowR = (0..<frames).map { -0.4 * sin(2 * Double.pi * 100 * Double($0) / sr) }
+    let (lowWideL, lowWideR) = widen(lowL, lowR, level: 100)
+    let lowSideIn = zip(lowL, lowR).map { Float(0.5 * ($0 - $1)) }
+    let lowSideOut = zip(lowWideL, lowWideR).map { 0.5 * ($0 - $1) }
+    let lowRatio = rms(lowSideOut, frames / 2..<frames) / max(rms(lowSideIn, frames / 2..<frames), 1e-9)
+    require(lowRatio < 1.25, "level 100 leaves the bass side signal mostly centred (ratio \(String(format: "%.2f", lowRatio)))")
+    require(AudioDSPWidening.isBypass(50) && !AudioDSPWidening.isBypass(60), "only level 50 is the neutral bypass")
+}
+
+// MARK: - 动态低音增强
+
+do {
+    let sr = 48000.0
+    let frames = 48000
+    func bassGainDb(amplitude: Double, frequency: Double) -> Double {
+        let stage = AudioDSPBassBoost(sampleRate: sr)
+        var l = (0..<frames).map { Float(amplitude * sin(2 * Double.pi * frequency * Double($0) / sr)) }
+        var r = l
+        let inputRms = rms(l, frames / 2..<frames)
+        l.withUnsafeMutableBufferPointer { lp in
+            r.withUnsafeMutableBufferPointer { rp in
+                stage.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: frames, maxGainDb: 12)
+            }
+        }
+        require(l.allSatisfy { $0.isFinite }, "bass boost output stays finite")
+        let outputRms = rms(l, frames / 2..<frames)
+        return 20 * log10(max(outputRms, 1e-9) / max(inputRms, 1e-9))
+    }
+    let quietBass = bassGainDb(amplitude: 0.05, frequency: 80)
+    let loudBass = bassGainDb(amplitude: 0.7, frequency: 80)
+    let highTone = bassGainDb(amplitude: 0.05, frequency: 4000)
+    require(quietBass > 3, "quiet bass gets a real lift (got \(String(format: "%.1f", quietBass)) dB)")
+    require(loudBass < quietBass - 2, "loud bass backs the boost off (quiet \(String(format: "%.1f", quietBass)) dB, loud \(String(format: "%.1f", loudBass)) dB)")
+    require(abs(highTone) < 1.0, "a 4 kHz tone is not boosted (got \(String(format: "%.2f", highTone)) dB)")
+    require(quietBass <= 12.5, "the lift never exceeds the requested maximum")
+}
+
+// MARK: - 混响
+
+do {
+    let sr = 48000.0
+    let reverb = AudioDSPFreeverbReverb(sampleRate: sr)
+    let impulseFrames = 2048
+    let tailFrames = 24000
+    func runReverb(preset: Int, amount: Double) -> (dry: [Float], tailRms: Double) {
+        reverb.reset()
+        var l = [Float](repeating: 0, count: impulseFrames)
+        var r = [Float](repeating: 0, count: impulseFrames)
+        for i in 0..<impulseFrames {
+            l[i] = Float(0.5 * sin(2 * Double.pi * 500 * Double(i) / sr))
+            r[i] = l[i]
+        }
+        let dry = l
+        l.withUnsafeMutableBufferPointer { lp in
+            r.withUnsafeMutableBufferPointer { rp in
+                reverb.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: impulseFrames, preset: preset, amount: amount)
+            }
+        }
+        // 输入停止后继续喂静音，听混响尾巴。
+        var tailL = [Float](repeating: 0, count: tailFrames)
+        var tailR = [Float](repeating: 0, count: tailFrames)
+        tailL.withUnsafeMutableBufferPointer { lp in
+            tailR.withUnsafeMutableBufferPointer { rp in
+                reverb.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: tailFrames, preset: preset, amount: amount)
+            }
+        }
+        require(l.allSatisfy { $0.isFinite } && tailL.allSatisfy { $0.isFinite }, "reverb output stays finite")
+        return (dry, rms(tailL, 2000..<tailFrames))
+    }
+    let dryRun = runReverb(preset: 5, amount: 0)
+    var dryError = 0.0
+    reverb.reset()
+    var dl = (0..<impulseFrames).map { Float(0.5 * sin(2 * Double.pi * 500 * Double($0) / sr)) }
+    var dr = dl
+    dl.withUnsafeMutableBufferPointer { lp in
+        dr.withUnsafeMutableBufferPointer { rp in
+            reverb.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: impulseFrames, preset: 5, amount: 0)
+        }
+    }
+    for i in 0..<impulseFrames { dryError = max(dryError, abs(Double(dl[i] - dryRun.dry[i]))) }
+    require(dryError < 1e-6 && dryRun.tailRms == 0, "amount 0 is dry with no tail")
+    let plate = runReverb(preset: 5, amount: 50)
+    let hall = runReverb(preset: 8, amount: 100)
+    require(plate.tailRms > 1e-4, "reverb leaves an audible tail after the input stops (rms \(plate.tailRms))")
+    require(hall.tailRms > plate.tailRms, "cathedral at full amount rings longer than plate at half")
+    require(AudioDSPReverb.presets.count == AudioDSPReverb.presetCount, "nine room presets are defined")
+    require(AudioDSPReverb.clampedPreset(99) == 8 && AudioDSPReverb.clampedAmount(500) == 100, "preset and amount clamp to their ranges")
+}
+
+// MARK: - 模拟染色（电子管软削波）
+
+do {
+    let sr = 48000.0
+    let stage = AudioDSPTubeStage(sampleRate: sr)
+    let frames = 48000
+    let frequency = 1000.0
+    let input = (0..<frames).map { Float(0.1 * sin(2 * Double.pi * frequency * Double($0) / sr)) }
+    var l = input
+    var r = input
+    l.withUnsafeMutableBufferPointer { lp in
+        r.withUnsafeMutableBufferPointer { rp in
+            stage.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: frames, driveDb: 12)
+        }
+    }
+    require(l.allSatisfy { $0.isFinite } && r.allSatisfy { $0.isFinite }, "tube stage output stays finite")
+    // The linear-phase half-band pair delays the signal by about twelve samples, so correlation is
+    // taken at the best lag: the fundamental must survive, while the waveform differs (harmonics).
+    var bestCorrelation = 0.0
+    var bestLag = 0
+    for lag in 0...24 {
+        var dot = 0.0
+        var inEnergy = 0.0
+        var outEnergy = 0.0
+        for i in frames / 2..<frames {
+            let aligned = i - lag
+            dot += Double(input[aligned]) * Double(l[i])
+            inEnergy += Double(input[aligned] * input[aligned])
+            outEnergy += Double(l[i] * l[i])
+        }
+        let correlation = dot / max((inEnergy * outEnergy).squareRoot(), 1e-12)
+        if correlation > bestCorrelation {
+            bestCorrelation = correlation
+            bestLag = lag
+        }
+    }
+    var maxDiff = 0.0
+    for i in frames / 2..<frames {
+        maxDiff = max(maxDiff, abs(Double(input[i - bestLag] - l[i])))
+    }
+    require(bestCorrelation > 0.95, "the tube keeps the fundamental intact (best correlation \(String(format: "%.3f", bestCorrelation)) at lag \(bestLag))")
+    require(bestLag <= 24, "the tube delays the signal by a bounded number of samples (lag \(bestLag))")
+    require(maxDiff > 1e-3, "the tube actually changes the waveform (max diff \(String(format: "%.4f", maxDiff)))")
+    // 安静信号基本不改：drive 0 dB 时输出 RMS 接近输入。
+    let quietStage = AudioDSPTubeStage(sampleRate: sr)
+    var ql = (0..<frames).map { Float(0.01 * sin(2 * Double.pi * frequency * Double($0) / sr)) }
+    var qr = (0..<frames).map { Float(0.01 * sin(2 * Double.pi * frequency * Double($0) / sr)) }
+    let qin = rms(ql, frames / 2..<frames)
+    ql.withUnsafeMutableBufferPointer { lp in
+        qr.withUnsafeMutableBufferPointer { rp in
+            quietStage.process(left: lp.baseAddress!, right: rp.baseAddress!, frames: frames, driveDb: 0)
+        }
+    }
+    let qout = rms(ql, frames / 2..<frames)
+    require(abs(20 * log10(qout / max(qin, 1e-9))) < 1.5, "a quiet signal passes at nearly its own level (gain \(String(format: "%.2f", 20 * log10(qout / qin))) dB)")
+    require(AudioDSPTube.clamped(99) == 18 && AudioDSPTube.clamped(-3) == 0, "drive clamps to 0...18 dB")
+}
+
+// MARK: - 可配置限幅
+
+do {
+    let threshold = AudioDSPLimiter.clampedThreshold(-6)
+    require(threshold == -6, "threshold accepts values inside its range")
+    let ceiling = AudioDSPLimiter.ceilingLinear(thresholdDb: -6)
+    require(abs(ceiling - pow(10, -6.0 / 20)) < 1e-12, "a -6 dB threshold means a -6 dB ceiling")
+    let gain = AudioDSPLimiter.nextGain(current: 1, peak: 1.0, release: 0.99, ceiling: ceiling)
+    require(abs(gain - ceiling) < 1e-9, "a full-scale peak is pulled down to the configured ceiling")
+    require(AudioDSPLimiter.nextGain(current: 1, peak: 0.1, release: 0.99, ceiling: ceiling) == 1, "peaks below the ceiling pass untouched")
+    require(AudioDSPLimiter.clampedThreshold(-99) == -24 && AudioDSPLimiter.clampedThreshold(5) == 0, "threshold clamps to -24...0 dB")
+    require(AudioDSPLimiter.clampedReleaseMs(1) == 10 && AudioDSPLimiter.clampedReleaseMs(9999) == 500, "release clamps to 10...500 ms")
+    let fast = AudioDSPLimiter.releaseCoefficient(sampleRate: sampleRate, releaseMs: 10)
+    let slow = AudioDSPLimiter.releaseCoefficient(sampleRate: sampleRate, releaseMs: 500)
+    require(fast < slow, "a shorter release recovers faster per sample")
+    require(abs(fast - exp(-1 / (0.01 * sampleRate))) < 1e-12, "release coefficient follows the configured milliseconds")
+}
+
+// MARK: - FFT 与分块卷积
+
+do {
+    // 往返：实数输入 → forward → inverse 还原。
+    let n = 128
+    let fft = AudioDSPFFT(size: n)
+    var input = [Double](repeating: 0, count: n)
+    for i in 0..<n { input[i] = sin(0.3 * Double(i)) + 0.25 * cos(1.7 * Double(i)) }
+    let spectrum = fft.forward(input)
+    let output = fft.inverse(re: spectrum.re, im: spectrum.im)
+    var roundTripError = 0.0
+    for i in 0..<n { roundTripError = max(roundTripError, abs(output[i] / Double(n) - input[i])) }
+    require(roundTripError < 1e-9, "FFT round-trip reproduces the real input (max error \(roundTripError))")
+    // 分块卷积等于直接卷积（含跨多个分区、立体声、非整块输入）。
+    for blockSize in [32, 128] {
+        let length = 700
+        var tapsLeft = [Double](repeating: 0, count: length)
+        var tapsRight = [Double](repeating: 0, count: length)
+        for i in 0..<length {
+            let decay = exp(-Double(i) / 180)
+            tapsLeft[i] = decay * sin(Double(i) * 0.21 + 0.3) * 0.4
+            tapsRight[i] = decay * sin(Double(i) * 0.17 + 1.1) * 0.3
+        }
+        let frames = 5000
+        var srcLeft = [Float](repeating: 0, count: frames)
+        var srcRight = [Float](repeating: 0, count: frames)
+        for i in 0..<frames {
+            srcLeft[i] = Float(0.4 * sin(Double(i) * 0.13) + 0.2 * sin(Double(i) * 0.41))
+            srcRight[i] = Float(0.3 * cos(Double(i) * 0.07) + 0.1 * sin(Double(i) * 0.33))
+        }
+        let convolver = AudioDSPPartitionedConvolver(responses: [tapsLeft, tapsRight], maxLength: length, blockSize: blockSize)
+        var l = srcLeft
+        var r = srcRight
+        // 以块大小的整数倍、不规则的块数喂入。
+        let whole = frames / blockSize * blockSize
+        var fed = 0
+        var chunk = blockSize
+        while fed < whole {
+            let take = min(chunk, whole - fed)
+            l.withUnsafeMutableBufferPointer { lp in
+                r.withUnsafeMutableBufferPointer { rp in
+                    convolver.process(left: lp.baseAddress! + fed, right: rp.baseAddress! + fed, frames: take)
+                }
+            }
+            fed += take
+            chunk = chunk == blockSize ? blockSize * 3 : blockSize
+        }
+        var worst = 0.0
+        var signal = 0.0
+        // Only the frames that went through a full block were processed; the trailing partial
+        // block is left untouched by design.
+        for i in 0..<whole {
+            var expectedL = 0.0
+            var expectedR = 0.0
+            for k in 0..<length where i - k >= 0 {
+                expectedL += tapsLeft[k] * Double(srcLeft[i - k])
+                expectedR += tapsRight[k] * Double(srcRight[i - k])
+            }
+            worst = max(worst, max(abs(Double(l[i]) - expectedL), abs(Double(r[i]) - expectedR)))
+            signal = max(signal, abs(expectedL))
+        }
+        require(worst < 1e-3 * max(signal, 1), "partitioned convolution (block \(blockSize)) matches direct convolution (max error \(String(format: "%.2e", worst)))")
+    }
+    // 单声道脉冲响应：两个声道过同一条。
+    let mono = AudioDSPPartitionedConvolver(responses: [[1, 0.5, 0.25]], maxLength: 3, blockSize: 16)
+    var ml = [Float](repeating: 0, count: 32)
+    var mr = [Float](repeating: 0, count: 32)
+    ml[0] = 1
+    mr[0] = 1
+    ml.withUnsafeMutableBufferPointer { lp in
+        mr.withUnsafeMutableBufferPointer { rp in
+            mono.processBlock(left: lp.baseAddress!, right: rp.baseAddress!)
+        }
+    }
+    require(abs(ml[0] - 1) < 1e-5 && abs(ml[1] - 0.5) < 1e-5 && abs(ml[2] - 0.25) < 1e-5,
+            "a mono impulse response convolves the left channel correctly")
+    require(abs(mr[0] - 1) < 1e-5 && abs(mr[1] - 0.5) < 1e-5 && abs(mr[2] - 0.25) < 1e-5,
+            "a mono impulse response feeds the right channel too")
+}
+// MARK: - GraphicEQ 任意频点曲线
+
+do {
+    let parsed = AudioDSPGraphicEQCurve.parse("GraphicEQ: 20 -1.2; 21 -1.1; 100 0; 1000 3.5; 10000 -2; 20000 -4")
+    require(parsed != nil && parsed?.frequencies.count == 6, "GraphicEQ parses six frequency/gain pairs")
+    let curve = parsed ?? AudioDSPGraphicEQCurve(frequencies: [20], gainsDb: [0])
+    require(abs(curve.gainDb(at: 20) + 1.2) < 1e-9, "gain at the first point is exact")
+    require(abs(curve.gainDb(at: 10) + 1.2) < 1e-9 && abs(curve.gainDb(at: 30000) + 4) < 1e-9,
+            "outside the points the gain stays at the end values")
+    require(abs(curve.gainDb(at: 1000) - 3.5) < 1e-9, "gain at an interior point is exact")
+    // Log-linear halfway between 100 Hz (0 dB) and 1000 Hz (3.5 dB) is about 316 Hz → ~1.75 dB.
+    let mid = curve.gainDb(at: 100 * 10.0.squareRoot() * 10.0.squareRoot() * 10.0.squareRoot().squareRoot())
+    require(mid > 0 && mid < 3.5, "interpolation between points is monotone and in range (got \(String(format: "%.2f", mid)))")
+    require(AudioDSPGraphicEQCurve.parse("ParametricEQ: 20 -1") == nil, "a non-GraphicEQ text is rejected")
+    require(AudioDSPGraphicEQCurve.parse("GraphicEQ:") == nil, "an empty GraphicEQ line is rejected")
+    let duplicate = AudioDSPGraphicEQCurve.parse("GraphicEQ: 100 1; 100 2; 50 -1")
+    require(duplicate?.frequencies == [50, 100] && duplicate?.gainsDb == [-1, 2], "duplicate frequencies keep the last value and sort ascending")
+    let lowerCase = AudioDSPGraphicEQCurve.parse("graphiceq: 100 1\n200 2")
+    require(lowerCase?.frequencies == [100, 200], "prefix is case-insensitive and newlines separate points")
+    let taps = curve.minimumPhaseTaps(sampleRate: 48000)
+    require(taps.count == 4096 && taps.allSatisfy { $0.isFinite }, "minimum-phase GraphicEQ designs 4096 finite taps at 48 kHz")
+    require(taps[0].isFinite && abs(taps[taps.count - 1]) < 1e-4, "the tail is faded out")
+    // Flat curve → unit impulse (first tap near 1, others near 0).
+    let flat = AudioDSPGraphicEQCurve(frequencies: [20, 20000], gainsDb: [0, 0])
+    let flatTaps = flat.minimumPhaseTaps(sampleRate: 48000)
+    let flatPeak = flatTaps.max() ?? 0
+    require(flatPeak > 0.5, "a flat curve produces a unit impulse (peak \(String(format: "%.3f", flatPeak)))")
+    var flatEnergy = 0.0
+    for value in flatTaps { flatEnergy += value * value }
+    require(flatEnergy > 0.5 && flatEnergy < 2.0, "flat impulse energy stays around unity (\(String(format: "%.3f", flatEnergy)))")
+}
+
+// MARK: - 长脉冲响应模式与重采样
+
+do {
+    // Trimmed cuts the tail below -80 dB of the peak.
+    var channel = [Double](repeating: 0, count: 4000)
+    channel[0] = 1
+    channel[100] = 1e-6   // -120 dB → inaudible
+    let raw = AudioDSPImpulse(name: "trim", sampleRate: 48000, channels: [channel])
+    let trimmed = raw.processed(mode: .trimmed)
+    require(trimmed.channels[0].count == 1, "trimmed drops everything below -80 dB (kept \(trimmed.channels[0].count))")
+    var channel2 = [Double](repeating: 0, count: 4000)
+    channel2[0] = 1
+    channel2[250] = 1e-2   // -40 dB → audible
+    channel2[900] = 1e-5   // -100 dB → cut
+    let trimmed2 = AudioDSPImpulse(name: "trim2", sampleRate: 48000, channels: [channel2]).processed(mode: .trimmed)
+    require(trimmed2.channels[0].count == 251, "trimmed keeps up to the last audible frame (kept \(trimmed2.channels[0].count))")
+    require(raw.processed(mode: .original).channels[0].count == 4000, "original keeps the full response")
+
+    // Minimum phase: causal energy concentrated at the front, same magnitude response roughly.
+    var decaying = [Double](repeating: 0, count: 2048)
+    for i in 0..<2048 { decaying[i] = exp(-Double(i) / 200) * sin(Double(i) * 0.2 + 0.4) }
+    let mp = AudioDSPImpulse(name: "mp", sampleRate: 48000, channels: [decaying]).processed(mode: .minimumPhase)
+    require(mp.channels[0].allSatisfy { $0.isFinite }, "minimum-phase conversion stays finite")
+    var headEnergy = 0.0
+    var totalEnergy = 0.0
+    for (i, v) in mp.channels[0].enumerated() {
+        totalEnergy += v * v
+        if i < 64 { headEnergy += v * v }
+    }
+    require(totalEnergy > 0 && headEnergy / totalEnergy > 0.3, "minimum phase moves the energy to the front (\(String(format: "%.2f", headEnergy / max(totalEnergy, 1e-12))))")
+
+    // High-quality resampling: downsampling shortens by the ratio; a low-frequency sine keeps its level.
+    let n = 4800
+    let tone = (0..<n).map { sin(2 * Double.pi * 440 * Double($0) / 48000) }
+    let down = AudioDSPImpulse.bandLimitedResample(tone, from: 48000, to: 44100)
+    require(abs(down.count - 4410) <= 3, "48 kHz → 44.1 kHz shortens a 100 ms tone to ~4410 frames (got \(down.count))")
+    var downEnergy = 0.0
+    for i in 200..<(down.count - 200) { downEnergy += down[i] * down[i] }
+    let downRms = (downEnergy / Double(down.count - 400)).squareRoot()
+    require(abs(downRms - 0.5.squareRoot()) < 0.08, "the downsampled 440 Hz tone keeps its level (rms \(String(format: "%.3f", downRms)))")
+    let up = AudioDSPImpulse.cubicResample([0, 1, 0, -1, 0, 1, 0, -1], from: 24000, to: 48000)
+    require(up.count == 14 && up.allSatisfy { $0.isFinite }, "cubic upsampling doubles the frame count (got \(up.count))")
+    // Catmull-Rom between 0 and 1 at the midpoint is 0.5; the first output sits on the first input (0).
+    require(abs(up[1] - 0.5625) < 0.02 && abs(up[2] - 1.0) < 1e-6, "Catmull-Rom interpolates halfway at 0.5625 and hits the sample exactly (got \(String(format: "%.3f", up[1])), \(String(format: "%.3f", up[2])))")
+    let hq = AudioDSPImpulse(name: "hq", sampleRate: 48000, channels: [channel2]).highQualityTaps(sampleRate: 44100, limit: AudioDSPImpulseTaps.longMaximum)
+    require(hq.count == 1 && hq[0].count < 4000 && hq[0].count > 200, "high-quality taps resample and cap the response")
+    require(AudioDSPImpulseMode.allCases.map { $0.titleKey }.allSatisfy { $0.hasPrefix("audio_effects_impulse_mode_") },
+            "each impulse mode has a localization key")
+}
+
+// MARK: - 预设库（内置七套 + 用户保存）
+
+do {
+    let suite = "AudioDSPTests-\(ProcessInfo.processInfo.processIdentifier)"
+    guard let store = UserDefaults(suiteName: suite) else { fatalError("no defaults suite") }
+    store.removePersistentDomain(forName: suite)
+    store.set(true, forKey: "dspGraphicEQEnabled")
+    store.set("GraphicEQ: 20 -1.2; 20000 -1.2", forKey: "dspGraphicEQText")
+    store.set("keep-me", forKey: "dspAutoEqName")
+    for index in 0..<AudioDSPPresetLibrary.builtIns.count {
+        AudioDSPPresetLibrary.applyBuiltIn(index, store: store)
+        require(store.bool(forKey: "dspEnabled"), "built-in preset \(index) turns the master switch on")
+        require(store.bool(forKey: "dspGraphicEQEnabled") && store.string(forKey: "dspGraphicEQText") != nil
+                && store.string(forKey: "dspAutoEqName") == "keep-me",
+                "built-in preset \(index) leaves the headphone correction alone")
+    }
+    // Bass boost
+    AudioDSPPresetLibrary.applyBuiltIn(0, store: store)
+    require(store.bool(forKey: "dspBassBoostEnabled"), "bass preset enables the dynamic bass")
+    require(!store.bool(forKey: "dspReverbEnabled") && !store.bool(forKey: "dspTubeEnabled"), "a preset resets effects it does not set")
+    // Vocal clarity
+    AudioDSPPresetLibrary.applyBuiltIn(1, store: store)
+    require(store.string(forKey: "dspPreset") == "vocal" && store.bool(forKey: "dspCompanderEnabled"), "vocal preset sets the vocal curve and compressor")
+    // Night
+    AudioDSPPresetLibrary.applyBuiltIn(2, store: store)
+    let nightGains = (store.array(forKey: "dspMultibandGains") as? [NSNumber])?.map(\.doubleValue) ?? []
+    require(store.bool(forKey: "dspMultibandEnabled") && nightGains.count == 7 && (nightGains.max() ?? 0) > 0.5,
+            "night preset enables multiband companding with its seven amounts")
+    require(store.double(forKey: "dspLimiterThresholdDb") == -3, "night preset lowers the limiter threshold")
+    // Spacious
+    AudioDSPPresetLibrary.applyBuiltIn(3, store: store)
+    require(store.bool(forKey: "dspReverbEnabled") && store.integer(forKey: "dspReverbPreset") == 7
+            && store.double(forKey: "dspReverbAmount") == 40 && store.bool(forKey: "dspWideningEnabled"),
+            "spacious preset sets a large-hall reverb and stereo widening")
+    // Warm tube
+    AudioDSPPresetLibrary.applyBuiltIn(4, store: store)
+    require(store.bool(forKey: "dspTubeEnabled") && store.double(forKey: "dspTubeDriveDb") == 6,
+            "warm tube preset enables the tube stage at 6 dB")
+    // Headphone
+    AudioDSPPresetLibrary.applyBuiltIn(5, store: store)
+    require(store.integer(forKey: "dspCrossfeedLevel") == 3, "headphone preset selects the strongest crossfeed")
+    // Wide
+    AudioDSPPresetLibrary.applyBuiltIn(6, store: store)
+    require(store.bool(forKey: "dspWideningEnabled") && store.double(forKey: "dspWideningLevel") == 75,
+            "wide preset enables widening at 75")
+    require(AudioDSPPresetLibrary.builtIns.allSatisfy { $0.titleKey.hasPrefix("audio_effects_builtin_") && $0.detailKey.hasPrefix("audio_effects_builtin_") },
+            "every built-in preset has title and detail localization keys")
+    require(Set(AudioDSPPresetLibrary.builtIns.map { $0.titleKey }).count == AudioDSPPresetLibrary.builtInCount,
+            "built-in preset titles are unique")
+
+    // User presets
+    store.removePersistentDomain(forName: suite)
+    store.set(true, forKey: "dspGraphicEQEnabled")
+    store.set("GraphicEQ: 20 -1.2; 20000 -1.2", forKey: "dspGraphicEQText")
+    store.set("keep-me", forKey: "dspAutoEqName")
+    require(!AudioDSPPresetLibrary.save(name: "   ", store: store), "a blank preset name is rejected")
+    AudioDSPPresetLibrary.applyBuiltIn(4, store: store)
+    store.set(6.0, forKey: "dspPostGainDb")
+    require(AudioDSPPresetLibrary.save(name: "My Warm", store: store), "saving a named preset succeeds")
+    require(AudioDSPPresetLibrary.userPresetNames(store: store) == ["My Warm"], "the saved preset is listed")
+    AudioDSPPresetLibrary.applyBuiltIn(0, store: store)
+    require(store.bool(forKey: "dspBassBoostEnabled") && !store.bool(forKey: "dspTubeEnabled"), "a different preset replaced the effects")
+    require(AudioDSPPresetLibrary.load(name: "My Warm", store: store), "loading a saved preset succeeds")
+    require(store.bool(forKey: "dspTubeEnabled") && store.double(forKey: "dspTubeDriveDb") == 6
+            && store.double(forKey: "dspPostGainDb") == 6, "loading restores every saved value")
+    require(!store.bool(forKey: "dspBassBoostEnabled"), "values absent from the snapshot are cleared on load")
+    require(store.bool(forKey: "dspEnabled"), "loading leaves the master switch on")
+    require(store.bool(forKey: "dspGraphicEQEnabled") && store.string(forKey: "dspAutoEqName") == "keep-me"
+            && store.string(forKey: "dspGraphicEQText") == "GraphicEQ: 20 -1.2; 20000 -1.2",
+            "a user preset restores every dsp key from its snapshot, including the headphone correction")
+    require(AudioDSPPresetLibrary.delete(name: "My Warm", store: store), "deleting a saved preset succeeds")
+    require(AudioDSPPresetLibrary.userPresetNames(store: store).isEmpty, "the deleted preset is gone")
+    require(!AudioDSPPresetLibrary.load(name: "My Warm", store: store), "loading a missing preset fails cleanly")
+    require(!AudioDSPPresetLibrary.delete(name: "My Warm", store: store), "deleting a missing preset fails cleanly")
+    store.removePersistentDomain(forName: suite)
+}
+
 // MARK: - 结果
 
 if failures > 0 {

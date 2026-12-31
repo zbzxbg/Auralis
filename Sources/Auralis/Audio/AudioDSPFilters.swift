@@ -230,7 +230,7 @@ extension BiquadCoefficients {
 
     /// 按 a0 归一化。除零 / 非有限一律退回直通 —— 实时线程上宁可不出声的"原声"，
     /// 也不要让 NaN 进滤波器状态（那会一直卡在 NaN 上）。
-    private static func normalized(b0: Double,
+    static func normalized(b0: Double,
                                    b1: Double,
                                    b2: Double,
                                    a0: Double,
@@ -755,6 +755,165 @@ enum AudioDSPGraphicEQ {
     }
 }
 
+// MARK: - GraphicEQ 曲线（AutoEq 的任意频点文本）
+
+/// AutoEq 的 GraphicEQ 文本（`GraphicEQ: 20 -1.2; 21 -1.1; …`）。曲线在相邻频点之间按对数
+/// 频率轴线性插值，两端外保持端点值。设计成最小相位 FIR 后直接用于长卷积（见
+/// `AudioDSPPartitionedConvolver`），因此任意点数都支持，不像内置十五段那样只能调固定频点。
+struct AudioDSPGraphicEQCurve: Equatable {
+    let frequencies: [Double]
+    let gainsDb: [Double]
+
+    /// 解析文本。大小写不敏感地要求 `GraphicEQ:` 前缀；数字对之间用 `;`、空格或换行分隔均可。
+    /// 同一频点出现多次时保留最后一个值；频点下限 1 Hz、增益钳在 −60…+30 dB。
+    static func parse(_ text: String) -> AudioDSPGraphicEQCurve? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let colon = trimmed.firstIndex(of: ":") else { return nil }
+        let head = trimmed[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+        guard head == "graphiceq" else { return nil }
+        let body = trimmed[trimmed.index(after: colon)...]
+        // 以分号或换行分段，每段读出频率与增益两个数；其余分隔符当空白处理。
+        var points: [(frequency: Double, gain: Double, order: Int)] = []
+        let chunks = body.split(whereSeparator: { $0 == ";" || $0 == "\n" || $0 == "\r" })
+        var order = 0
+        for chunk in chunks {
+            let numbers = numbers(in: String(chunk))
+            guard numbers.count >= 2 else { continue }
+            let frequency = numbers[0]
+            let gain = numbers[1]
+            guard frequency.isFinite, gain.isFinite, frequency >= 0 else { continue }
+            points.append((max(frequency, 1), min(max(gain, -60), 30), order))
+            order += 1
+        }
+        guard !points.isEmpty else { return nil }
+        // 稳定排序：按频率升序，相同频率按出现顺序，后者覆盖前者。
+        points.sort { $0.frequency != $1.frequency ? $0.frequency < $1.frequency : $0.order < $1.order }
+        var frequencies: [Double] = []
+        var gains: [Double] = []
+        for point in points {
+            if let last = frequencies.last, last == point.frequency {
+                gains[gains.count - 1] = point.gain
+            } else {
+                frequencies.append(point.frequency)
+                gains.append(point.gain)
+            }
+        }
+        guard !frequencies.isEmpty else { return nil }
+        return AudioDSPGraphicEQCurve(frequencies: frequencies, gainsDb: gains)
+    }
+
+    /// 文本里所有可读的数（含正负号、小数点、指数），不是数字的字符跳过。
+    private static func numbers(in text: String) -> [Double] {
+        var result: [Double] = []
+        var current = ""
+        func flush() {
+            if let value = Double(current) { result.append(value) }
+            current = ""
+        }
+        for ch in text {
+            if ch.isNumber || ch == "." || ch == "-" || ch == "+" {
+                current.append(ch)
+            } else if !current.isEmpty {
+                flush()
+            }
+        }
+        if !current.isEmpty { flush() }
+        return result
+    }
+
+    /// 某个频点的增益（dB）：频点之间按 log(f) 线性插值，两端外取端点值。
+    func gainDb(at frequency: Double) -> Double {
+        guard !frequencies.isEmpty, frequency.isFinite, frequency > 0 else { return 0 }
+        if frequency <= frequencies[0] { return gainsDb[0] }
+        if frequency >= frequencies[frequencies.count - 1] { return gainsDb[gainsDb.count - 1] }
+        var low = 0
+        var high = frequencies.count - 1
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if frequencies[middle] <= frequency { low = middle } else { high = middle }
+        }
+        let span = log(frequencies[high] / frequencies[low])
+        guard span > 0 else { return gainsDb[low] }
+        let t = log(frequency / frequencies[low]) / span
+        return gainsDb[low] + t * (gainsDb[high] - gainsDb[low])
+    }
+
+    /// 把曲线设计成最小相位 FIR：`2 · length` 点频谱，幅度 10^(dB/20)，经倒谱取最小相位，
+    /// 末尾八分之一淡出后截成 `length` 个抽头。`length` 至少覆盖采样率的 85 ms，保证最低频段
+    /// 的点也能分辨；非 2 的幂会向上取整。需要调用方在非实时线程上执行（分配与 FFT）。
+    func minimumPhaseTaps(sampleRate: Double) -> [Double] {
+        guard sampleRate > 0, !frequencies.isEmpty else { return [1] }
+        var length = 4096
+        while Double(length) < sampleRate * 0.08 { length *= 2 }
+        let n = length * 2
+        let half = n / 2
+        var magnitude = [Double](repeating: 0, count: half + 1)
+        for k in 0...half {
+            let f = k == 0 ? frequencies[0] : Double(k) * sampleRate / Double(n)
+            magnitude[k] = pow(10, gainDb(at: f) / 20)
+        }
+        var taps = AudioDSPMinimumPhaseResponse.impulse(magnitude: magnitude, taps: length)
+        let fade = length / 8
+        if fade > 0 {
+            for i in 0..<fade {
+                taps[length - fade + i] *= 0.5 + 0.5 * cos(Double.pi * Double(i + 1) / Double(fade))
+            }
+        }
+        return taps
+    }
+}
+
+/// 由幅度谱求最小相位冲激响应（实倒谱法）。放在单独枚举里是因为 `AudioDSPEffects.swift` 的
+/// 电子管半带滤波器也用它；纯 Foundation 数学，测试与真机同一份实现。用 radix-2 FFT 做倒谱，
+/// 8192 点几毫秒完成，不会在控制线程上卡住。
+enum AudioDSPMinimumPhaseResponse {
+    /// `magnitude[k]` 是 `2 · (magnitude.count − 1)` 点实数 FFT 的线性幅度。返回 `taps` 个抽头。
+    static func impulse(magnitude: [Double], taps: Int) -> [Double] {
+        let half = magnitude.count - 1
+        guard half > 0, taps > 0 else { return [] }
+        var n = 1
+        while n < max(2 * half, 2) { n <<= 1 }
+        let bins = n / 2
+        // Log magnitude, mirrored to a full Hermitian spectrum in packed form.
+        var logRe = [Double](repeating: 0, count: bins)
+        var logIm = [Double](repeating: 0, count: bins)
+        func logMag(_ k: Int) -> Double {
+            let index = k <= half ? k : max(0, n - k)
+            let value = index < magnitude.count ? magnitude[index] : magnitude[half]
+            return log(max(value, 1e-12))
+        }
+        logRe[0] = logMag(0)
+        logIm[0] = logMag(bins)
+        for k in 1..<bins { logRe[k] = logMag(k); logIm[k] = 0 }
+        let fft = AudioDSPFFT(size: n)
+        let cepstrumFull = fft.inverse(re: logRe, im: logIm)
+        let inverseScale = 1.0 / Double(n)
+        // Real cepstrum, then fold onto its causal half: endpoints kept, interior doubled.
+        var causal = [Double](repeating: 0, count: n)
+        causal[0] = cepstrumFull[0] * inverseScale
+        causal[bins] = cepstrumFull[bins] * inverseScale
+        for i in 1..<bins { causal[i] = 2 * cepstrumFull[i] * inverseScale }
+        // Complex log spectrum of the causal cepstrum.
+        let logSpectrum = fft.forward(causal)
+        // Minimum-phase spectrum H = exp(logSpectrum); its real part is the log magnitude.
+        var hRe = [Double](repeating: 0, count: bins)
+        var hIm = [Double](repeating: 0, count: bins)
+        let h0 = exp(logSpectrum.re[0])
+        hRe[0] = h0
+        hIm[0] = exp(logSpectrum.im[0])
+        for k in 1..<bins {
+            let magnitudeHere = exp(logSpectrum.re[k])
+            let phase = logSpectrum.im[k]
+            hRe[k] = magnitudeHere * cos(phase)
+            hIm[k] = magnitudeHere * sin(phase)
+        }
+        let time = fft.inverse(re: hRe, im: hIm)
+        var output = [Double](repeating: 0, count: taps)
+        for i in 0..<min(taps, n) { output[i] = time[i] * inverseScale }
+        return output
+    }
+}
+
 // MARK: - 左右平衡
 
 /// 左右平衡：0 = 居中，−1 = 只剩左声道，+1 = 只剩右声道。
@@ -785,10 +944,28 @@ enum AudioDSPLimiter {
 
     static let releaseSeconds: Double = 0.15
 
+    static let thresholdRange: ClosedRange<Double> = -24...0
+    static let releaseRange: ClosedRange<Double> = 10...500
+    static let defaultThresholdDb: Double = -0.3
+    static let defaultReleaseMs: Double = 100
+
+    static func clampedThreshold(_ db: Double) -> Double {
+        db.isFinite ? min(max(db, thresholdRange.lowerBound), thresholdRange.upperBound) : defaultThresholdDb
+    }
+
+    static func clampedReleaseMs(_ ms: Double) -> Double {
+        ms.isFinite ? min(max(ms, releaseRange.lowerBound), releaseRange.upperBound) : defaultReleaseMs
+    }
+
+    static func ceilingLinear(thresholdDb: Double) -> Double {
+        pow(10, clampedThreshold(thresholdDb) / 20)
+    }
+
     /// 每样本的释放系数：`gain = 1 + (gain − 1) × release`；采样率未知时给一个 44.1 kHz 附近的保守值。
-    static func releaseCoefficient(sampleRate: Double) -> Double {
+    static func releaseCoefficient(sampleRate: Double, releaseMs: Double = defaultReleaseMs) -> Double {
         guard sampleRate > 0 else { return 0.99987 }
-        return exp(-1 / (releaseSeconds * sampleRate))
+        let seconds = clampedReleaseMs(releaseMs) / 1000
+        return exp(-1 / (seconds * sampleRate))
     }
 
     /// 下一帧的增益。`peak` 是这一帧左右两个声道绝对值的较大者。
@@ -798,10 +975,14 @@ enum AudioDSPLimiter {
     /// 那一帧：过零点也走释放，否则每个波形过零都把增益弹回 1，等于给自己加了一层调制。
     /// 返回值恒在 0…1。
     static func nextGain(current: Double, peak: Double, release: Double) -> Double {
+        nextGain(current: current, peak: peak, release: release, ceiling: ceilingLinear)
+    }
+
+    static func nextGain(current: Double, peak: Double, release: Double, ceiling: Double) -> Double {
         let held = current.isFinite ? min(max(current, 0), 1) : 1
-        guard peak.isFinite else { return held }
-        if peak > ceilingLinear {
-            return min(held, ceilingLinear / peak)
+        guard peak.isFinite, ceiling.isFinite, ceiling > 0 else { return held }
+        if peak > ceiling {
+            return min(held, ceiling / peak)
         }
         let recovered = 1 + (held - 1) * min(max(release, 0), 1)
         return min(max(recovered, 0), 1)

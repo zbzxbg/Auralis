@@ -34,6 +34,35 @@ private let headGestureLogTag = "HeadGesture"
 
 // MARK: - 对外入口
 
+/// What a nod or a shake can do. Raw values are stored in UserDefaults, so order is stable.
+enum HeadGestureAction: Int, CaseIterable {
+    case nothing = 0
+    case seekBack = 1
+    case seekForward = 2
+    case playPause = 3
+    case next = 4
+    case previous = 5
+    case shuffle = 6
+    case repeatMode = 7
+    case like = 8
+
+    var titleKey: String {
+        let suffix: String
+        switch self {
+        case .nothing: suffix = "nothing"
+        case .seekBack: suffix = "seek_back"
+        case .seekForward: suffix = "seek_forward"
+        case .playPause: suffix = "play_pause"
+        case .next: suffix = "next"
+        case .previous: suffix = "previous"
+        case .shuffle: suffix = "shuffle"
+        case .repeatMode: suffix = "repeat"
+        case .like: suffix = "like"
+        }
+        return "head_gesture_action_" + suffix
+    }
+}
+
 /// 点头 / 摇头切歌。
 ///
 /// 三个入口都在主线程调用；真正的样本判定在 `HeadGestureRunner` 自己的串行队列上。
@@ -202,9 +231,13 @@ private final class HeadGestureRunner: NSObject, CMHeadphoneMotionManagerDelegat
         // 单调时钟，与 `CACurrentMediaTime()` 同一时基；每帧只读一次，不产生对象。
         let now = ProcessInfo.processInfo.systemUptime
         let attitude = motion.attitude
+        // Higher sensitivity lowers the swing a gesture must cross; 100 keeps the base values.
+        let sensitivityScale = Double(UserDefaults.headGestureSensitivity) / 100.0
+        let nodThreshold = nodSwingAmplitude / sensitivityScale
+        let shakeThreshold = shakeSwingAmplitude / sensitivityScale
         // 两个轴各自独立判定：点头只看俯仰，摇头只看偏航。
-        let nodSwing = nod.feed(attitude.pitch, amplitude: nodSwingAmplitude, at: now)
-        let shakeSwing = shake.feed(attitude.yaw, amplitude: shakeSwingAmplitude, at: now)
+        let nodSwing = nod.feed(attitude.pitch, amplitude: nodThreshold, at: now)
+        let shakeSwing = shake.feed(attitude.yaw, amplitude: shakeThreshold, at: now)
 
         // 静默期里照常喂样本（基准要跟着头走），但不允许再触发。
         guard now >= quietUntil else { return }
@@ -213,11 +246,11 @@ private final class HeadGestureRunner: NSObject, CMHeadphoneMotionManagerDelegat
             // 顺序不能反：先清两摆历史、再上静默期锁 —— 反过来会被"清历史"把锁一起清掉。
             resetSwingHistory()
             quietUntil = now + gestureCooldown
-            DispatchQueue.main.async { [weak self] in self?.performNext() }
+            DispatchQueue.main.async { [weak self] in self?.performNod() }
         } else if shakeSwing != 0 {
             resetSwingHistory()
             quietUntil = now + gestureCooldown
-            DispatchQueue.main.async { [weak self] in self?.performPrevious() }
+            DispatchQueue.main.async { [weak self] in self?.performShake() }
         }
     }
 
@@ -240,21 +273,46 @@ private final class HeadGestureRunner: NSObject, CMHeadphoneMotionManagerDelegat
 
     // MARK: 动作（主线程）
 
-    /// 切下一首。**主线程**：`WordByWordPlaybackControl` 探测的是 UIKit 控件与播放器对象。
-    private func performNext() {
+    /// 执行点头映射的动作。**主线程**：`WordByWordPlaybackControl` 探测的是 UIKit 控件与播放器对象。
+    private func performNod() {
+        let action = HeadGestureAction(rawValue: UserDefaults.headGestureNodAction) ?? .next
         if !didLogFirstNod {
             didLogFirstNod = true
-            writeDebugLog("[\(headGestureLogTag)] first nod — next track")
+            writeDebugLog("[\(headGestureLogTag)] first nod — action \(action.rawValue)")
         }
-        WordByWordPlaybackControl.skipToNext()
+        perform(action)
     }
 
-    private func performPrevious() {
+    private func performShake() {
+        let action = HeadGestureAction(rawValue: UserDefaults.headGestureShakeAction) ?? .previous
         if !didLogFirstShake {
             didLogFirstShake = true
-            writeDebugLog("[\(headGestureLogTag)] first shake — previous track")
+            writeDebugLog("[\(headGestureLogTag)] first shake — action \(action.rawValue)")
         }
-        WordByWordPlaybackControl.skipToPrevious()
+        perform(action)
+    }
+
+    private func perform(_ action: HeadGestureAction) {
+        switch action {
+        case .nothing:
+            break
+        case .seekBack:
+            WordByWordPlaybackControl.seek(bySeconds: -15)
+        case .seekForward:
+            WordByWordPlaybackControl.seek(bySeconds: 15)
+        case .playPause:
+            WordByWordPlaybackControl.togglePlayPause()
+        case .next:
+            WordByWordPlaybackControl.skipToNext()
+        case .previous:
+            WordByWordPlaybackControl.skipToPrevious()
+        case .shuffle:
+            WordByWordPlaybackControl.toggleShuffle()
+        case .repeatMode:
+            WordByWordPlaybackControl.toggleRepeat()
+        case .like:
+            WordByWordPlaybackControl.likeCurrentTrack()
+        }
     }
 
     // MARK: 耳机连接 / 断开（CMHeadphoneMotionManagerDelegate）

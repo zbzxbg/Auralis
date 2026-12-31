@@ -59,6 +59,10 @@ struct AuralisExperimentsSettingsView: View {
                 )
 
                 if experimentsOptions.karaokeVocalRemoval {
+                    Toggle(
+                        "karaoke_ignore_resource_warnings".localized,
+                        isOn: $experimentsOptions.karaokeIgnoreResourceWarnings
+                    )
                     karaokeLabRow()
                 }
             }

@@ -26,6 +26,12 @@ import UIKit
 ///
 /// 没有 Core Haptics 的机器（iPad、模拟器）退回 UIKit 的 `impactOccurred`：只有一下，
 /// 没有轰鸣 —— 但也不会因此什么都不震。
+enum MusicHapticsFollows: Int, CaseIterable {
+    case everything = 0
+    case beat = 1
+    case bass = 2
+}
+
 enum MusicHaptics {
 
     private static let logTag = AudioFeatures.logTag
@@ -57,7 +63,8 @@ enum MusicHaptics {
     /// 引擎起不来时的重试间隔；健康启动会把它清零。
     private static let startRetryAfter: CFTimeInterval = 1
 
-    /// 每一记的强度分三档预建 player：档数再多只是多建几个对象，分辨率用户分不出来。
+    /// 每一记按当前响度分三档预建 player，再乘用户选的百分比强度：档数再多只是多建几个对象，
+    /// 分辨率用户分不出来。
     private static let bucketCount = 3
     private static let bucketIntensity: [Float] = [0.40, 0.70, 1.0]
 
@@ -99,18 +106,19 @@ enum MusicHaptics {
 
     // MARK: - 对外
 
-    /// 用户选的强度档 1…3（默认中档 2）。
-    static var strength: Int {
-        min(max(UserDefaults.musicHapticsStrength, 1), 3)
+    /// 用户选的强度百分比 20…200（默认 100 = 原中档的力度）。
+    static var strengthPercent: Int {
+        min(max(UserDefaults.musicHapticsStrengthPercent, 20), 200)
     }
 
-    /// 档位 → 强度。中档就能摸到，高档不刺耳，低档在公交上基本感觉不到。
+    /// 百分比 → Core Haptics 的线性强度。100% 约等于原中档（0.60），200% 时最高档会被
+    /// Core Haptics 自己的 0…1 上限钳住 —— 也就是到顶而不是线性加倍。
     private static var intensity: Float {
-        switch strength {
-        case 1: return 0.35
-        case 3: return 0.90
-        default: return 0.60
-        }
+        Float(strengthPercent) / 100 * 0.60
+    }
+
+    private static var follows: MusicHapticsFollows {
+        MusicHapticsFollows(rawValue: UserDefaults.musicHapticsFollows) ?? .everything
     }
 
     /// 前台且触感开着时由 `AudioReactiveEngine` 起；幂等。
@@ -164,6 +172,7 @@ enum MusicHaptics {
         }
 
         let snapshot = AudioFeatures.snapshot()
+        let mode = follows
         let now = CACurrentMediaTime()
         let fresh = snapshot.callbacks != lastCallbacks
         lastCallbacks = snapshot.callbacks
@@ -191,9 +200,16 @@ enum MusicHaptics {
         }
 
         for onset in freshOnsets(snapshot) {
+            if mode == .bass, onset.band != 0 { continue }
             play(onset, now: now, engine: engine)
         }
-        driveRumble(snapshot.low, now: now, engine: engine)
+        if mode == .beat {
+            if let player = rumblePlayer {
+                stopRumble(player, engine: engine)
+            }
+        } else {
+            driveRumble(snapshot.low, now: now, engine: engine)
+        }
     }
 
     /// 开关关掉之后：把轰鸣收掉，引擎留着（下次打开立刻能用）。
