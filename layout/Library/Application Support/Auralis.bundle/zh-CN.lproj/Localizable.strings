@@ -1004,3 +1004,7 @@ audio_effects_builtin_headphone = "头戴耳机";
 audio_effects_builtin_headphone_detail = "最强一档交叉馈送，并把高频略微压暗。";
 audio_effects_builtin_wide = "加宽声场";
 audio_effects_builtin_wide_detail = "只做立体声加宽，强度 75%。";
+
+// ── Player ⋯ menu · copy Spotify track ID ──
+player_menu_copy_id = "复制歌曲 ID";
+player_menu_copy_id_copied = "已复制 Spotify 歌曲 ID：%@";

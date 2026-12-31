@@ -1022,3 +1022,7 @@ audio_effects_builtin_headphone = "Headphone";
 audio_effects_builtin_headphone_detail = "The strongest crossfeed setting and a slight treble roll-off.";
 audio_effects_builtin_wide = "Wide";
 audio_effects_builtin_wide_detail = "Stereo widening only, at 75%.";
+
+// ── Player ⋯ menu · copy Spotify track ID ──
+player_menu_copy_id = "Copy track ID";
+player_menu_copy_id_copied = "Spotify track ID copied: %@";

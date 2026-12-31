@@ -57,7 +57,9 @@ enum LyricsOffsetMenuRow {
         let offsetContext = currentContext()
         // 「变速变调」不依赖任何歌词上下文，引擎装着就有这一行。
         let showsSpeedRow = SpeedPitch.installed
-        guard sourceContext != nil || offsetContext != nil || showsSpeedRow else {
+        // 「复制歌曲 ID」同样与歌词、音频引擎无关，只要是 Spotify 曲目就有这一行。
+        let copyTrackID = PlayerMenuCopyTrackID.currentTrackID()
+        guard sourceContext != nil || offsetContext != nil || showsSpeedRow || copyTrackID != nil else {
             logOnce("noContext", "player menu: nothing to add (no track, no source, no audio engine)")
             return
         }
@@ -87,6 +89,9 @@ enum LyricsOffsetMenuRow {
             rows.append(SpeedPitchMenuRow.makeRow(width: width))
             SpeedPitchMenuRow.remember(menu)
         }
+        if let copyTrackID {
+            rows.append(PlayerMenuCopyTrackID.makeRow(id: copyTrackID, width: width, menu: menu))
+        }
         let container = UIView(
             frame: CGRect(x: 0, y: 0, width: max(width, 1), height: rowHeight * CGFloat(rows.count))
         )
@@ -106,7 +111,7 @@ enum LyricsOffsetMenuRow {
             "player menu: row(s) attached (\(rows.count)) — \(NSStringFromClass(type(of: table)))"
                 + " \(Int(table.bounds.width))×\(Int(table.bounds.height)),"
                 + " \(sourceContext?.source.description ?? "-"), \(sourceContext?.trackId ?? "-")"
-                + ", speed row \(showsSpeedRow)"
+                + ", speed row \(showsSpeedRow), copy ID row \(copyTrackID != nil)"
         )
     }
 
