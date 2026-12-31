@@ -20,7 +20,7 @@ enum KaraokeResourceGuard {
         started = true
         let center = NotificationCenter.default
         observers.append(center.addObserver(
-            forName: NSProcessInfo.thermalStateDidChangeNotification,
+            forName: ProcessInfo.thermalStateDidChangeNotification,
             object: nil,
             queue: .main
         ) { _ in

@@ -87,23 +87,43 @@ enum DDCProfileParser {
         guard sign != 0 else { return nil }
 
         func build(_ raw: [Double]) -> [DDCBiquad] {
-            stride(from: 0, to: raw.count, by: 5).map { index in
-                DDCBiquad(
-                    b0: raw[index],
-                    b1: raw[index + 1],
-                    b2: raw[index + 2],
-                    a1: Double(sign) * raw[index + 3],
-                    a2: Double(sign) * raw[index + 4]
+            let gain = Double(sign)
+            var sections: [DDCBiquad] = []
+            sections.reserveCapacity(raw.count / 5)
+            var index = 0
+            while index + 4 < raw.count {
+                sections.append(
+                    DDCBiquad(
+                        b0: raw[index],
+                        b1: raw[index + 1],
+                        b2: raw[index + 2],
+                        a1: gain * raw[index + 3],
+                        a2: gain * raw[index + 4]
+                    )
                 )
+                index += 5
             }
+            return sections
         }
         return DDCProfile(sections44100: build(raw44), sections48000: build(raw48))
     }
 
     private static func pairs(_ raw: [Double]) -> [[Double]] {
-        stride(from: 0, to: raw.count, by: 5).map { index in
-            [raw[index], raw[index + 1], raw[index + 2], raw[index + 3], raw[index + 4]]
+        var rows: [[Double]] = []
+        rows.reserveCapacity(raw.count / 5)
+        var index = 0
+        while index + 4 < raw.count {
+            let row: [Double] = [
+                raw[index],
+                raw[index + 1],
+                raw[index + 2],
+                raw[index + 3],
+                raw[index + 4]
+            ]
+            rows.append(row)
+            index += 5
         }
+        return rows
     }
 
     private static func numbers(after marker: String, in text: String) -> [Double]? {

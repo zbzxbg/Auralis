@@ -434,11 +434,13 @@ enum AudioDSP {
     static func applyGraphicEQCurve(_ curve: AudioDSPGraphicEQCurve?) {
         os_unfair_lock_lock(lock)
         curveSpec = curve
-        if curve == nil {
+        if let curve {
+            if sampleRate > 0 {
+                recomputeCurveTapsLocked(curve)
+            }
+        } else {
             pendingCurveTapCount = 0
             curveGeneration &+= 1
-        } else if sampleRate > 0 {
-            recomputeCurveTapsLocked(curve)
         }
         os_unfair_lock_unlock(lock)
         reloadParameters()
@@ -1216,8 +1218,8 @@ enum AudioDSP {
         if renderReverbEnabled, let extras, stereo {
             let (l, r) = extras.reverb.processFrame(left: leftValue, right: rightValue ?? leftValue,
                                                     roomSize: renderReverbRoom, damping: renderReverbDamping, wet: renderReverbWet)
-            leftValue += l
-            rightValue = (rightValue ?? 0) + r
+            leftValue += Double(l)
+            rightValue = (rightValue ?? 0) + Double(r)
         }
 
         guard leftValue.isFinite, rightValue?.isFinite ?? true else {
