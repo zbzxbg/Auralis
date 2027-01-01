@@ -128,7 +128,7 @@ karaoke_vocal_removal_usage = "先在「自检与诊断」里下载一个模型�
 karaoke_model_downloaded = "已下载";
 karaoke_model_missing = "未下载";
 karaoke_lab_title = "自检与诊断";
-karaoke_lab_subtitle = "模型、导入、实时耗时、计算单元、缓存探测";
+karaoke_lab_subtitle = "模型、导入、实时耗时、计算单元";
 karaoke_lab_needs_switch = "先打开上面的「卡拉OK人声分离」。";
 karaoke_ignore_resource_warnings = "忽略发热和内存警告";
 imported_lyrics_title = "导入歌词";
@@ -885,12 +885,6 @@ speed_pitch_reverb_footer = "联动音频效果里的混响湿度：拖到 0 以
 lyrics_vocal_removal_off = "消除人声";
 lyrics_vocal_removal_on = "已消除人声";
 
-/* MARK: 缓存探测（只验证解密链路，全程内存） */
-
-cache_probe_section = "缓存解密探测";
-cache_probe_description = "检查播过的歌能不能解出缓存里的音频。该功能只在Spotify 9.2.2生效。";
-cache_probe_run = "探测缓存音频";
-cache_probe_cancel_hint = "探测中……";
 /* MARK: 人声消除面板（长按歌词页的魔法棒） */
 
 karaoke_vocal_panel_title = "人声消除";

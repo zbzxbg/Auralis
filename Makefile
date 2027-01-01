@@ -55,11 +55,11 @@ Auralis_FILES += Sources/AuralisC/SpeedPitch/SpeedPitchClock.x
 # 当前曲目的兜底来源也是 Logos 文件（借 `SPTPlayerState` 的 `-position` 读 `-track`）。
 Auralis_FILES += Sources/AuralisC/PlayerStateTrack.x
 # 优化级别（`-Osize`）与并行度在 SWIFT_OPTFLAG，见 include 上面那两段；这里不要再写一遍。
-Auralis_SWIFTFLAGS = -ISources/AuralisC/include -ISources/AuralisC/MediaDecrypt -ISources/AuralisC/Generated
+Auralis_SWIFTFLAGS = -ISources/AuralisC/include
 Auralis_EXTRA_FRAMEWORKS = AuralisSwiftProtobuf
 # `modules/fishhook`: 音频输出探针用它重绑 `AudioUnitSetProperty` / `AudioOutputUnitStart`
 # 的符号指针（inline hook 这两个系统 framework 函数会被内核按 CODESIGNING 杀掉）。
-Auralis_CFLAGS = -fobjc-arc -ISources/AuralisC/include -ISources/AuralisC/MediaDecrypt -ISources/AuralisC/Generated -Imodules/fishhook -Os
+Auralis_CFLAGS = -fobjc-arc -ISources/AuralisC/include -Imodules/fishhook -Os
 
 # ── 系统翻译：Translation.framework 是**弱链接**（16.1 上框架不存在）──
 # `Sources/Auralis/Lyrics/OnDeviceLyricsTranslation.swift` 里有 `import Translation`。

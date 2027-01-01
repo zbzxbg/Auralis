@@ -126,7 +126,7 @@ karaoke_vocal_removal_usage = "Open Self-test & diagnostics to download a model,
 karaoke_model_downloaded = "Downloaded";
 karaoke_model_missing = "Not downloaded";
 karaoke_lab_title = "Self-test & diagnostics";
-karaoke_lab_subtitle = "Models, import, timings, compute units, cache probe";
+karaoke_lab_subtitle = "Models, import, timings, compute units";
 karaoke_lab_needs_switch = "Turn on Karaoke vocal separation above first.";
 karaoke_ignore_resource_warnings = "Ignore thermal and memory warnings";
 imported_lyrics_title = "Imported lyrics";
@@ -903,12 +903,6 @@ speed_pitch_reverb_footer = "Wet amount of the reverb in Audio Effects. Moving i
 lyrics_vocal_removal_off = "Remove vocals";
 lyrics_vocal_removal_on = "Vocals removed";
 
-/* MARK: Cache probe (verifies the decrypt chain, memory only) */
-
-cache_probe_section = "Cache decrypt probe";
-cache_probe_description = "Checks whether the cached audio of tracks you have played can be decrypted. This only works on Spotify 9.2.2.";
-cache_probe_run = "Probe cached audio";
-cache_probe_cancel_hint = "Probing...";
 /* MARK: Vocal removal panel (long-press on the lyrics wand) */
 
 karaoke_vocal_panel_title = "Vocal removal";

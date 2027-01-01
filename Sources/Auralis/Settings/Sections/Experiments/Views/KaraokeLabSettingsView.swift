@@ -7,17 +7,13 @@ import UniformTypeIdentifiers
 /// 这一页收的是**验证工具**，不是日常设置：
 /// · 模型的下载 / 删除，导入一首歌做整曲分离、自检；
 /// · 实时链路 —— 正在播的这一首每个窗实际算了多久、有没有欠载；
-/// · 计算单元 —— 一个窗必须在 hop 内算完，这是这条链路唯一的硬开关；
-/// · 缓存探测 —— 密钥抓不抓得到、缓存文件解不解得开。
+/// · 计算单元 —— 一个窗必须在 hop 内算完，这是这条链路唯一的硬开关。
 ///
 /// 整页挂在 `ExperimentsOptions.karaokeVocalRemoval` 后面：开关关着时只显示一句提示，
 /// 不给下载、不给跑自检 —— 这些工具只对打开了卡拉OK的人有意义。
 struct KaraokeLabSettingsView: View {
     /// 自检 / 下载的状态挂在单例上：一跑几分钟，切走再回来不能丢（见 `KaraokeProbeModel`）。
     @StateObject private var karaoke = KaraokeProbeModel.shared
-
-    /// 缓存探测的状态，同样是单例：一次探测要试几十个解密假设。
-    @StateObject private var cacheProbe = CacheProbeModel.shared
 
     /// 模型文件的系统选择器。宿主 Spotify.app 没开文件共享，「文件」App 里看不到它的
     /// Documents，所以只能从这里把文件送进沙盒。
@@ -36,7 +32,6 @@ struct KaraokeLabSettingsView: View {
                 modelsSection()
                 realtimeSection()
                 computeUnitsSection()
-                cacheProbeSection()
             } else {
                 Section {
                     Text("karaoke_lab_needs_switch".localized)
@@ -204,36 +199,4 @@ struct KaraokeLabSettingsView: View {
         }
     }
 
-    // MARK: - 缓存探测
-
-    /// 只读且只解到内存：不写文件、不产生可分享的东西。解出来的字节在 `SAPCacheProbe`
-    /// 里校验完立刻清掉，这一页只显示判定与来源标签。
-    ///
-    /// 必须先播一首歌并让它缓存一会儿 —— 观察层要等 Spotify 自己走过缓存键构造与
-    /// 密钥设置，才有映射和密钥可用。
-    @ViewBuilder private func cacheProbeSection() -> some View {
-        Section(
-            header: Text("cache_probe_section".localized),
-            footer: Text("cache_probe_description".localized)
-        ) {
-            if cacheProbe.isRunning {
-                Button("cache_probe_cancel_hint".localized, role: .destructive) {}
-                    .disabled(true)
-            } else {
-                Button("cache_probe_run".localized) {
-                    cacheProbe.run()
-                }
-            }
-
-            if !cacheProbe.lines.isEmpty {
-                ForEach(Array(cacheProbe.lines.enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line)
-                        .font(.footnote)
-                        .foregroundStyle(
-                            cacheProbe.succeeded ? Color.primary : Color.secondary
-                        )
-                }
-            }
-        }
-    }
 }

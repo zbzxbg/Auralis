@@ -50,7 +50,7 @@ struct AuralisExperimentsSettingsView: View {
             // （单击开合、长按调人声量）。默认关，理由见
             // `ExperimentsOptions.karaokeVocalRemoval`。
             //
-            // 打开后才出现二级页入口：模型、导入、自检、实时耗时、计算单元、缓存探测
+            // 打开后才出现二级页入口：模型、导入、自检、实时耗时、计算单元
             // 都在那一页 —— 它们是验证工具，不该散在这一页里，也不该在开关关着时能跑。
             Section(footer: Text(karaokeFooter)) {
                 Toggle(
@@ -224,7 +224,7 @@ struct AuralisExperimentsSettingsView: View {
         return text
     }
 
-    /// 二级页入口：模型、导入、自检、实时耗时、计算单元、缓存探测都在那一页。
+    /// 二级页入口：模型、导入、自检、实时耗时、计算单元都在那一页。
     ///
     /// 用 `SettingsPagePresenter.push` 而不是 `NavigationLink`：这一页是
     /// `UIHostingController` 挂在导航控制器里的，没有 SwiftUI `NavigationStack`。
