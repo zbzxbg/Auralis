@@ -59,7 +59,7 @@ struct SponsorBlockSettingsView: View {
                 Button {
                     let snap = SponsorBlockSkipper.shared.currentPlayhead()
                     guard let episodeID = snap.episodeID else {
-                        PopUpHelper.showPopUp(message: "errorNoPodcats".localized, buttonText: "OK")
+                        PopUpHelper.showPopUp(message: "errorNoPodcats".localized, buttonText: "OK".localized)
                         return
                     }
                     let active = SponsorBlockPendingStore.segments(for: episodeID).first(where: { $0.end == nil })
@@ -71,7 +71,9 @@ struct SponsorBlockSettingsView: View {
                     } else {
                         let p = SponsorBlockPendingSegment(episodeID: episodeID, start: snap.position)
                         SponsorBlockPendingStore.upsert(p)
-                        SponsorBlockToast.shared.show("Start set at \(String(format: "%.1f", snap.position))s · open again to set end")
+                        SponsorBlockToast.shared.show(
+                            "mark_segment_start_toast".localizeWithFormat(snap.position)
+                        )
                     }
                 } label: {
                     HStack {

@@ -424,7 +424,7 @@ final class SponsorBlockSkipper {
         guard !promptedUUIDs.contains(seg.uuid) else { return }
         promptedUUIDs.insert(seg.uuid)
         let title = "\(SponsorBlockFormatters.categoryShortName(seg.category)) (\(Int(seg.duration))s)"
-        SponsorBlockToast.shared.showAction(message: title, actionTitle: "Skip") { [weak self] in
+        SponsorBlockToast.shared.showAction(message: title, actionTitle: "sb_skip_action".localized) { [weak self] in
             self?.queue.async {
                 guard let self else { return }
                 guard let player = self.lastPlayer else { return }

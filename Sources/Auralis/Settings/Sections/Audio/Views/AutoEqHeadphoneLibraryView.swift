@@ -52,7 +52,9 @@ struct AutoEqHeadphoneLibraryView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("audio_effects_autoeq_library_close".localized) { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                // 刷新是次要动作：不放 confirmationAction（那里是主按钮的位置），
+                // 这一页的主按钮是列表里的一副耳机。
+                ToolbarItem(placement: .primaryAction) {
                     Button("audio_effects_autoeq_library_refresh".localized) {
                         load(force: true)
                     }
@@ -100,7 +102,9 @@ struct AutoEqHeadphoneLibraryView: View {
                 headphones = list
             }
             if let error {
-                message = "audio_effects_autoeq_library_offline".localized + " " + error
+                // 原始错误只进日志，不拼给用户看（那些是 URLSession / 解码层的技术文案）。
+                writeDebugLog("[AudioEffects] AutoEq library load failed — \(error)")
+                message = "audio_effects_autoeq_library_offline".localized
             }
         }
     }
@@ -112,7 +116,8 @@ struct AutoEqHeadphoneLibraryView: View {
         AutoEqHeadphoneCatalog.loadGraphicEQ(for: headphone) { text, error in
             applyingPath = nil
             guard let text else {
-                message = "audio_effects_autoeq_library_failed".localized + " " + (error ?? "")
+                writeDebugLog("[AudioEffects] AutoEq library download failed — \(error ?? "unknown")")
+                message = "audio_effects_autoeq_library_failed".localized
                 return
             }
             if AudioDSPAutoEq.importGraphicEQ(text: text, name: headphone.name) {

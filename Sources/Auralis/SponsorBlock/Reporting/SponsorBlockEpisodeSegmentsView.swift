@@ -1,5 +1,9 @@
 import SwiftUI
 
+/// 「这一集的段落」页：以 formSheet 呈现。
+///
+/// 页面本身已经是弹窗，所以分类选择不再从最上层 VC 另弹一层 action sheet ——
+/// 那是"弹窗里再弹弹窗"；改用行内的 `Menu`，菜单就长在那一行的标签键上。
 struct SponsorBlockEpisodeSegmentsView: View {
     @Environment(\.presentationMode) private var presentationMode
 
@@ -15,11 +19,11 @@ struct SponsorBlockEpisodeSegmentsView: View {
                 Color(UIColor.systemBackground).ignoresSafeArea()
                 List {
                 Section(
-                    header: Text("Episode \(episodeID) · \(segments.count) segment\(segments.count == 1 ? "" : "s")"),
-                    footer: segments.isEmpty ? nil : Text("Tap a row to jump the player to that segment.")
+                    header: Text("sb_segments_header".localizeWithFormat(episodeID, segments.count)),
+                    footer: segments.isEmpty ? nil : Text("sb_segments_footer".localized)
                 ) {
                     if segments.isEmpty {
-                        Text("No segments yet for this episode.")
+                        Text("sb_segments_empty".localized)
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     } else {
@@ -37,8 +41,8 @@ struct SponsorBlockEpisodeSegmentsView: View {
                 }
             }
             .listStyle(InsetGroupedListStyle())
-            .navigationBarTitle("Segments", displayMode: .inline)
-            .navigationBarItems(trailing: Button("Done") {
+            .navigationBarTitle("sb_segments_title".localized, displayMode: .inline)
+            .navigationBarItems(trailing: Button("Done".uiKitLocalized) {
                 presentationMode.wrappedValue.dismiss()
             })
             .onAppear(perform: reload)
@@ -69,23 +73,23 @@ struct SponsorBlockEpisodeSegmentsView: View {
                 Text(SponsorBlockFormatters.categoryName(seg.category))
                     .font(.subheadline.weight(.semibold))
                 if isLocal {
-                    badge(text: "MINE", color: .accentColor)
+                    badge(text: "sb_badge_mine".localized, color: .accentColor)
                 }
                 if let voted {
-                    badge(text: voted == .up ? "▲ UPVOTED" : "▼ DOWNVOTED",
+                    badge(text: voted == .up ? "sb_badge_upvoted".localized : "sb_badge_downvoted".localized,
                           color: voted == .up ? .green : .red)
                 }
                 if isHidden {
-                    badge(text: "HIDDEN", color: .orange)
+                    badge(text: "sb_badge_hidden".localized, color: .orange)
                 }
                 Spacer()
                 if let status = voteStatus[seg.uuid] {
-                    Text(status)
+                    Text(verbatim: status)
                         .font(.caption2)
                         .foregroundColor(.green)
                 }
             }
-            Text("\(SponsorBlockFormatters.time(seg.start)) → \(SponsorBlockFormatters.time(seg.end))  ·  \(Int(seg.duration))s")
+            Text(verbatim: "\(SponsorBlockFormatters.time(seg.start)) → \(SponsorBlockFormatters.time(seg.end))  ·  \(Int(seg.duration))s")
                 .font(.system(.footnote, design: .monospaced))
                 .foregroundColor(.secondary)
             HStack(spacing: 10) {
@@ -95,9 +99,29 @@ struct SponsorBlockEpisodeSegmentsView: View {
                 iconButton(systemImage: "hand.thumbsdown.fill", tint: .red,   highlighted: voted == .down, disabled: isLocal) {
                     vote(uuid: seg.uuid, type: voted == .down ? .undo : .down)
                 }
-                iconButton(systemImage: "tag.fill",             tint: .blue,  highlighted: false, disabled: isLocal) {
-                    pickCategory(for: seg)
+                // 分类改在这颗标签键的行内菜单里选，不再另弹一层 action sheet。
+                Menu {
+                    ForEach(
+                        SponsorBlockOptions.allCategoryOrder.filter { $0 != seg.category },
+                        id: \.self
+                    ) { key in
+                        Button(SponsorBlockFormatters.categoryName(key)) {
+                            sendCategoryVote(seg, category: key)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "tag.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(isLocal ? .secondary : .blue)
+                        .frame(width: 36, height: 32)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(isLocal ? Color.secondary.opacity(0.10)
+                                              : Color.blue.opacity(0.15))
+                        )
                 }
+                .accessibilityLabel(Text("sb_change_category".localized))
+                .disabled(isLocal)
                 Spacer()
                 Button(action: {
                     if isHidden {
@@ -108,7 +132,7 @@ struct SponsorBlockEpisodeSegmentsView: View {
                 }) {
                     HStack(spacing: 4) {
                         Image(systemName: isHidden ? "eye.fill" : "eye.slash.fill")
-                        Text(isHidden ? "Unhide" : "Hide")
+                        Text(isHidden ? "sb_unhide".localized : "sb_hide".localized)
                             .font(.footnote.weight(.medium))
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)
@@ -117,7 +141,7 @@ struct SponsorBlockEpisodeSegmentsView: View {
                 .buttonStyle(PlainButtonStyle())
             }
             if isLocal {
-                Text("Your submission — voting unavailable until the server publishes it.")
+                Text("sb_local_voting_note".localized)
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -138,14 +162,14 @@ struct SponsorBlockEpisodeSegmentsView: View {
     private func jumpTo(_ seg: SponsorBlockSegment) {
         let snap = SponsorBlockSkipper.shared.currentPlayhead()
         guard snap.episodeID == episodeID else {
-            SponsorBlockToast.shared.show("Different episode is playing — can't jump")
+            SponsorBlockToast.shared.show("sb_jump_other_episode".localized)
             return
         }
         let ok = SponsorBlockSkipper.shared.seekTo(seconds: seg.start)
         if ok {
-            SponsorBlockToast.shared.show("Jumped to \(SponsorBlockFormatters.shortTime(seg.start))")
+            SponsorBlockToast.shared.show("sb_jump_done".localizeWithFormat(SponsorBlockFormatters.shortTime(seg.start)))
         } else {
-            SponsorBlockToast.shared.show("No active player to jump")
+            SponsorBlockToast.shared.show("sb_jump_no_player".localized)
         }
     }
 
@@ -166,7 +190,8 @@ struct SponsorBlockEpisodeSegmentsView: View {
     }
 
     private func vote(uuid: String, type: SponsorBlockVote) {
-        voteStatus[uuid] = "Sending…"
+        let sending = "sb_status_sending".localized
+        voteStatus[uuid] = sending
         SponsorBlockReporter.vote(uuid: uuid, type: type) { result in
             DispatchQueue.main.async {
                 switch result {
@@ -174,51 +199,33 @@ struct SponsorBlockEpisodeSegmentsView: View {
                     SponsorBlockVotedStore.record(uuid: uuid, vote: type)
                     voteStatus[uuid] = {
                         switch type {
-                        case .up:   return "Upvoted ✓"
-                        case .down: return "Downvoted ✓"
-                        case .undo: return "Vote cleared ✓"
+                        case .up:   return "sb_status_upvoted".localized
+                        case .down: return "sb_status_downvoted".localized
+                        case .undo: return "sb_status_vote_cleared".localized
                         }
                     }()
                 case .failure(let err):
-                    voteStatus[uuid] = "Failed: \(err.localizedDescription)"
+                    voteStatus[uuid] = "sb_status_failed".localizeWithFormat(err.localizedDescription)
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                    if voteStatus[uuid]?.hasPrefix("Sending") == false { voteStatus.removeValue(forKey: uuid) }
+                    if voteStatus[uuid] != sending { voteStatus.removeValue(forKey: uuid) }
                 }
             }
         }
     }
 
-    private func pickCategory(for seg: SponsorBlockSegment) {
-        // Delegate to UIKit action sheet via top VC since SwiftUI confirmationDialog
-        // is iOS 15+.
-        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = windowScenes.first(where: { $0.activationState == .foregroundActive })
-                ?? windowScenes.first,
-              let win = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first,
-              var top = win.rootViewController else { return }
-        while let p = top.presentedViewController { top = p }
-        let alert = UIAlertController(title: "Change category", message: nil, preferredStyle: .actionSheet)
-        for key in SponsorBlockOptions.allCategoryOrder where key != seg.category {
-            alert.addAction(UIAlertAction(title: SponsorBlockFormatters.categoryName(key), style: .default) { _ in
-                voteStatus[seg.uuid] = "Sending…"
-                SponsorBlockReporter.categoryVote(uuid: seg.uuid, category: key) { result in
-                    DispatchQueue.main.async {
-                        switch result {
-                        case .success: voteStatus[seg.uuid] = "Category vote sent ✓"
-                        case .failure(let err): voteStatus[seg.uuid] = "Failed: \(err.localizedDescription)"
-                        }
-                    }
+    /// 分类投票：状态就地显示在那一行里，不再弹任何东西。
+    private func sendCategoryVote(_ seg: SponsorBlockSegment, category: String) {
+        voteStatus[seg.uuid] = "sb_status_sending".localized
+        SponsorBlockReporter.categoryVote(uuid: seg.uuid, category: category) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success: voteStatus[seg.uuid] = "sb_status_category_sent".localized
+                case .failure(let err):
+                    voteStatus[seg.uuid] = "sb_status_failed".localizeWithFormat(err.localizedDescription)
                 }
-            })
+            }
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let pop = alert.popoverPresentationController {
-            pop.sourceView = top.view
-            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-            pop.permittedArrowDirections = []
-        }
-        top.present(alert, animated: true)
     }
 
     private func reload() {

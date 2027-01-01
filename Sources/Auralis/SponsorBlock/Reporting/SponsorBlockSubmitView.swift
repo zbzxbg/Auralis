@@ -33,11 +33,12 @@ struct SponsorBlockSubmitView: View {
             ZStack {
                 Color(UIColor.systemBackground).ignoresSafeArea()
                 Form {
-                Section(header: Text("Times"), footer: Text("Both sliders move independently. Out-of-order values are corrected on submit.")) {
-                    timeRow(label: "Start", value: $startValue, isStart: true)
-                    timeRow(label: "End",   value: $endValue,   isStart: false)
+                Section(header: Text("sb_submit_times_header".localized),
+                        footer: Text("sb_submit_times_footer".localized)) {
+                    timeRow(label: "sb_start".localized, value: $startValue, isStart: true)
+                    timeRow(label: "sb_end".localized,   value: $endValue,   isStart: false)
                     HStack {
-                        Text("Duration")
+                        Text("sb_duration".localized)
                         Spacer()
                         let d = abs(endValue - startValue)
                         Text(SponsorBlockFormatters.time(d))
@@ -45,21 +46,21 @@ struct SponsorBlockSubmitView: View {
                             .foregroundColor(d < 0.5 ? .red : .secondary)
                     }
                     if endValue < startValue {
-                        Text("End is before start — will be swapped on submit.")
+                        Text("sb_end_before_start".localized)
                             .font(.footnote)
                             .foregroundColor(.orange)
                     }
                 }
 
-                Section(header: Text("Category")) {
+                Section(header: Text("sb_submit_category_header".localized)) {
                     categoryPicker
                 }
 
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundColor(.red).font(.footnote) }
+                    Section { Text(verbatim: errorMessage).foregroundColor(.red).font(.footnote) }
                 }
 
-                Section(footer: Text("Submitted segments get treated as 'skip' on this client. Other clients may treat as mute/highlight per their own rules.")) {
+                Section(footer: Text("sb_submit_footer".localized)) {
                     Button(action: submit) {
                         HStack {
                             if submitting {
@@ -67,23 +68,23 @@ struct SponsorBlockSubmitView: View {
                             } else {
                                 Image(systemName: didSucceed ? "checkmark.circle.fill" : "paperplane.fill")
                             }
-                            Text(didSucceed ? "Submitted" : "Submit segment")
+                            Text(didSucceed ? "sb_submitted".localized : "sb_submit_button".localized)
                                 .fontWeight(.semibold)
                         }
                     }
                     .disabled(submitting || didSucceed || min(startValue, endValue) >= max(startValue, endValue) - 0.3)
                 }
             }
-            .navigationBarTitle("Report Segment", displayMode: .inline)
+            .navigationBarTitle("sb_submit_title".localized, displayMode: .inline)
             .navigationBarItems(
-                leading: Button("Save Draft") {
+                leading: Button("sb_save_draft".localized) {
                     persist()
                     presentationMode.wrappedValue.dismiss()
                 },
                 trailing: Button(action: {
                     SponsorBlockPendingStore.remove(id: pending.id, episodeID: pending.episodeID)
                     presentationMode.wrappedValue.dismiss()
-                }) { Text("Discard").foregroundColor(.red) }
+                }) { Text("sb_discard".localized).foregroundColor(.red) }
             )
             }
         }
@@ -149,18 +150,18 @@ struct SponsorBlockSubmitView: View {
             }
             .font(.caption2)
             HStack {
-                Button("Set to playhead now") {
+                Button("sb_set_playhead".localized) {
                     let live = SponsorBlockSkipper.shared.currentPlayhead()
                     if live.episodeID == pending.episodeID {
                         value.wrappedValue = max(0, min(duration, live.position))
                     } else {
-                        SponsorBlockToast.shared.show("Current podcast is different — set manually")
+                        SponsorBlockToast.shared.show("sb_set_playhead_other".localized)
                     }
                 }
                 .font(.footnote)
                 Spacer()
                 if !isStart {
-                    Button("Set to start +30s") {
+                    Button("sb_set_start_plus_30".localized) {
                         value.wrappedValue = max(0, min(duration, startValue + 30))
                     }
                     .font(.footnote)

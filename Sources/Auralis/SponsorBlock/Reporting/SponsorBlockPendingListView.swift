@@ -83,7 +83,7 @@ struct SponsorBlockPendingListView: View {
                         }
                     }
                     Button(action: { showingHiddenClearConfirm = true }) {
-                        Label("Clear all hidden", systemImage: "trash")
+                        Label("popUpClearAllButton".localized, systemImage: "trash")
                             .foregroundColor(.red)
                     }
                 }

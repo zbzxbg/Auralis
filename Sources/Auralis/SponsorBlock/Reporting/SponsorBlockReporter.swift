@@ -8,8 +8,8 @@ enum SponsorBlockReporterError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .badURL:            return "Bad server URL"
-        case .decode:            return "Could not decode server response"
+        case .badURL:            return "sb_error_bad_url".localized
+        case .decode:            return "sb_error_decode".localized
         case .transport(let e):  return e.localizedDescription
         case .http(let code, let body):
             if let body, !body.isEmpty { return "HTTP \(code): \(body)" }

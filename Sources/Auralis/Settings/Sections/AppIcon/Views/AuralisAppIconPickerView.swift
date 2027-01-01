@@ -110,7 +110,7 @@ struct AuralisAppIconPickerView: View {
 
         var entries: [AppIconEntry] = [
             AppIconEntry(id: primaryIconKey,
-                         title: "Default",
+                         title: "app_icon_default".localized,
                          alternateName: nil,
                          iconFiles: primaryFiles)
         ]
@@ -146,7 +146,7 @@ struct AuralisAppIconPickerView: View {
 
     private func apply(_ icon: AppIconEntry) {
         guard UIApplication.shared.supportsAlternateIcons else {
-            errorMessage = "Alternate icons are not supported on this device."
+            errorMessage = "app_icon_unsupported".localized
             return
         }
         let previous = selectedKey

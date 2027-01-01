@@ -295,7 +295,6 @@ flag_group_chrome = "介面元素與彩蛋";
 backup_title = "備份與重置";
 backup_export_section = "匯出";
 backup_export_footer = "只匯**本倉庫自己的鍵**（UserDefaults.ownedKeys）—— Spotify 自己的偏好就躺在同一個 UserDefaults 裡，這裡刻意不帶出去。";
-backup_regenerated = "已重新產生。";
 backup_copy = "複製到剪貼簿";
 backup_copied = "已複製。";
 backup_import_footer = "只寫本倉庫自己的鍵；檔案裡其它鍵一律忽略並計數。%@";

@@ -57,13 +57,7 @@ struct AuralisBackupSettingsView: View {
             header: Text("backup_export_section".localized),
             footer: Text("backup_export_footer".localized)
         ) {
-            Button {
-                exportText = SettingsBackup.exportText()
-                status = "backup_regenerated".localized
-            } label: {
-                Label("regenerateButton".localized, systemImage: "arrow.clockwise")
-            }
-
+            // 一个动作只有一颗按钮：复制时会重新读一遍当前设置，不需要另给「重新生成」。
             Button {
                 exportText = SettingsBackup.exportText()
                 UIPasteboard.general.string = exportText

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// 「音频效果」页：插入在 Spotify 音源单元与输出单元之间的那条链。
 ///
 /// 一节一件事：总开关（含安装状态）/ 前置增益 / 架式 / 十段 EQ / 压缩器 / 交叉馈送 / 预设。
-/// 压缩器与交叉馈送都有"关"的档（0 即直通），所以不再各给一颗总开关 —— 多一颗开关
+/// 压缩器有独立开关，交叉馈送的 0 档即直通，所以两者都不再另设一颗总开关 —— 多一颗开关
 /// 只会多一种"开了没反应"的解释。
 ///
 /// 与「律动与节拍触感」的分工：那一页只**读**解码后的 PCM，不改样本；这一页改样本。
@@ -62,6 +62,16 @@ struct AuralisAudioEffectsSettingsView: View {
     /// 「自己调过」不是 `AudioDSPPreset` 的档位，但选择器要能显示它。
     private static let customPreset = "custom"
 
+    /// 本页同一时刻只开一张弹窗：三处入口共用一个 `item` 驱动，不在同一个视图上叠多张
+    /// `.sheet`（叠着挂既会互相顶掉，也会出现"弹窗里再弹一张"）。
+    private enum ActiveSheet: String, Identifiable {
+        case headphoneLibrary
+        case autoEqEditor
+        case savePreset
+
+        var id: String { rawValue }
+    }
+
     @State private var enabled = UserDefaults.dspEnabled
     @State private var preamp = UserDefaults.dspPreampDb
     @State private var gains = UserDefaults.dspBandGainsDb
@@ -76,8 +86,7 @@ struct AuralisAudioEffectsSettingsView: View {
     @State private var insertActive = AudioDSP.isInsertActive
     @State private var autoEqName = UserDefaults.dspAutoEqName
     @State private var autoEqFailed = false
-    @State private var isEditingAutoEq = false
-    @State private var showHeadphoneLibrary = false
+    @State private var activeSheet: ActiveSheet?
     @State private var autoEqDraft = ""
     @State private var autoEqEditorFailed = false
     @State private var graphicEQEnabled = UserDefaults.dspGraphicEQEnabled
@@ -107,7 +116,7 @@ struct AuralisAudioEffectsSettingsView: View {
     @State private var graphicEQText = UserDefaults.dspGraphicEQText ?? ""
     @State private var userPresets: [String] = AudioDSPPresetLibrary.userPresetNames()
     @State private var presetNameDraft = ""
-    @State private var isSavingPreset = false
+    @State private var presetNameError = false
 
     var body: some View {
         List {
@@ -276,7 +285,8 @@ struct AuralisAudioEffectsSettingsView: View {
                     }
                     Button("audio_effects_user_presets_save".localized) {
                         presetNameDraft = ""
-                        isSavingPreset = true
+                        presetNameError = false
+                        activeSheet = .savePreset
                     }
                 }
 
@@ -320,16 +330,7 @@ struct AuralisAudioEffectsSettingsView: View {
                     }
 
                     Button("audio_effects_autoeq_library".localized) {
-                        showHeadphoneLibrary = true
-                    }
-                    .sheet(
-                        isPresented: $showHeadphoneLibrary,
-                        onDismiss: {
-                            autoEqName = UserDefaults.dspAutoEqName
-                            autoEqFailed = false
-                        }
-                    ) {
-                        AutoEqHeadphoneLibraryView()
+                        activeSheet = .headphoneLibrary
                     }
 
                     // AutoEq 的 ParametricEQ 是一小段纯文本：除了导入文件，也允许直接写/改。
@@ -721,35 +722,18 @@ struct AuralisAudioEffectsSettingsView: View {
         // 主开关 / 图形 EQ 各自的二级选项出现与收起都要有过渡，否则是一次跳变。
         .animation(.default, value: enabled)
         .animation(.default, value: graphicEQEnabled)
-        .sheet(isPresented: $isEditingAutoEq) {
-            autoEqEditor
-        }
-        .sheet(isPresented: $isSavingPreset) {
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("audio_effects_user_presets_name_hint".localized)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    TextField("audio_effects_user_presets_name_placeholder".localized, text: $presetNameDraft)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                    Spacer()
-                }
-                .padding()
-                .navigationTitle("audio_effects_user_presets_save_title".localized)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("audio_effects_autoeq_editor_cancel".localized) { isSavingPreset = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("audio_effects_autoeq_editor_apply".localized) {
-                            if AudioDSPPresetLibrary.save(name: presetNameDraft) {
-                                userPresets = AudioDSPPresetLibrary.userPresetNames()
-                                isSavingPreset = false
-                            }
-                        }
-                    }
-                }
+        .sheet(item: $activeSheet, onDismiss: {
+            // 耳机库 / 编辑器里改过耳机校正时，回到本页要显示最新的名称与状态。
+            autoEqName = UserDefaults.dspAutoEqName
+            autoEqFailed = false
+        }) { sheet in
+            switch sheet {
+            case .headphoneLibrary:
+                AutoEqHeadphoneLibraryView()
+            case .autoEqEditor:
+                autoEqEditor
+            case .savePreset:
+                savePresetSheet
             }
         }
         .onAppear {
@@ -815,7 +799,7 @@ struct AuralisAudioEffectsSettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("audio_effects_autoeq_editor_cancel".localized) {
-                        isEditingAutoEq = false
+                        activeSheet = nil
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -827,10 +811,47 @@ struct AuralisAudioEffectsSettingsView: View {
         }
     }
 
+    /// 「保存预设」弹窗：只问一个名字；名称为空时就地提示，不静默失败。
+    private var savePresetSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("audio_effects_user_presets_name_hint".localized)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                TextField("audio_effects_user_presets_name_placeholder".localized, text: $presetNameDraft)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                if presetNameError {
+                    Text("audio_effects_user_presets_name_empty".localized)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("audio_effects_user_presets_save_title".localized)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("audio_effects_autoeq_editor_cancel".localized) { activeSheet = nil }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("audio_effects_user_presets_save_confirm".localized) {
+                        if AudioDSPPresetLibrary.save(name: presetNameDraft) {
+                            userPresets = AudioDSPPresetLibrary.userPresetNames()
+                            activeSheet = nil
+                        } else {
+                            presetNameError = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func openAutoEqEditor() {
         autoEqDraft = UserDefaults.dspAutoEqText ?? Self.autoEqStarter
         autoEqEditorFailed = false
-        isEditingAutoEq = true
+        activeSheet = .autoEqEditor
     }
 
     /// 手写/修改的文本走与文件导入完全相同的校验与存储；失败时留在编辑器里。
@@ -841,7 +862,7 @@ struct AuralisAudioEffectsSettingsView: View {
             autoEqName = UserDefaults.dspAutoEqName
             autoEqFailed = false
             autoEqEditorFailed = false
-            isEditingAutoEq = false
+            activeSheet = nil
             writeDebugLog("[AudioEffects] AutoEq custom parameters applied — \(autoEqDraft.count) chars")
         } else {
             autoEqEditorFailed = true

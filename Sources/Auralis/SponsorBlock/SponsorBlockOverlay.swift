@@ -227,7 +227,7 @@ final class SponsorBlockOverlay: NSObject, UIGestureRecognizerDelegate {
         guard let view = recog.view else { return }
         let snap = SponsorBlockSkipper.shared.currentPlayhead()
         guard snap.episodeID != nil else {
-            SponsorBlockToast.shared.show("SponsorBlock: only works on podcast episodes")
+            SponsorBlockToast.shared.show("sb_toast_only_podcasts".localized)
             return
         }
         // Toggle off→on to drop slider's stuck touch tracker (cancelsTouchesInView=false
