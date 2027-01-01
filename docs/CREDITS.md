@@ -9,8 +9,7 @@ projects remain attributed below.
 
 ## Upstream
 
-- **EeveeSpotify** — created by [whoeevee](https://github.com/whoeevee), and the project this fork descends from: the tweak, its entry into Spotify and the release packaging all started there. GPL-3.0.
-- **[EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)** — the fork this build sits on. GPL-3.0.
+This project is based on **EeveeSpotify** by [whoeevee](https://github.com/whoeevee) and **[EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)** by [SideloadLabs](https://github.com/SideloadLabs), both GPL-3.0. Eevee-family material referenced by this project is credited here once and is not listed again per feature below.
 
 ## Bundled dependencies
 
@@ -29,11 +28,10 @@ projects remain attributed below.
   - [163MusicLyrics](https://github.com/jitwxs/163MusicLyrics)
 - The QQ Music and KuGou endpoints (`Providers/Web/QQMusic`, `Providers/Web/KuGou`) follow [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper).
 - The KuGou (KRC) and QQ Music (QRC) decryption follows [LDDC](https://github.com/chenmozhijin/LDDC) (`core/decryptor/`) and [pyqdes](https://github.com/naiyQAQ/pyqdes) for the key bytes and the order of the DES steps. The KRC unpacking here is our own Swift (`KrcText.swift`).
-- **QQ Music's `QrcDES.swift` is a Swift translation** of [L-1124/QQMusicApi](https://github.com/L-1124/QQMusicApi)'s `qqmusic_api/algorithms/tripledes.py` (GPL-3.0-only), which in turn documents its origin in the C# [WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder). QQ does **not** use standard 3DES: its S-box S4 has `10` where the standard table has `1`, and its PC-2 step indexes the D half from `- 27` instead of `- 28`. That is why CommonCrypto's `kCCAlgorithm3DES` never decrypts this data. The S-box table and the three position permutations were generated from that Python source by script rather than retyped.
+- **QQ Music's `QrcDES.swift` is a Swift translation** of [L-1124/QQMusicApi](https://github.com/L-1124/QQMusicApi)'s `qqmusic_api/algorithms/tripledes.py` (GPL-3.0-only), which in turn documents its origin in the C# [WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder).
 - The LRC.RED and Unison endpoints came to us by way of [Taurus](https://github.com/samj-exe/taurus); the implementations — candidate gates, response handling, parse path — are our own, written against each service's public API. See the note on PolyForm Strict below.
 - Unison's public protocol documentation lives in [better-lyrics/unison](https://github.com/better-lyrics/unison) (AGPL-3.0). The client here is an independent implementation of that public protocol, not a port of the project's code.
 - PetitLyrics, Musixmatch, LRCLIB and Genius are spoken to over the services' own public endpoints.
-- **LRC.RED serves both the index and the text.** `GET https://lrc.red/api/v1` returns hits whose `lyricsUrl` points at `https://lrc.red/s/<isrc>.ttml`, so the TTML body of a hit comes from [lrc.red](https://lrc.red). That is why a result is credited to lrc.red — in the artist line, in the `providedBy` line of the injected payload, and as a tappable link. Its terms also ask every request to say who is calling, so both the search and the body request carry an identifying `User-Agent` (app name, repository URL) instead of a browser one.
 - **[MeloX](https://github.com/youshen2/MeloX)** (GPL-3.0) — many files under `Sources/Auralis/Lyrics/AppleMusic` are ports or rewrites of MeloX's Apple Music-style lyrics renderer and timing models: the word-by-word text pipeline, glow and highlight rendering, spring and focus motion, the interlude timeline and breathing dots, line fitting and the related typography/settings types. Each ported file names its MeloX source path in its header. MeloX was also the inspiration for the karaoke lyrics and interludes.
 
 ## SponsorBlock
