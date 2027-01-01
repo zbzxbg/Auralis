@@ -138,10 +138,16 @@ Latest release: [releases/latest](https://github.com/zbzxbg/Auralis/releases/lat
 ## Credits
 
 - [whoeevee](https://github.com/whoeevee) — the original EeveeSpotify project this fork descends from (GPL-3.0).
-- [SideloadLabs](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) — the Spicy Lyrics provider, logging and export.
+- [SideloadLabs](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) — the EeveeSpotifyReincarnated base, the Spicy Lyrics provider, logging and export, and the SponsorBlock updates.
+- [MeloX](https://github.com/youshen2/MeloX) (GPL-3.0) — the Apple Music-style word-by-word lyrics renderer, timing models and interlude presentation ported under `Sources/Auralis/Lyrics/AppleMusic`.
+- [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine) (GPL-3.0) — the basis of the speed & pitch engine, the reference for multiband dynamics and tube saturation, and the karaoke model weights (`vitrine-sing`).
+- [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT) — the headphone correction catalogue and the ParametricEQ/GraphicEQ formats.
 - [LDDC](https://github.com/chenmozhijin/LDDC) and [pyqdes](https://github.com/naiyQAQ/pyqdes) — the key bytes and step order for the KuGou (KRC) and QQ Music (QRC) lyric decryption.
 - [Taurus](https://github.com/samj-exe/taurus) — the provider list and the "ask in order, keep the finest timing" idea, the lock screen's clip-per-line delivery, the sleep timer's countdown, and the page field's colour mapping. Taurus is PolyForm Strict: **no code was copied**; see [docs/CREDITS.md](docs/CREDITS.md).
 - [PaletteKit](https://github.com/2dubu/PaletteKit) and [AndroidX Palette](https://developer.android.com/develop/ui/views/graphics/palette-colors) — the quantise-then-score approach behind the page field colour (no code used).
+- [XMLCoder](https://github.com/MaxDesiatov/XMLCoder) (MIT), [apple/swift-protobuf](https://github.com/apple/swift-protobuf) (Apache-2.0) and [fishhook](https://github.com/facebook/fishhook) (BSD-3-Clause) — vendored or bundled third-party code.
+- [bs2b](https://bs2b.sourceforge.net/) (MIT), Freeverb and Robert Bristow-Johnson's Audio EQ Cookbook — the crossfeed, reverb and biquad filter designs behind the audio effects.
+- [SponsorBlock](https://sponsor.ajay.app) and [Spot-SponsorBlock-Extension](https://github.com/Spot-SponsorBlock/Spot-SponsorBlock-Extension) — the community skip API and the endpoint conventions the in-app module follows.
 
 Full list of credits and licensing notes: [docs/CREDITS.md](docs/CREDITS.md).
 

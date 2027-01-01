@@ -20,6 +20,13 @@ projects remain attributed below.
   - the Premium unlock configuration, the anti-logout keys, the round-artwork switch and the Instagram destination experiment.
 - The Settings page arrangement follows the upstream one where the source says so (`EeveeExtrasSettingsView`, `EeveeFlagBrowserView`).
 
+## Bundled dependencies
+
+- **[XMLCoder](https://github.com/MaxDesiatov/XMLCoder)** (MIT, © Shawn Moore and XMLCoder contributors) — vendored under `Sources/Auralis/Dependencies/XMLCoder` and used by `PetitLyricsRepository` to decode PetitLyrics XML. The MIT notice is retained in each source file.
+- **[apple/swift-protobuf](https://github.com/apple/swift-protobuf)** (Apache-2.0 with the Runtime Library Exception, © Apple Inc. and contributors) — the generated `*.pb.swift` models under `Lyrics/Models` and `Premium/Models/Protobuf` are produced by it, and `Tools/SwiftProtobufBuild/build-auralis-swiftprotobuf.sh` compiles its runtime (1.29.0 by default) into `AuralisSwiftProtobuf.framework` for injection. The module is renamed only to avoid colliding with the copy Spotify already loads.
+- **[fishhook](https://github.com/facebook/fishhook)** (BSD-3-Clause, © 2013 Facebook, Inc.) — vendored unchanged under `modules/fishhook`; it backs the symbol rebinding used by the main tweak's audio tap probe and by `modules/zxPluginsInject`. The BSD notice is retained in its source files.
+- **Orion.framework** — the hooking runtime injected into the IPA builds. The `.deb` declares the `dev.theos.orion` dependency; the prebuilt framework is taken from the `Orion.zip` published with SideloadLabs/EeveeSpotifyReincarnated v6.6.4 and mirrored in `zbzxbg/es-build-tools`.
+
 ## Lyrics
 
 - The Spicy Lyrics lyrics provider, as well as the logging and export functionality, comes from [SideloadLabs](https://github.com/SideloadLabs/EeveeSpotifyReincarnated).
@@ -33,9 +40,26 @@ projects remain attributed below.
 - The KuGou (KRC) and QQ Music (QRC) decryption follows [LDDC](https://github.com/chenmozhijin/LDDC) (`core/decryptor/`) and [pyqdes](https://github.com/naiyQAQ/pyqdes) for the key bytes and the order of the DES steps. The KRC unpacking here is our own Swift (`KrcText.swift`).
 - **QQ Music's `QrcDES.swift` is a Swift translation** of [L-1124/QQMusicApi](https://github.com/L-1124/QQMusicApi)'s `qqmusic_api/algorithms/tripledes.py` (GPL-3.0-only), which in turn documents its origin in the C# [WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder). QQ does **not** use standard 3DES: its S-box S4 has `10` where the standard table has `1`, and its PC-2 step indexes the D half from `- 27` instead of `- 28`. That is why CommonCrypto's `kCCAlgorithm3DES` never decrypts this data. The S-box table and the three position permutations were generated from that Python source by script rather than retyped.
 - The LRC.RED and Unison endpoints came to us by way of [Taurus](https://github.com/samj-exe/taurus); the implementations — candidate gates, response handling, parse path — are our own, written against each service's public API. See the note on PolyForm Strict below.
+- Unison's public protocol documentation lives in [better-lyrics/unison](https://github.com/better-lyrics/unison) (AGPL-3.0). The client here is an independent implementation of that public protocol, not a port of the project's code.
 - PetitLyrics, Musixmatch, LRCLIB and Genius are spoken to over the services' own public endpoints.
 - **LRC.RED serves both the index and the text.** `GET https://lrc.red/api/v1` returns hits whose `lyricsUrl` points at `https://lrc.red/s/<isrc>.ttml`, so the TTML body of a hit comes from [lrc.red](https://lrc.red). That is why a result is credited to lrc.red — in the artist line, in the `providedBy` line of the injected payload, and as a tappable link. Its terms also ask every request to say who is calling, so both the search and the body request carry an identifying `User-Agent` (app name, repository URL) instead of a browser one.
-- The inspiration for the karaoke lyrics and interludes came from [MeloX](https://github.com/youshen2/MeloX).
+- **[MeloX](https://github.com/youshen2/MeloX)** (GPL-3.0) — many files under `Sources/Auralis/Lyrics/AppleMusic` are ports or rewrites of MeloX's Apple Music-style lyrics renderer and timing models: the word-by-word text pipeline, glow and highlight rendering, spring and focus motion, the interlude timeline and breathing dots, line fitting and the related typography/settings types. Each ported file names its MeloX source path in its header. MeloX was also the inspiration for the karaoke lyrics and interludes.
+
+## SponsorBlock
+
+- **[SponsorBlock](https://sponsor.ajay.app)** — the community segment database and API that the in-app skipper reads, submits to and votes on.
+- **[Spot-SponsorBlock-Extension](https://github.com/Spot-SponsorBlock/Spot-SponsorBlock-Extension)** — the endpoint shapes and the Spotify `service` identifier in `SponsorBlockAPI.swift` follow this extension. The module is part of the code inherited from EeveeSpotifyReincarnated, and fixes from that project's 7.6.0 release are carried in the port.
+
+## Audio
+
+- **[Vitrine](https://github.com/My-Name-Is-Jeff/vitrine)** (GPL-3.0) — three parts of the audio stack build on it:
+  - the speed & pitch engine under `Sources/AuralisC/SpeedPitch` is based on Vitrine's speed & pitch feature as of commit `f6f519b` (which took it from spoti.pw) and is maintained here independently since;
+  - the multiband compander and analog-style saturation in `Audio/AudioDSPEffects.swift` follow Vitrine's `AudioEffects` (GPL-3.0, by Vojtěch Škopek and contributors), rewritten for Swift; the tube stage follows the idea in `SGDSPDynamics.m`;
+  - the karaoke vocal-separation Core ML models are downloaded at runtime from the `My-Name-Is-Jeff/vitrine-sing` repository on Hugging Face.
+- **[AutoEq](https://github.com/jaakkopasanen/AutoEq)** (MIT, © Jaakko Pasanen) — the headphone library reads AutoEq's published `results` index and GraphicEQ lines, and the ParametricEQ/GraphicEQ parser follows the formats AutoEq emits. The audio tests include real AutoEq results.
+- **[libbs2b / bs2b](https://bs2b.sourceforge.net/)** (MIT, © 2005 Boris Mikhaylov) — the headphone crossfeed in `Audio/AudioDSPFilters.swift` follows bs2b's low-pass/high-boost design and its presets, reimplemented in Swift.
+- **Freeverb** (Jezar at Dreampoint, public domain) — the reverb in `Audio/AudioDSPEffects.swift` follows the Freeverb network: eight damped comb filters in parallel and four all-pass filters in series per channel.
+- **RBJ Audio EQ Cookbook** (Robert Bristow-Johnson) — the biquad coefficient formulas used for peaking, shelving, low-pass and high-pass filters.
 
 ## Lock screen
 
