@@ -343,12 +343,9 @@ class LrclibLyricsRepository: LyricsRepository {
 
     /// 这条记录的 Lyricsfile 能不能拼出逐词时间轴；能就返回逐行 `words`。
     ///
-    /// 只认**带词时间**的那种记录（`hasWordSync`）。行文本必须与 `syncedLyrics`
-    /// 解析出来的行**逐行对上**才采用 —— 对不上的部分不猜：宁可整首退回行级，
-    /// 也不能让逐词高亮跑到别的句子上。
-    ///
-    /// 行时间以 `syncedLyrics` 为准：歌词页的滚动、跳转都是按它 seek 的，
-    /// 逐词必须跟着它走（Lyricsfile 的行起点常差几十到几百毫秒）。
+    /// 只认**带词时间**的那种记录（`hasWordSync`）。配对、平移与"词拼起来必须等于行正文"
+    /// 那道闸都在 `LyricsfileParser.wordTimings`（纯 Foundation，`Tests/LyricsRecordingMatch`
+    /// 直接钉住它）；这里只负责读记录字段与日志。
     private func wordTimings(from song: LrclibSong, timedLines: [LyricsLineDto]) -> [[LyricsWordDto]]? {
         guard song.hasWordSync == true,
               let lyricsfile = song.lyricsfile,
@@ -356,87 +353,23 @@ class LrclibLyricsRepository: LyricsRepository {
             return nil
         }
 
-        let fileLines = LyricsfileParser.lines(from: lyricsfile)
-        guard fileLines.contains(where: { !$0.words.isEmpty }) else { return nil }
-
-        // 逐行按顺序配对（两边行数常不一样：一边多一句前奏、一边少一句重复）。
-        var pairs: [Int: Int] = [:]
-        var timedIndex = 0
-        var fileIndex = 0
-
-        while timedIndex < timedLines.count, fileIndex < fileLines.count {
-            let timedText = LyricsfileParser.normalizedText(timedLines[timedIndex].content)
-            let fileText = LyricsfileParser.normalizedText(fileLines[fileIndex].text)
-
-            if timedText == fileText {
-                pairs[timedIndex] = fileIndex
-                timedIndex += 1
-                fileIndex += 1
-            } else if timedIndex + 1 < timedLines.count,
-                      LyricsfileParser.normalizedText(timedLines[timedIndex + 1].content) == fileText {
-                timedIndex += 1
-            } else if fileIndex + 1 < fileLines.count,
-                      timedText == LyricsfileParser.normalizedText(fileLines[fileIndex + 1].text) {
-                fileIndex += 1
-            } else {
-                // 两边措辞不同：都不配对，一起往后走。
-                timedIndex += 1
-                fileIndex += 1
-            }
-        }
-
-        // 不到一半的行配上了 ⇒ 不采用（整首退回行级），不拿半份逐词去猜。
-        guard pairs.count * 2 >= timedLines.count else {
+        guard let result = LyricsfileParser.wordTimings(
+            fileLines: LyricsfileParser.lines(from: lyricsfile),
+            timedLines: timedLines
+        ) else {
             writeDetailedLog(
-                "[LRCLIB] Lyricsfile paired only \(pairs.count)/\(timedLines.count) line(s)"
-                    + " — not adopting word timings"
+                "[LRCLIB] Lyricsfile carries no usable word timings for \(timedLines.count) line(s)"
+                    + " — not adopting"
             )
             return nil
         }
 
-        var result: [[LyricsWordDto]] = []
-
-        for (index, line) in timedLines.enumerated() {
-            guard let pairedIndex = pairs[index], !fileLines[pairedIndex].words.isEmpty else {
-                result.append([])
-                continue
-            }
-
-            let fileLine = fileLines[pairedIndex]
-            let lineStartMs = line.offsetMs ?? 0
-            let lineEndMs: Int
-            if index + 1 < timedLines.count, let next = timedLines[index + 1].offsetMs {
-                lineEndMs = next
-            } else if let end = line.endOffsetMs {
-                lineEndMs = end
-            } else {
-                lineEndMs = lineStartMs + 4_000
-            }
-
-            // 行起点用 LRC 的，词之间的相对位置用 Lyricsfile 的。
-            let shiftMs = lineStartMs - fileLine.words[0].startMs
-            var words: [LyricsWordDto] = []
-
-            for (wordIndex, word) in fileLine.words.enumerated() {
-                let text = word.text.trimmingCharacters(in: .whitespaces)
-                guard !text.isEmpty else { continue }
-
-                let startMs = word.startMs + shiftMs
-                let endMs = wordIndex + 1 < fileLine.words.count
-                    ? fileLine.words[wordIndex + 1].startMs + shiftMs
-                    : lineEndMs
-
-                words.append(LyricsWordDto(text: text, startMs: startMs, endMs: max(endMs, startMs)))
-            }
-
-            result.append(words)
-        }
-
-        guard result.contains(where: { !$0.isEmpty }) else { return nil }
+        let adopted = result.words.filter { !$0.isEmpty }.count
         writeDetailedLog(
-            "[LRCLIB] Lyricsfile word timings adopted — \(pairs.count)/\(timedLines.count) line(s) paired"
+            "[LRCLIB] Lyricsfile word timings adopted — \(adopted)/\(timedLines.count) line(s)"
+                + " (paired \(result.paired), text mismatch \(result.mismatched))"
         )
-        return result
+        return result.words
     }
 
     private func mapSyncedLyricsLines(_ lines: [String]) -> [LyricsLineDto] {

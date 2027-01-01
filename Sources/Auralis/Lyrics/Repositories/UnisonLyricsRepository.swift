@@ -8,7 +8,8 @@ import Foundation
 ///            "syncType": "richsync" | "linesync" | "plain",
 ///            "confidence": "low" | "medium" | "high",
 ///            "id", "videoId", "language", "score", "voteCount"}}
-/// 没命中时**没有 `data`**，只有 `{"success": false, "error", "code", "hint"}`。
+/// 没命中时**没有 `data`**，只有 `{"success": false, "error", "code", "hint"}`；
+/// `503 LOOKUP_PENDING` 是"还在匹配、稍后再试"（带 `Retry-After`），不是没命中（见 `fetchData`）。
 /// 公开文档在 `github.com/better-lyrics/unison`（AGPL-3.0）与 `docs.betterlyrics.org/unison`。
 ///
 /// ── 匹配是谁做的
@@ -106,8 +107,14 @@ final class UnisonLyricsRepository: LyricsRepository {
 
     /// 拿到 `data` 才算成功：信封里的 `success` 为假时没有 `data`，
     /// `format` 不是 ttml 时也没必要往下走。
+    ///
+    /// `503 LOOKUP_PENDING`：服务端还在给这首曲子匹配歌词（官方文档："We're still matching
+    /// this track. Try again in a few seconds."，带 `Retry-After`）。这不是"没有词" ——
+    /// 以前一次 503 就被当成查无此歌；现在按文档退避重试两次（见 `getJSONRetrying`）。
     private static func fetchData(_ url: URL, title: String, artist: String) -> [String: Any]? {
-        guard let payload = LyricsSourceHTTP.getJSON(url, tag: "Unison") else { return nil }
+        guard let payload = LyricsSourceHTTP.getJSONRetrying(
+            url, tag: "Unison", when: 503, delays: [1.0, 2.0]
+        ) else { return nil }
 
         guard let envelope = payload as? [String: Any] else {
             writeDetailedLog("[Unison] \"\(title)\": response was not an object")

@@ -269,7 +269,34 @@ do {
     print("  FAIL other-first TTML parsing threw \(error)")
 }
 
-// MARK: - ⑥ 行 DTO 的形状：歌手挂在行上，空白行判据不受影响
+// MARK: - ⑥ 空 agent（`ttm:agent=""`）按 AMLL 视为缺省 v1，不另算一位
+//
+// AMLL：`line.agentId || Values.AgentDefault` —— 空串是假值，落回 v1。
+// 本仓库以前把 `""` 当成一位独立歌手，于是后面真正的 v1 行被判成"换人了"翻到对唱侧。
+
+let emptyAgentTtml = """
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
+  <body><div>
+    <p begin="1s" end="2s" itunes:key="L1" ttm:agent="">First</p>
+    <p begin="3s" end="4s" itunes:key="L2" ttm:agent="v1">Second</p>
+    <p begin="5s" end="6s" itunes:key="L3" ttm:agent="v2">Third</p>
+  </div></body>
+</tt>
+"""
+
+do {
+    let parsed = try AmllTtmlParser.parse(emptyAgentTtml)
+    requireEqual(
+        parsed.lines.map { $0.isFlipped ? "R" : "L" }.joined(separator: ","),
+        "L,L,R",
+        "an empty agent id is the default singer; only the real v2 flips"
+    )
+} catch {
+    failures += 1
+    print("  FAIL empty-agent TTML parsing threw \(error)")
+}
+
+// MARK: - ⑦ 行 DTO 的形状：歌手挂在行上，空白行判据不受影响
 
 var duetLine = LyricsLineDto(content: "He answers", offsetMs: 4000)
 duetLine.agent = LyricsAgentDto(

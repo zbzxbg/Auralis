@@ -21,6 +21,7 @@ struct LrclibSong: Decodable {
     /// 而在下面的 `lyricsfile` 里。
     var hasWordSync: Bool?
 
-    /// 记录的 Lyricsfile：一份 YAML，行带 start/end，词带各自的 start。
+    /// 记录的 Lyricsfile：一份 YAML，行带 start/end，词带各自的 start
+    /// （规范还允许词带可选的 end）。
     var lyricsfile: String?
 }

@@ -95,6 +95,46 @@ enum LyricsSourceHTTP {
         return String(data: data, encoding: .utf8)
     }
 
+    /// 对某个状态码**退避重试**的 GET + JSON。
+    ///
+    /// 给谁用：Unison 的 `503 LOOKUP_PENDING` —— 服务端还在给这首曲子匹配歌词，
+    /// 官方文档写的是 "Try again in a few seconds"（带 `Retry-After`）。这不是"没有词"，
+    /// 以前一次 503 就被当成查无此歌。
+    ///
+    /// 等多久：优先听 `Retry-After`（秒），夹在 0.5～2.5s 之间；没有这个头就按 `delays` 依次给。
+    /// 重试次数用完仍是那个状态 ⇒ nil（与其它失败一样交给调用方）。
+    /// 总预算最多几秒：单源取词整条链路都在同步路径上（见文件头）。
+    static func getJSONRetrying(
+        _ url: URL,
+        headers: [String: String] = [:],
+        tag: String,
+        when retryStatus: Int,
+        delays: [TimeInterval]
+    ) -> Any? {
+        let host = url.host ?? "?"
+        for attempt in 0...delays.count {
+            let response = perform(URLRequest(url: url), headers: headers, tag: tag)
+            let pending = response.status == retryStatus
+            if !pending || attempt == delays.count {
+                guard (200..<300).contains(response.status), let body = response.body else {
+                    if response.status != 0 {
+                        writeDetailedLog("[\(tag)] \(host) answered \(response.status)")
+                    }
+                    return nil
+                }
+                return try? JSONSerialization.jsonObject(with: body)
+            }
+
+            let delay = response.retryAfter.map { min(max($0, 0.5), 2.5) } ?? delays[attempt]
+            writeDetailedLog(
+                "[\(tag)] \(host) answered \(response.status) — retrying in \(delay)s"
+                    + " (attempt \(attempt + 1)/\(delays.count + 1))"
+            )
+            Thread.sleep(forTimeInterval: delay)
+        }
+        return nil
+    }
+
     /// 查字典用的小工具：`dig(root, ["req", "data", "lyric"])`。
     /// 中间任何一层不是字典就返回 nil（JSON 的形状经常随接口版本变）。
     static func dig(_ root: Any?, _ path: [String]) -> Any? {
@@ -106,11 +146,20 @@ enum LyricsSourceHTTP {
         return current
     }
 
-    private static func send(
+    private struct Response {
+        let body: Data?
+        /// 0 = 没拿到 HTTP 响应（超时 / 网络错误）。
+        let status: Int
+        /// `Retry-After` 头里的秒数（没有、或不是秒数 ⇒ nil）。
+        let retryAfter: TimeInterval?
+    }
+
+    /// 发一次请求。超时 / 网络错误在这里记日志并返回 `status == 0`；状态码的语义交给调用方。
+    private static func perform(
         _ original: URLRequest,
         headers: [String: String],
         tag: String
-    ) -> Data? {
+    ) -> Response {
         var request = original
         request.setValue(
             userAgent(for: request.url?.host),
@@ -125,25 +174,40 @@ enum LyricsSourceHTTP {
         let semaphore = DispatchSemaphore(value: 0)
         var body: Data?
         var status = 0
+        var retryAfter: TimeInterval?
         var failure: Error?
 
         session.dataTask(with: request) { responseData, response, taskError in
             body = responseData
-            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if let http = response as? HTTPURLResponse {
+                status = http.statusCode
+                retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+            }
             failure = taskError
             semaphore.signal()
         }.resume()
 
         if semaphore.wait(timeout: .now() + 10) == .timedOut {
             writeDetailedLog("[\(tag)] \(host) timed out")
-            return nil
+            return Response(body: nil, status: 0, retryAfter: nil)
         }
         if let failure {
             writeDetailedLog("[\(tag)] \(host) failed: \(failure.localizedDescription)")
-            return nil
+            return Response(body: nil, status: 0, retryAfter: nil)
         }
-        guard (200..<300).contains(status) else {
-            writeDetailedLog("[\(tag)] \(host) answered \(status)")
+        return Response(body: body, status: status, retryAfter: retryAfter)
+    }
+
+    /// 2xx 才算成功，其它一律 nil（状态码记一行日志）。
+    private static func send(
+        _ original: URLRequest,
+        headers: [String: String],
+        tag: String
+    ) -> Data? {
+        let response = perform(original, headers: headers, tag: tag)
+        guard response.status != 0 else { return nil }
+        guard (200..<300).contains(response.status), let body = response.body else {
+            writeDetailedLog("[\(tag)] \(original.url?.host ?? "?") answered \(response.status)")
             return nil
         }
         return body

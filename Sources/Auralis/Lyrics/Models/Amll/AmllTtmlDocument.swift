@@ -102,9 +102,10 @@ final class AmllTtmlNode {
     /// （`rubyAnnotationNames` / `rubyAnnotationStyles`）。不跳它们，正文会被拼成 `漢かん`
     /// —— 那一行就会多出读音，逐词 span 里的读音也会一起进词条（高亮的字范围跟着偏）。
     ///
-    /// 计时正文可忽略元素之间的纯空白文本节点（换行、缩进，或不止一个空格），
-    /// 与词间空白处理保持一致。行级纯文本默认保留原有空白；**单个空格**始终保留 ——
-    /// 那是真正的词间分隔，不是排版。
+    /// 计时正文可忽略元素之间的纯空白文本节点：**带换行**的是排版空白，整个丢；
+    /// **不带换行**的是词间分隔，哪怕不止一个空格也折叠成一个（与 AMLL 官方解析器的
+    /// `\s+` → 单空格一致 —— 否则两个空格就会把 `Hello  world` 变成 `Helloworld`）。
+    /// 行级纯文本默认保留原有空白。
     func text(
         excludingRoles excludedRoles: Set<String> = [],
         ignoringFormattingWhitespace: Bool = false
@@ -115,8 +116,8 @@ final class AmllTtmlNode {
         return contents.map { content in
             switch content {
             case .text(let text):
-                if ignoringFormattingWhitespace, text.allSatisfy(\.isWhitespace), text != " " {
-                    return ""
+                if ignoringFormattingWhitespace, text.allSatisfy(\.isWhitespace) {
+                    return text.contains(where: \.isNewline) ? "" : " "
                 }
                 return text
             case .child(let child):

@@ -468,11 +468,14 @@ class MusixmatchLyricsRepository: LyricsRepository {
                 if let trackId = richSyncTrackId, richSyncHasFlag {
                     if let richSync = try? getRichSync(trackId: trackId) {
                         for richLine in richSync {
-                            richSyncWordsByTimeMs[Int(richLine.ts * 1000)] = richLine.l.map {
-                                LyricsWordDto(
-                                    text: $0.c,
-                                    startMs: Int((richLine.ts + $0.o) * 1000)
-                                )
+                            richSyncWordsByTimeMs[Int(richLine.ts * 1000)] = richLine.l.map { word in
+                                let startMs = Int((richLine.ts + word.o) * 1000)
+                                // `d`（时长）给了就用它：行末那个词唱完就熄，
+                                // 而不是借"下一行的起点"一直亮到下一句开口。
+                                let endMs = word.d.map {
+                                    max(Int((richLine.ts + word.o + $0) * 1000), startMs)
+                                }
+                                return LyricsWordDto(text: word.c, startMs: startMs, endMs: endMs)
                             }
                         }
                         let richFirst = richSync.prefix(5).map { String(format: "%.2f", $0.ts) }.joined(separator: ",")

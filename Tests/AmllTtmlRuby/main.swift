@@ -106,7 +106,7 @@ let rubyStyledTtml = """
   <body dur="30s">
     <div>
       <p begin="20s" end="22s">
-        <span tts:ruby="container"><span tts:ruby="base">所</span><span tts:ruby="textContainer"><span tts:ruby="text" begin="20.1s" end="20.4s">しょ</span></span></span><span tts:ruby="container"><span tts:ruby="base">詮</span><span tts:ruby="textContainer"><span tts:ruby="text" begin="20.4s" end="21s">せん</span></span></span>
+        <span tts:ruby="container"><span tts:ruby="base">所</span><span tts:ruby="textContainer"><span tts:ruby="text" begin="20.1s" end="20.4s">しょ</span></span></span><span tts:ruby="container"><span tts:ruby="base">詮</span><span tts:ruby="textContainer"><span tts:ruby="text" begin="20.4s" end="20.7s">せ</span><span tts:ruby="text" begin="20.7s" end="21s">ん</span></span></span>
       </p>
     </div>
   </body>
@@ -394,8 +394,11 @@ let structureTtml = """
       <p begin="6s" itunes:key="L2" ttm:agent="v1"><span begin="6s" end="7s">う</span><span ttm:role="x-bg"><span begin="6.2s" end="6.8s">ah</span><span ttm:role="x-roman">aa</span></span></p>
     </div>
     <div>
-      <p begin="8s" end="9s" itunes:key="L3"><span begin="8s" end="8.5s">え</span></p>
-      <p begin="10s" end="11s" itunes:key="L4"><span begin="10s" end="10.5s">お</span></p>
+      <!-- L3 / L4 各给两个词：mapper 只在「≥50% 的行有 ≥2 个词」时才保留逐词
+           （AmllLyricsMapper.wordLevelCoverage*），下面要在 DTO 上验 obscene / empty-beat，
+           这两行要是只有一个词，整首的 words 会被那道闸丢光。 -->
+      <p begin="8s" end="9s" itunes:key="L3"><span begin="8s" end="8.5s">え</span><span begin="8.5s" end="9s">ん</span></p>
+      <p begin="10s" end="11s" itunes:key="L4"><span begin="10s" end="10.5s">お</span><span begin="10.5s" end="11s">ん</span></p>
     </div>
   </body>
 </tt>

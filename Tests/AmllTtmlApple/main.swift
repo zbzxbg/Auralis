@@ -146,7 +146,9 @@ do {
         require(second.backgroundVocal?.isBeforePrimary == false, "background vocal is after the main words")
     }
 
-    requireEqual(parsed.lastLineEndMs ?? -1, 13_900, "last line end = the maximum span end")
+    // 行尾以主词**与副唱**里最晚的结束为准（与 AMLL 的 calculateTimeRange 一致）：
+    // 这一行 L2 的副唱 (ooh) 唱到 14.4s，比主词 goodbye 的 13.9s 晚。
+    requireEqual(parsed.lastLineEndMs ?? -1, 14_400, "last line end = the latest of main and background span ends")
 } catch {
     failures += 1
     print("  FAIL apple word TTML parsing threw \(error)")
@@ -337,6 +339,16 @@ let primaryTextCases: [(
     (
         "包装节点之间的空格并入前一个嵌套音节",
         "<p begin=\"0s\" end=\"4s\"><span><span begin=\"1s\" end=\"2s\">Hello</span></span> <span><span begin=\"2s\" end=\"3s\">world</span></span></p>",
+        "Hello world", 0, 4_000, [("Hello ", 1_000, 2_000), ("world", 2_000, 3_000)]
+    ),
+    (
+        "两个空格的词间分隔折叠成一个，逐词不丢（AMLL 把连续空白折叠成一个空格）",
+        "<p begin=\"0s\" end=\"4s\"><span begin=\"1s\" end=\"2s\">Hello</span>  <span begin=\"2s\" end=\"3s\">world</span></p>",
+        "Hello world", 0, 4_000, [("Hello ", 1_000, 2_000), ("world", 2_000, 3_000)]
+    ),
+    (
+        "词间的制表符同样是词间分隔",
+        "<p begin=\"0s\" end=\"4s\"><span begin=\"1s\" end=\"2s\">Hello</span>\t<span begin=\"2s\" end=\"3s\">world</span></p>",
         "Hello world", 0, 4_000, [("Hello ", 1_000, 2_000), ("world", 2_000, 3_000)]
     ),
     (

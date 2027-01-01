@@ -302,7 +302,7 @@ enum AmllTtmlParser {
 
     /// AMLL 的 Apple Music 风格分边：按实际歌词行的演唱者变化逐行交替。
     ///
-    /// - 缺省 agent 视为 `v1`，未声明的 agent 仍是普通个人声部；
+    /// - 缺省 agent（没有、或 `ttm:agent=""`）视为 `v1`，未声明的 agent 仍是普通个人声部；
     /// - `group` 行永远在主侧，且不更新上一位非 group 歌手；
     /// - 首位非 group 是 `other` 时直接在对唱侧，否则在主侧；
     /// - 同一位保持上次侧别，换一位就翻转。
@@ -314,7 +314,11 @@ enum AmllTtmlParser {
         var lastPersonIsDuet = false
 
         for index in lines.indices {
-            let agentId = lines[index].agent ?? "v1"
+            // 空的 `ttm:agent=""` 按 AMLL 的 `line.agentId || v1` 视为缺省歌手，
+            // 不另算一位（否则它会把后面真正的 v1 行翻到对唱侧）。
+            let declared = lines[index].agent?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let agentId = declared.flatMap { $0.isEmpty ? nil : $0 } ?? "v1"
             let agent = agents[agentId]
             let isGroup = agent?.isGroup ?? false
             let isOther = agent?.isOther ?? false
@@ -588,7 +592,7 @@ enum AmllTtmlParser {
         let sidecarTranslationTrack = key.flatMap {
             preferredSidecar(in: translations[$0] ?? [], preferring: translationLanguage)
         }
-        let sidecarTranslation = sidecarTranslationTrack?.text
+        let sidecarTranslation = sidecarTranslationTrack
 
         // 罗马音/音译**不**跟着语言偏好走：那是读音，不是译文，多语言的情况也不存在。
         let inlineRomanization = preferredAuxiliary(
@@ -599,7 +603,7 @@ enum AmllTtmlParser {
         let sidecarRomanizationTrack = key.flatMap {
             preferredSidecar(in: transliterations[$0] ?? [])
         }
-        let sidecarRomanization = sidecarRomanizationTrack?.text
+        let sidecarRomanization = sidecarRomanizationTrack
 
         let translationLanguage = inlineTranslation?.language ?? sidecarTranslation?.language
 
@@ -705,15 +709,20 @@ enum AmllTtmlParser {
     }
 
     /// `index` 之后那个**纯空白文本节点**（换行不算词间空格，见 `parseTimedSpans`）。
+    ///
+    /// 不止一个空格也折叠成**一个**：与 AMLL 官方解析器的 `\s+ → " "` 一致，也必须与
+    /// `AmllTtmlNode.text(ignoringFormattingWhitespace:)` 同一口径 —— 那边把这种节点
+    /// 折叠成一个空格，这里若原样带上，`syllables` 拼出来就比 `plainText` 多出空格，
+    /// 覆盖校验失败 ⇒ 整行退回行级，而且 `plainText` 已经把空格丢了（显示成 `Helloworld`）。
     private static func trailingSeparator(
         after index: Int,
         in contents: [AmllTtmlNode.Content]
     ) -> String {
         guard index + 1 < contents.count,
               case .text(let separator) = contents[index + 1],
-              !separator.contains("\n"),
+              !separator.contains(where: \.isNewline),
               separator.allSatisfy(\.isWhitespace) else { return "" }
-        return separator
+        return " "
     }
 
     /// 一个 ruby 容器（`tts:ruby="container"`）→ **一个词条**：正文取 base、时间取注音的并集。
@@ -742,7 +751,10 @@ enum AmllTtmlParser {
         let rubyTags: [AmllTtmlRubyTag] = container.descendants {
             $0.rubyStyle == "text"
         }.compactMap { node in
-            guard let reading = normalized(node.text()),
+            // ⚠️ 不能用 `node.text()`：`text()` 把 `tts:ruby="text"` 整个当成注音跳过
+            // （它不是歌词正文），对注音节点自己恒返回空串 ⇒ 取不到读音，连带取不到时间，
+            // 整个 ruby 容器就被丢了（AMLL 官方 ruby 样本：期望 3 个词条，解析出 0 个）。
+            guard let reading = normalized(rubyReadingText(in: node)),
                   let begin = parseTimeMs(node.attribute("begin")),
                   let end = parseTimeMs(node.attribute("end")),
                   end >= begin else { return nil }
@@ -765,6 +777,22 @@ enum AmllTtmlParser {
             isObscene: markers.isObscene,
             emptyBeat: markers.emptyBeat
         )
+    }
+
+    /// `tts:ruby="text"` 节点自己的读音：直接拼它的文本子节点（CDATA 由文档层并成文本节点）。
+    /// 嵌套在里面的 ruby 容器不属于这一片注音，跳过。
+    private static func rubyReadingText(in node: AmllTtmlNode) -> String {
+        node.contents.map { content in
+            switch content {
+            case .text(let text):
+                return text
+            case .child(let child):
+                guard child.rubyStyle != "container", child.rubyStyle != "textContainer" else {
+                    return ""
+                }
+                return rubyReadingText(in: child)
+            }
+        }.joined()
     }
 
     /// 解析背景人声子树。v1 只负责把内容取出来，拼到行尾的决策在 mapper 里。
