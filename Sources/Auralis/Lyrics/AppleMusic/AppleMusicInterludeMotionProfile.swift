@@ -3,13 +3,14 @@ import Foundation
 
 // 移植自 MeloX `MeloX/Core/Lyrics/AppleMusicInterludeMotionProfile.swift`（GPL-3.0）。
 //
-// 间奏「呼吸点」的几何与时间参数（观察自 Apple Music 26.6 的
-// `InstrumentalContentLayer` / `LyricsSpecs`）。
+// 间奏「呼吸点」的几何与时间参数。时间曲线与动画参数取自 MeloX 对 Apple Music 26.6
+// `InstrumentalContentLayer` / `LyricsSpecs` 的标定；点径与点距比标定值略大，便于在
+// 更小的正文旁边辨认。
 struct AppleMusicInterludeMotionProfile: Hashable, Sendable {
     static let iOS26_6 = AppleMusicInterludeMotionProfile(
         dotCount: 3,
-        dotLength: 12,
-        dotMargin: 8,
+        dotLength: 16,
+        dotMargin: 10,
         viewHeight: 40,
         fillLeadInDuration: 1,
         fillAnimationDuration: 0.8,

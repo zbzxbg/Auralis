@@ -310,11 +310,11 @@ struct AppleMusicLyricsPage: View {
     /// 上一次推间奏时的歌词身份 —— 换歌 / 换源 / 换时间轴后要重推。
     @State private var interludeLyricsFingerprint: String = ""
 
-    /// 间奏判定的口径：`LyricInterludeDetectionPolicy.standard`（15s）。
+    /// 间奏判定的口径：`LyricInterludeDetectionPolicy.standard`（6s）。
     ///
-    /// 15s 取自 Musixmatch 对间奏标记（`♪`）的规则：连续 15 秒以上没有可同步的歌词
-    /// 才算一段间奏。MeloX 默认的 4.0s 会把"两句之间换一口气"也当成间奏 —— 每一处都
-    /// 多出一条驻留行（`AppleMusicInterludeRow`），看起来像歌词凭空多出空行。
+    /// 纯时间阈值：从上一句人声结束到下一句开口之间空了 6 秒以上才画呼吸点。
+    /// 每段间奏占一条驻留行（`AppleMusicInterludeRow`），阈值过低会让短换气也变成
+    /// 一行空白；阈值过高则会漏掉较短的器乐间奏。
     ///
     /// ⚠️ 先写死、暂时不做开关：这是口味，得先在真机上把"只在真间奏处画"与
     /// "短间隙也画"各听一遍。在那之前露一个开关，只是多一个排查型开关的处置
@@ -371,7 +371,7 @@ struct AppleMusicLyricsPage: View {
         // ⚠️ 只在**重推**时打（换歌那一次），不是每帧 —— 不然日志会被刷爆。
         //
         // **每段多长也带上** —— 那 17 条各占一行高的驻留行（`AppleMusicInterludeRow`）会造成
-        // 「歌词有额外换行」。下一份日志直接看这串数就能定阈值（现在 15s）。
+        // 「歌词有额外换行」。下一份日志直接看这串数就能核对阈值（现在 6s）。
         let gaps = detected.map { String(format: "%.1f", $0.gapDuration) }.joined(separator: ",")
         writeDebugLog(
             "[Interlude] \(detected.count) interlude(s) in \(lines.count) line(s), gaps=[\(gaps)]"
@@ -468,30 +468,31 @@ struct AppleMusicLyricsPage: View {
                             ForEach(Array(lines.enumerated()), id: \.element.id) { pair in
                                 let line = pair.element
                                 // 间奏行驻留在**这一句的上面**（MeloX 的
-                                // `displayBeforeLyricID` 就是这个意思）：没有对应间奏时
-                                // `interludeRow` 一个视图都不产出，布局与改动前逐像素一致。
-                                VStack(alignment: .leading, spacing: 0) {
-                                    interludeRow(
-                                        above: line,
-                                        position: interludePosition
-                                    )
-                                    row(
-                                        for: line,
-                                        // 上一句是谁唱的：横屏右栏很矮，同一位歌手连着唱时
-                                        // 名字只出一次（Apple Music 也是按"换人"分组，不是每句都写）。
-                                        previousAgent: pair.offset > 0
-                                            ? lines[pair.offset - 1].agent
-                                            : nil,
-                                        position: position,
-                                        focusedLyricID: focusedLyricID,
-                                        focusDistance: focusedLineIndex.map {
-                                            abs(pair.offset - $0)
-                                        },
-                                        availableWidth: availableWidth,
-                                        showsAgentNames: showsDuetAgentNames,
-                                        lineMeanings: meanings[pair.offset] ?? []
-                                    )
-                                }
+                                // `displayBeforeLyricID` 就是这个意思），但必须是
+                                // `LazyVStack` 的独立子项：块间距只在兄弟项之间生效，
+                                // 塞进下一句的 `VStack` 会让圆点上方有块间距、下方零间距，
+                                // 看起来贴着下一句。没有对应间奏时 `interludeRow` 不产出
+                                // 视图，布局不会多出间距。
+                                interludeRow(
+                                    above: line,
+                                    position: interludePosition
+                                )
+                                row(
+                                    for: line,
+                                    // 上一句是谁唱的：横屏右栏很矮，同一位歌手连着唱时
+                                    // 名字只出一次（Apple Music 也是按"换人"分组，不是每句都写）。
+                                    previousAgent: pair.offset > 0
+                                        ? lines[pair.offset - 1].agent
+                                        : nil,
+                                    position: position,
+                                    focusedLyricID: focusedLyricID,
+                                    focusDistance: focusedLineIndex.map {
+                                        abs(pair.offset - $0)
+                                    },
+                                    availableWidth: availableWidth,
+                                    showsAgentNames: showsDuetAgentNames,
+                                    lineMeanings: meanings[pair.offset] ?? []
+                                )
                                 .id(line.id)
                             }
 
@@ -971,11 +972,11 @@ struct AppleMusicLyricsPage: View {
     //
     // 某一句歌词**上方**那条间奏行（三个呼吸点）。
     //
-    // 位置沿用 MeloX 的 `displayBeforeLyricID`：间奏行属于**下一句歌词**，
-    // 也就是"这段没人唱的空白"在谱面上的位置 —— 画在两句之间，不是另起一块。
+    // 位置沿用 MeloX 的 `displayBeforeLyricID`：间奏行排在**下一句歌词前面**，
+    // 也就是"这段没人唱的空白"在谱面上的位置 —— 画在两句之间。它是 `LazyVStack`
+    // 的独立子项，上下两侧吃到同一份块间距，圆点因此垂直居中于相邻两句之间。
     //
-    // 这一行没有对应间奏时**一个视图都不产出**（`EmptyView`），所以
-    // 上面那个 `VStack` 里只剩歌词行本身，布局与"没有这个功能"时完全一致；
+    // 这一行没有对应间奏时**一个视图都不产出**（`EmptyView`），所以不会多出间距；
     // 有间奏时那条驻留行才出现（点阵不亮的时候它占位但不画东西）。
     //
     // ⚠️ `position` 是从 body 里传下来的**整页唯一那一份**，不要在这里重算

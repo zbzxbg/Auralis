@@ -39,7 +39,7 @@ struct AppleMusicInterludeRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 点径跟着正文走：这一页的字号从 20（预览）到 24（横屏）不等，而点径是绝对值 ——
-    /// 同一个 12pt 的点在 22pt 正文旁边会比 Apple Music 那档（36pt 正文）明显大一圈。
+    /// 同一档基准点径在 22pt 正文旁边会比 Apple Music 那档（36pt 正文）明显大一圈。
     private var profile: AppleMusicInterludeMotionProfile {
         Self.baseProfile.scaledDots(toFontSize: fontSize)
     }
