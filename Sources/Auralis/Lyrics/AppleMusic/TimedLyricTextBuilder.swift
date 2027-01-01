@@ -179,6 +179,20 @@ enum TimedLyricTextBuilder {
                     usesWordTimingForLongTone: wordTiming.usesWordTimingForLongTone,
                     isWhitespace: character.isWhitespace
                 )
+            if let ruby = character.ruby, !ruby.isEmpty {
+                let fragments = ruby.map { tag in
+                    LyricRubyAnnotationFragment(
+                        text: tag.text,
+                        startTime: tag.startTime,
+                        endTime: max(tag.endTime, tag.startTime)
+                    )
+                }
+                attributed[attributedRange][LyricRubyTextAttributeKey.self] =
+                    LyricRubyTextAttribute(
+                        unitIndex: character.syllableIndex,
+                        fragments: fragments
+                    )
+            }
         }
 
         // ruby 水平偏移：按字符起点写入。
@@ -524,7 +538,9 @@ enum TimedLyricTextBuilder {
     private static func timedCharacters(
         from syllables: [LyricSyllable]
     ) -> [TimedCharacter] {
-        syllables.flatMap { syllable -> [TimedCharacter] in
+        syllables.enumerated().flatMap { syllableEntry -> [TimedCharacter] in
+            let syllableIndex = syllableEntry.offset
+            let syllable = syllableEntry.element
             let characters = Array(syllable.text)
             guard !characters.isEmpty else { return [] }
 
@@ -547,7 +563,9 @@ enum TimedLyricTextBuilder {
                     syllableStartTime: syllable.startTime,
                     syllableEndTime: syllable.endTime,
                     characterIndex: entry.offset,
-                    characterCount: characters.count
+                    characterCount: characters.count,
+                    syllableIndex: syllableIndex,
+                    ruby: syllable.ruby
                 )
             }
         }
@@ -706,6 +724,8 @@ private extension TimedLyricTextBuilder {
         let syllableEndTime: TimeInterval
         let characterIndex: Int
         let characterCount: Int
+        let syllableIndex: Int
+        let ruby: [LyricRubyTag]?
 
         var isLineBreak: Bool {
             text == "\n" || text == "\r" || text == "\r\n"

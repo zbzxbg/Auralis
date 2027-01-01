@@ -73,3 +73,11 @@ struct LyricFocusOpacityEndpoints: Equatable, Sendable {
 struct LyricRubyPlacementTextAttribute: TextAttribute, Hashable, Sendable {
     let horizontalOffset: CGFloat
 }
+
+/// 挂在 ruby 基字上的注音信息。渲染器据此把同一音节的基字 run 合并定位，
+/// 并在基字上方按分片时间绘制读音。
+@available(iOS 26.0, *)
+struct LyricRubyTextAttribute: TextAttribute, Hashable, Sendable {
+    let unitIndex: Int
+    let fragments: [LyricRubyAnnotationFragment]
+}

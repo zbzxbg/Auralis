@@ -150,6 +150,17 @@ struct SynchronizedLyricText: View {
         trailsRight ? .leading : alignment.textAlignment
     }
 
+    /// 这一行是否有需要画在基字上方的 ruby 注音。
+    private var hasRubyAnnotations: Bool {
+        syllables.contains { !($0.ruby?.isEmpty ?? true) }
+    }
+
+    /// 给主歌词顶部留出注音层的高度，避免注音压到上一行或换行后的前一行。
+    private var rubyHeadroom: CGFloat {
+        guard hasRubyAnnotations else { return 0 }
+        return LyricRubyMetrics.headroom(forPrimaryFontSize: fontSize)
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -276,10 +287,12 @@ struct SynchronizedLyricText: View {
                         trailsLines: trailsRight
                     ),
                     appliesTimingEffects: appliesTimingEffects,
-                    timingEffectsStrength: focusStrength
+                    timingEffectsStrength: focusStrength,
+                    primaryColor: primaryColor
                 )
             )
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, rubyHeadroom)
         // 居右行需要一个确定宽度的排版视图：渲染器把每行的右沿对齐到这个宽度，
         // 视图本身再由外层 VStack 的 `.trailing` 放到右边。
         .frame(
@@ -330,7 +343,8 @@ struct SynchronizedLyricText: View {
             lineProgressionGradientFeather: CGFloat(profile.lineProgressionGradientFeather),
             highlightGradientReduction: 0,
             lineFinishProgressAnimationDuration: profile.lineFinishProgressAnimationDuration,
-            liftMode: .character
+            liftMode: .character,
+            primaryFontSize: fontSize
         )
     }
 
@@ -420,7 +434,8 @@ struct SynchronizedLyricText: View {
                     trailsLines: trailsRight
                 ),
                 appliesTimingEffects: appliesTimingEffects,
-                timingEffectsStrength: focusStrength
+                timingEffectsStrength: focusStrength,
+                primaryColor: primaryColor
             )
         )
         .padding(.bottom, AppleMusicLyricsSupplementalTextProfile.iOS26_6.transliterationSpacing)
@@ -472,7 +487,8 @@ struct SynchronizedLyricText: View {
             lineProgressionGradientFeather: CGFloat(profile.lineProgressionGradientFeather),
             highlightGradientReduction: 0,
             lineFinishProgressAnimationDuration: profile.lineFinishProgressAnimationDuration,
-            liftMode: .character
+            liftMode: .character,
+            primaryFontSize: romanizationFontSize
         )
     }
 

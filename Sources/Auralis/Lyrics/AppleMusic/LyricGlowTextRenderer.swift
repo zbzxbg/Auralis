@@ -39,6 +39,8 @@ struct LyricGlowTextRenderer: TextRenderer {
         let highlightGradientReduction: CGFloat
         let lineFinishProgressAnimationDuration: TimeInterval?
         let liftMode: LyricsLiftMode
+        /// 主歌词字号；ruby 注音字号按 `LyricRubyMetrics` 从这里折算。
+        let primaryFontSize: CGFloat
 
         fileprivate var drawsGlow: Bool {
             glowRadius > 0 && glowOpacity > 0
@@ -77,6 +79,7 @@ struct LyricGlowTextRenderer: TextRenderer {
     let layoutConfiguration: LayoutConfiguration
     let appliesTimingEffects: Bool
     var timingEffectsStrength: Double
+    let primaryColor: Color
 
     /// 只让**焦点强度**参与 SwiftUI 动画；`playbackTime` 不进来。
     ///
@@ -153,6 +156,8 @@ struct LyricGlowTextRenderer: TextRenderer {
                 )
             }
 
+            let rubyUnits = rubyLayoutUnits(in: line)
+
             for run in line {
                 let horizontalOffset =
                     run[LyricRubyPlacementTextAttribute.self]?
@@ -174,7 +179,119 @@ struct LyricGlowTextRenderer: TextRenderer {
                     runContext.draw(run)
                 }
             }
+
+            for unit in rubyUnits {
+                drawRuby(unit, in: &lineContext)
+            }
         }
+    }
+
+    // MARK: - Ruby 注音
+
+    /// 把同一行里同一音节拆出来的多个基字 run 合并定位；每个注音单元画一次。
+    private func rubyLayoutUnits(
+        in line: Text.Layout.Line
+    ) -> [RubyLayoutUnit] {
+        var order: [Int] = []
+        var boundsByUnit: [Int: CGRect] = [:]
+        var annotationByUnit: [Int: LyricRubyAnnotation] = [:]
+
+        for run in line {
+            guard let ruby = run[LyricRubyTextAttribute.self],
+                  !ruby.fragments.isEmpty else { continue }
+            var rect = run.typographicBounds.rect
+            let horizontalOffset =
+                run[LyricRubyPlacementTextAttribute.self]?.horizontalOffset ?? 0
+            if horizontalOffset != 0 {
+                rect = rect.offsetBy(dx: horizontalOffset, dy: 0)
+            }
+            guard rect.width.isFinite, rect.height.isFinite else { continue }
+            if let existing = boundsByUnit[ruby.unitIndex] {
+                boundsByUnit[ruby.unitIndex] = existing.union(rect)
+            } else {
+                boundsByUnit[ruby.unitIndex] = rect
+                annotationByUnit[ruby.unitIndex] = LyricRubyAnnotation(
+                    unitIndex: ruby.unitIndex,
+                    fragments: ruby.fragments
+                )
+                order.append(ruby.unitIndex)
+            }
+        }
+
+        return order.compactMap { unitIndex in
+            guard let bounds = boundsByUnit[unitIndex],
+                  let annotation = annotationByUnit[unitIndex] else { return nil }
+            return RubyLayoutUnit(annotation: annotation, bounds: bounds)
+        }
+    }
+
+    private func drawRuby(
+        _ unit: RubyLayoutUnit,
+        in context: inout GraphicsContext
+    ) {
+        let rubyFontSize = LyricRubyMetrics.fontSize(
+            forPrimaryFontSize: style.primaryFontSize
+        )
+        guard rubyFontSize > 0 else { return }
+        let fragments = unit.annotation.fragments.filter { !$0.text.isEmpty }
+        guard !fragments.isEmpty else { return }
+
+        let measureSize = CGSize(width: 10_000, height: 10_000)
+        var laidOut: [(
+            resolved: GraphicsContext.ResolvedText,
+            width: CGFloat
+        )] = []
+        var totalWidth: CGFloat = 0
+        for fragment in fragments {
+            let opacity = rubyFragmentOpacity(for: fragment)
+            let text = Text(fragment.text)
+                .font(.system(size: rubyFontSize, weight: .medium))
+                .foregroundStyle(primaryColor.opacity(opacity))
+            let resolved = context.resolve(text)
+            let measured = resolved.measure(in: measureSize)
+            let width = measured.width.isFinite ? max(measured.width, 0) : 0
+            laidOut.append((resolved: resolved, width: width))
+            totalWidth += width
+        }
+
+        var cursorX = unit.bounds.midX - totalWidth / 2
+        let baselineY = unit.bounds.minY - LyricRubyMetrics.bottomGap
+        for item in laidOut {
+            context.draw(
+                item.resolved,
+                at: CGPoint(x: cursorX + item.width / 2, y: baselineY),
+                anchor: .bottom
+            )
+            cursorX += item.width
+        }
+    }
+
+    /// 未唱到的读音跟随“未唱”透明度，唱到的分片变亮；
+    /// 分片进行中按自己的起止时间线性过渡。
+    private func rubyFragmentOpacity(
+        for fragment: LyricRubyAnnotationFragment
+    ) -> Double {
+        let effectsStrength = effectiveTimingEffectsStrength
+        guard effectsStrength > 0 else { return 1 }
+        let upcomingOpacity: Double
+        if let endpoints = style.focusOpacityEndpoints {
+            upcomingOpacity = endpoints.relativeUpcomingOpacity(at: effectsStrength)
+        } else {
+            upcomingOpacity = 1
+                - (1 - unitProgress(style.unplayedOpacity)) * effectsStrength
+        }
+        let progress = rubyFragmentProgress(for: fragment)
+        return upcomingOpacity + (1 - upcomingOpacity) * progress
+    }
+
+    private func rubyFragmentProgress(
+        for fragment: LyricRubyAnnotationFragment
+    ) -> Double {
+        guard playbackTime >= fragment.startTime else { return 0 }
+        guard playbackTime < fragment.endTime else { return 1 }
+        let duration = fragment.endTime - fragment.startTime
+        guard duration > 0 else { return 1 }
+        return unitProgress((playbackTime - fragment.startTime) / duration)
     }
 
     // MARK: - 前沿遮罩
@@ -652,6 +769,11 @@ struct LyricGlowTextRenderer: TextRenderer {
 
 @available(iOS 26.0, *)
 private extension LyricGlowTextRenderer {
+    struct RubyLayoutUnit {
+        let annotation: LyricRubyAnnotation
+        let bounds: CGRect
+    }
+
     struct RevealMask {
         let frontX: CGFloat
         let featherWidth: CGFloat

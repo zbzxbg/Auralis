@@ -55,9 +55,16 @@ enum LyricPlacementAttributeKey: AttributedStringKey {
 }
 
 @available(iOS 26.0, *)
+enum LyricRubyTextAttributeKey: AttributedStringKey {
+    typealias Value = LyricRubyTextAttribute
+    static let name = "Auralis.lyricRuby"
+}
+
+@available(iOS 26.0, *)
 struct LyricAttributeScope: AttributeScope {
     let timing: LyricTimingAttributeKey
     let placement: LyricPlacementAttributeKey
+    let ruby: LyricRubyTextAttributeKey
     let swiftUI: AttributeScopes.SwiftUIAttributes
 }
 
