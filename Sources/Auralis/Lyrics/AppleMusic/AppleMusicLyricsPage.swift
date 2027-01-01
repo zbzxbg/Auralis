@@ -202,6 +202,27 @@ struct AppleMusicLyricsPage: View {
 
     private static var profile: AppleMusicLyricsMotionProfile { .forCurrentLook }
 
+    /// 自动跟随换行用的物理弹簧（Apple Music 26.6 profile 的 `lineChangeSpring`）。
+    private static var lineChangeAnimation: Animation {
+        physicalSpringAnimation(profile.lineChangeSpring)
+    }
+
+    /// 拖完回当前句用的追赶弹簧（`forcedLineCatchUpSpring`，收得更快）。
+    private static var forcedLineCatchUpAnimation: Animation {
+        physicalSpringAnimation(profile.forcedLineCatchUpSpring)
+    }
+
+    private static func physicalSpringAnimation(
+        _ spring: LyricPhysicalSpringParameters
+    ) -> Animation {
+        .interpolatingSpring(
+            mass: spring.mass,
+            stiffness: spring.stiffness,
+            damping: spring.damping,
+            initialVelocity: 0
+        )
+    }
+
     /// 滚动后暂停自动跟随的截止时间。
     ///
     /// 这套机制是从旧 overlay（`LyricsWordByWordOverlayView.autoScrollPauseUntil`）
@@ -685,7 +706,7 @@ struct AppleMusicLyricsPage: View {
     /// 1. **用户滚动暂停窗口**（对应旧的 `autoScrollPauseUntil`）：
     /// 拖动中与松手后的窗口期内绝不自动滚动，否则手感是"被拽回去"。
     /// 2. **自动滚动节流**（旧的 0.2s 定长动画隐含了这个效果）：
-    /// 新层用 0.5s spring，若位置每帧更新都触发一次，多段动画会互相打断，
+    /// 新层用物理弹簧，若位置每帧更新都触发一次，多段动画会互相打断，
     /// 最终停在不确定的位置——表现为"点下一行却停在上一行附近"。
     private func shouldAutoScroll() -> Bool {
         let now = Date()
@@ -741,7 +762,7 @@ struct AppleMusicLyricsPage: View {
 
             pendingScrollTarget = nil
             lastAutoScrollTime = Date()
-            withAnimation(.auralisSpring(duration: 0.42, bounce: 0.06)) {
+            withAnimation(Self.lineChangeAnimation) {
                 scrollPositionID = target
             }
             writeDebugLog("[LyricsPage] auto-scroll → \(target)")
@@ -766,7 +787,7 @@ struct AppleMusicLyricsPage: View {
                   shouldAutoScroll() else { return }
             pendingScrollTarget = nil
             lastAutoScrollTime = Date()
-            withAnimation(.auralisSpring(duration: 0.5, bounce: 0.08)) {
+            withAnimation(Self.forcedLineCatchUpAnimation) {
                 scrollPositionID = target
             }
             writeDebugLog("[LyricsPage] auto-scroll after drag → \(target)")
@@ -1175,7 +1196,7 @@ struct AppleMusicLyricsPage: View {
             handleTap(on: line)
         }
         .animation(
-            .auralisSpring(duration: 0.45, bounce: 0.05),
+            Self.lineChangeAnimation,
             value: isFocused
         )
         // 放在链条**最外层**：这样它同时盖住

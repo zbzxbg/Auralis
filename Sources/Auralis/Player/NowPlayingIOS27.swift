@@ -365,7 +365,10 @@ enum NowPlayingIOS27 {
         // 页内歌词模式**不接管整页** —— 这一层照常每拍重铺，只是 `updateArtwork` /
         // `placeTitleRow` / `updateLyricsStage` 按模式换几何，所以没有"让位/恢复"的分支。
 
-        return layout(in: page)
+        prepareLyricsChromeForLayout(in: page)
+        let layoutChanged = layout(in: page)
+        let chromeChanged = reconcileLyricsChromeAutoHide(in: page)
+        return layoutChanged || chromeChanged
     }
 
     /// 播客：整层让位。**只让一次** —— `restore` 收干净之后每一拍再调都是空转。
@@ -407,6 +410,7 @@ enum NowPlayingIOS27 {
             )
             return
         }
+        resetLyricsChromeAutoHide()
         lyricsModeActive = on
         lyricsModeGeneration += 1
         let generation = lyricsModeGeneration
@@ -3233,6 +3237,7 @@ enum NowPlayingIOS27 {
     }
 
     private static func clearState() {
+        resetLyricsChromeAutoHide()
         lyricsModeActive = false
         lyricsUsesLandscapeDensity = false
         restoreLandscapeStackIfNeeded()

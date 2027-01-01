@@ -378,6 +378,14 @@ jobs:
                  -o lyrics-door-phase-tests
           ./lyrics-door-phase-tests
 
+      # AM 听歌页页内歌词：静置后按键组退场、触摸唤回的状态机（纯 Foundation）。
+      - name: Lyrics chrome auto-hide (AM player in-page lyrics)
+        run: |
+          swiftc Sources/Auralis/Player/LyricsChromeAutoHide.swift \
+                 Tests/LyricsChromeAutoHide/main.swift \
+                 -o lyrics-chrome-auto-hide-tests
+          ./lyrics-chrome-auto-hide-tests
+
       # **折行复核器**（`LyricLineBreakFitting`）—— Starboy 那次的现场：
       # `text=394.4 layout=331.8 breaks=[]`（按预算本该折，CoreText 一个断点都没给）⇒ 折行那一侧
       # 量与渲染那一侧不是同一把尺子，断点太靠右 ⇒ 第一段仍超宽 ⇒ 渲染再折一次 ⇒ 屏幕上多出一行

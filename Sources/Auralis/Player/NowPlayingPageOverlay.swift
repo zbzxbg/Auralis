@@ -85,6 +85,11 @@ enum NowPlayingPageOverlay {
         return !NowPlayingPodcastFallback.isActive
     }
 
+    /// 当前音量行（页内歌词静置退场时由 `NowPlayingIOS27` 一并淡出）。
+    static var volumeRowView: UIView? {
+        lastOverlay?.subviews.first { $0.accessibilityIdentifier == volumeRowIdentifier }
+    }
+
     // MARK: - 对外入口
     //
     // 进听歌页时叫一次（蹭既有的 `NPVScrollViewControllerHook` 两个 appear 点）。

@@ -105,6 +105,9 @@ enum NowPlayingKaraokeButton {
         view = nil
     }
 
+    /// 当前挂在页面上的那颗键（页内歌词静置退场时随按键组一起淡出）。
+    static var chromeView: UIView? { view }
+
     /// 让键重画一次（面板里改了开关或人声量之后）。
     @MainActor
     static func refresh() {
