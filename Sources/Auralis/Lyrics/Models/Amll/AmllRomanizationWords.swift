@@ -649,7 +649,7 @@ enum AmllRomanizationWords {
         var letterCursor = 0
         for character in characters {
             var sum = 0
-            for lower in String(character).lowercased() where lower.isLetter {
+            for loweredLetter in String(character).lowercased() where loweredLetter.isLetter {
                 guard letterCursor < contributions.count else { return nil }
                 sum += contributions[letterCursor]
                 letterCursor += 1
