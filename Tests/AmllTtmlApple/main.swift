@@ -115,9 +115,14 @@ do {
         )
         requireEqual(first.primaryText, "Hello world", "word spans join into the line text")
         requireEqual(
-            first.syllables.map(\.text).joined(),
+            first.syllables.map { $0.text + ($0.endsWithSpace ? " " : "") }.joined(),
             "Hello world",
-            "word-level syllables keep the inter-word space"
+            "word-level syllables keep the inter-word space through endsWithSpace"
+        )
+        require(
+            first.syllables.map(\.text) == ["Hello", "world"]
+                && first.syllables.map(\.endsWithSpace) == [true, false],
+            "syllable text is trimmed and spacing lives in endsWithSpace"
         )
         require(first.syllables.count == 2, "word-level syllables counted (got \(first.syllables.count))")
 
@@ -140,7 +145,7 @@ do {
         // ③ 副唱单独带出来，且是"行内副唱"（不在主词之前）。
         requireEqual(
             second.backgroundVocal?.text ?? "",
-            "(ooh)",
+            "ooh",
             "background vocal captured separately"
         )
         require(second.backgroundVocal?.isBeforePrimary == false, "background vocal is after the main words")
@@ -387,7 +392,10 @@ for test in primaryTextCases {
         requireEqual(line.endMs ?? -1, test.endMs, "\(test.name) — 行结束时间")
         requireEqual(parsed.lastLineEndMs ?? -1, test.endMs, "\(test.name) — 文档末行时间")
         requireEqual(line.syllables.count, test.syllables.count, "\(test.name) — 音节数量或整体降级")
-        require(line.syllables.map(\.text) == test.syllables.map { $0.text }, "\(test.name) — 音节正文与空格")
+        let rendered = line.syllables.map { $0.text + ($0.endsWithSpace ? " " : "") }
+        require(rendered == test.syllables.map { $0.text }, "\(test.name) — 音节正文与空格（endsWithSpace）")
+        require(line.syllables.allSatisfy { $0.text == $0.text.trimmingCharacters(in: .whitespacesAndNewlines) },
+                "\(test.name) — 音节正文不含首尾空白")
         require(line.syllables.map(\.startMs) == test.syllables.map { $0.startMs }, "\(test.name) — 音节开始时间")
         require(line.syllables.map(\.endMs) == test.syllables.map { $0.endMs }, "\(test.name) — 音节结束时间")
     } catch {
@@ -411,22 +419,22 @@ let backgroundVocalCases: [(
     (
         "纯副唱行从子 span 反推时间",
         "<p><span ttm:role=\"x-bg\"><span begin=\"1s\" end=\"2s\">(ooh)</span></span></p>",
-        "", "(ooh)", 1_000, 2_000, [], [("(ooh)", 1_000, 2_000)]
+        "", "ooh", 1_000, 2_000, [], [("ooh", 1_000, 2_000)]
     ),
     (
         "纯副唱行由 x-bg 容器提供时间",
         "<p><span ttm:role=\"x-bg\" begin=\"1s\" end=\"3s\">(ooh)</span></p>",
-        "", "(ooh)", 1_000, 3_000, [], [("(ooh)", 1_000, 3_000)]
+        "", "ooh", 1_000, 3_000, [], [("ooh", 1_000, 3_000)]
     ),
     (
         "无独立时间的纯副唱使用父 p 时间",
         "<p begin=\"0s\" end=\"4s\"><span ttm:role=\"x-bg\">(ooh)</span></p>",
-        "", "(ooh)", 0, 4_000, [], [("(ooh)", 0, 4_000)]
+        "", "ooh", 0, 4_000, [], [("ooh", 0, 4_000)]
     ),
     (
         "有主词时 x-bg 容器直接正文形成单个音节",
         "<p begin=\"0s\" end=\"4s\"><span begin=\"1s\" end=\"2s\">Hello</span><span ttm:role=\"x-bg\" begin=\"2s\" end=\"4s\">(ooh)</span></p>",
-        "Hello", "(ooh)", 0, 4_000, [("Hello", 1_000, 2_000)], [("(ooh)", 2_000, 4_000)]
+        "Hello", "ooh", 0, 4_000, [("Hello", 1_000, 2_000)], [("ooh", 2_000, 4_000)]
     ),
     (
         "副唱混合正文计时不完整时使用容器整体时间",
@@ -476,7 +484,8 @@ for test in backgroundVocalCases {
         guard let background = line.backgroundVocal else { continue }
         requireEqual(background.text, test.text, "\(test.name) — 副唱正文完整且排除辅助角色")
         requireEqual(background.syllables.count, test.backgroundSyllables.count, "\(test.name) — 副唱音节数量")
-        require(background.syllables.map(\.text) == test.backgroundSyllables.map { $0.text }, "\(test.name) — 副唱音节正文")
+        let renderedBackground = background.syllables.map { $0.text + ($0.endsWithSpace ? " " : "") }
+        require(renderedBackground == test.backgroundSyllables.map { $0.text }, "\(test.name) — 副唱音节正文（endsWithSpace）")
         require(background.syllables.map(\.startMs) == test.backgroundSyllables.map { $0.startMs }, "\(test.name) — 副唱音节开始时间")
         require(background.syllables.map(\.endMs) == test.backgroundSyllables.map { $0.endMs }, "\(test.name) — 副唱音节结束时间")
     } catch {

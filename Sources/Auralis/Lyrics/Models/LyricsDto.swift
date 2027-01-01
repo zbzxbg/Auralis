@@ -470,10 +470,17 @@ extension LyricsDto {
                 }
                 line.words = mapped
             }
+            if let background = line.backgroundVocal {
+                line.backgroundVocal = background.capitalizingRomanizationForDisplay()
+            }
+            line.romanizations = line.romanizations.map {
+                $0.capitalizingRomanizationForDisplay()
+            }
             return line
         }
 
         // 官方罗马字（整行那份与逐词那份）同样归一到"第一个字母大写"。
+        // 副唱的罗马字（静态与逐词）也在上面的逐行循环里按同一规则归一。
         //
         // 这两份是**源自己给的**，原本只在渲染层按需大写（`LyricLinesAdapter` 的两条路
         // 各做一次）。但渲染还有第三条路（旧 overlay、锁屏、整行静态画法），漏一处就会

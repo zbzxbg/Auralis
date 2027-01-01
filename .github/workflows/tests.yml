@@ -595,6 +595,18 @@ jobs:
                  -o amll-ttml-ruby-tests
           ./amll-ttml-ruby-tests
 
+      # 副唱罗马字与主行罗马字遵循同一条首字母大写显示约定：整行静态那份与
+      # 侧轨逐词那份都要归一；逐词只大写第一个真正含字母的分组，装饰不消耗大写，
+      # 副唱原文与译文不受影响。纯 Foundation。
+      - name: Lyrics display capitalization for background vocal romanization
+        run: |
+          swiftc Sources/Auralis/Lyrics/Models/LyricsWordDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsBackgroundVocalDto.swift \
+                 Sources/Auralis/Lyrics/Models/LyricsDisplayCapitalization.swift \
+                 Tests/LyricsDisplayCapitalization/main.swift \
+                 -o lyrics-display-capitalization-tests
+          ./lyrics-display-capitalization-tests
+
       # Apple Music **官方** TTML（「实验 → 启用Apple Music官方TTML歌词」）
       # 的三处苹果特有写法 —— `<p>` 不带 begin/end（时间只在 span 上）、译文侧挂的
       # `for` 在 `<translation>` 容器上、背景人声 `ttm:role="x-bg"`。

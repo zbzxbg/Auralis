@@ -12,6 +12,8 @@ struct LyricsAgentDto {
     var isFlipped: Bool
     /// AMLL/TTML `type="other"`；仍按个人声部参与分边，但保留原始类型。
     var isOther: Bool = false
+    /// 声明里的原始 `type` 字符串（`person` / `group` / `other` 或其它）。
+    var rawType: String? = nil
 }
 
 struct LyricsLineDto {
@@ -43,6 +45,12 @@ struct LyricsLineDto {
     var songPart: String? = nil
     /// 所属 div 或直属 p 的递增区块号。
     var blockIndex: Int? = nil
+    /// 主译文的逐词时间（侧轨带计时时）。
+    var translationSyllables: [LyricsWordDto] = []
+    /// 全部译文轨道（行内 + 侧轨、多语言全部保留）。
+    var translations: [LyricsSubContentDto] = []
+    /// 全部罗马字/音译轨道（行内 + 侧轨、多语言全部保留）。
+    var romanizations: [LyricsSubContentDto] = []
 
     /// **空白行** —— 内容去掉空白就没了，而且这一行上**没有**词级数据、
     /// 也没有副唱。显示层/注入 payload 用它把这种行整行丢掉（判据**只有这一份**，

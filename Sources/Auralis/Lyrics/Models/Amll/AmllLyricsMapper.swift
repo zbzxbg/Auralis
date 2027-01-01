@@ -74,20 +74,25 @@ enum AmllLyricsMapper {
                     displayName: $0.displayName,
                     isGroup: $0.isGroup,
                     isFlipped: line.isFlipped,
-                    isOther: $0.isOther
+                    isOther: $0.isOther,
+                    rawType: $0.type
                 )
             }
-            lines.append(
-                LyricsLineDto(
-                    content: trimmed,
-                    offsetMs: line.offsetMs,
-                    endOffsetMs: line.endMs,
-                    words: nil,
-                    agent: agent,
-                    songPart: line.songPart,
-                    blockIndex: line.blockIndex
-                )
+            var lineDto = LyricsLineDto(
+                content: trimmed,
+                offsetMs: line.offsetMs,
+                endOffsetMs: line.endMs,
+                words: nil,
+                agent: agent,
+                songPart: line.songPart,
+                blockIndex: line.blockIndex
             )
+            lineDto.translationSyllables = line.translationSyllables
+                .filter { !$0.text.isEmpty }
+                .map { wordDto(for: $0) }
+            lineDto.translations = subContentDtos(line.translations)
+            lineDto.romanizations = subContentDtos(line.romanizations)
+            lines.append(lineDto)
             translations.append(line.translation ?? "")
             officialRomanizations.append(
                 (line.romanization ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -175,6 +180,8 @@ enum AmllLyricsMapper {
             for index in lines.indices {
                 lines[index].backgroundVocal?.romanization = nil
                 lines[index].backgroundVocal?.romanizationSyllables = []
+                lines[index].backgroundVocal?.romanizations = []
+                lines[index].romanizations = []
             }
         }
 
@@ -202,7 +209,8 @@ enum AmllLyricsMapper {
                     AmllRomanizationWords.TimedSpan(
                         text: $0.text,
                         startMs: $0.startMs,
-                        endMs: $0.endMs
+                        endMs: $0.endMs,
+                        endsWithSpace: $0.endsWithSpace
                     )
                 }
                 var groups = AmllRomanizationWords.timedGroups(words: words, spans: timedSpans)
@@ -352,7 +360,7 @@ enum AmllLyricsMapper {
                 LyricsRubyTagDto(text: $0.text, startMs: $0.startMs, endMs: $0.endMs)
             }
         return LyricsWordDto(
-            text: syllable.text,
+            text: syllable.text + (syllable.endsWithSpace ? " " : ""),
             startMs: syllable.startMs,
             endMs: syllable.endMs,
             ruby: rubyTags,
@@ -361,10 +369,26 @@ enum AmllLyricsMapper {
         )
     }
 
+    private static func subContentDtos(
+        _ contents: [AmllTtmlSubContent]
+    ) -> [LyricsSubContentDto] {
+        contents.compactMap { content in
+            let text = content.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let words = content.syllables
+                .filter { !$0.text.isEmpty }
+                .map { wordDto(for: $0) }
+            guard !text.isEmpty || !words.isEmpty else { return nil }
+            return LyricsSubContentDto(
+                languageCode: content.language,
+                text: text,
+                words: words
+            )
+        }
+    }
+
     /// 背景人声 → 独立 DTO。返回 nil 表示该行没有副唱。
     ///
-    /// 原始音节直接顺序拼接（不额外插空格、不加括号）：解析层给出的音节文本里
-    /// 已经包含词间空白，与主词序列的口径一致。
+    /// 原始音节按 `endsWithSpace` 补回词间空白（不额外加括号），与主词序列的口径一致。
     ///
     /// （§A·24「副唱自己的译文」）：`translation` 一路带到渲染层 ——
     /// 解析层早就从 `x-bg` 内部的 `x-translation` 收下了（`AmllTtmlBackgroundVocal.translation`），
@@ -383,10 +407,15 @@ enum AmllLyricsMapper {
             syllables: tokens,
             isBeforePrimary: background.isBeforePrimary,
             translation: background.translation,
+            translationSyllables: background.translationSyllables
+                .filter { !$0.text.isEmpty }
+                .map { wordDto(for: $0) },
             romanization: background.romanization,
             romanizationSyllables: background.romanizationSyllables
                 .filter { !$0.text.isEmpty }
-                .map { wordDto(for: $0) }
+                .map { wordDto(for: $0) },
+            translations: subContentDtos(background.translations),
+            romanizations: subContentDtos(background.romanizations)
         )
         return dto.isEmpty ? nil : dto
     }

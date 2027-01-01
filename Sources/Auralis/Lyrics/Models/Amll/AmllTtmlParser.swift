@@ -43,14 +43,31 @@ struct AmllTtmlSyllable: Equatable {
     var isObscene: Bool = false
     /// `amll:empty-beat`：词前留出的空拍数，供打轴/排版使用。
     var emptyBeat: Int? = nil
+    /// 词后是否应跟一个空格（AMLL `Syllable.endsWithSpace`）。
+    ///
+    /// 正文 `text` 自身不含词间空白；需要拼接整行时按此标志补空格，
+    /// 避免多空格或换行缩进被拼进词文本。
+    var endsWithSpace: Bool = false
+}
+
+/// 一条译文或音译轨道（AMLL `SubLyricContent`）：语言、完整文本、可选的逐词时间。
+struct AmllTtmlSubContent: Equatable {
+    var language: String?
+    var text: String
+    var syllables: [AmllTtmlSyllable] = []
 }
 
 struct AmllTtmlBackgroundVocal {
     var text: String
     var syllables: [AmllTtmlSyllable]
     var translation: String?
+    var translationSyllables: [AmllTtmlSyllable] = []
     var romanization: String?
     var romanizationSyllables: [AmllTtmlSyllable]
+    /// 副唱的全部译文轨道（行内 + 侧轨，保留语言与逐词时间）。
+    var translations: [AmllTtmlSubContent] = []
+    /// 副唱的全部罗马字轨道（行内 + 侧轨，保留语言与逐词时间）。
+    var romanizations: [AmllTtmlSubContent] = []
     /// true = 背景人声出现在主词之前（用于决定拼到行首还是行尾）。
     var isBeforePrimary: Bool
 }
@@ -65,6 +82,8 @@ struct AmllTtmlAgent {
     var displayName: String
     var isGroup: Bool
     var isOther: Bool
+    /// 声明里的原始 `type`（`person` / `group` / `other` 或其它字符串）。
+    var type: String? = nil
 }
 
 struct AmllTtmlLine {
@@ -78,6 +97,10 @@ struct AmllTtmlLine {
     var plainText: String
     var translation: String?
     var translationLanguage: String?
+    /// 主译文的逐词时间（侧轨带计时时）。
+    var translationSyllables: [AmllTtmlSyllable] = []
+    /// 全部译文轨道（行内 + 侧轨、多语言全部保留）。
+    var translations: [AmllTtmlSubContent] = []
     /// 官方行级罗马音/音译。
     var romanization: String?
     /// 官方罗马音**逐片**（侧轨 `<text for="L1"><span begin end>`），与主词时间同源。
@@ -86,6 +109,8 @@ struct AmllTtmlLine {
     /// 精确映射，不需要再拿本地读音去猜（见 `AmllRomanizationWords.timedGroups`）。
     /// 行内 `x-roman`（整行一条、没有时间）时为空。
     var romanizationSyllables: [AmllTtmlSyllable] = []
+    /// 全部罗马字/音译轨道（行内 + 侧轨、多语言全部保留）。
+    var romanizations: [AmllTtmlSubContent] = []
     var backgroundVocal: AmllTtmlBackgroundVocal?
     var agent: String?
     /// 这一行是否排到对唱的另一端。由 AMLL 的逐行状态机算出，不挂在歌手声明上。
@@ -112,6 +137,12 @@ struct AmllTtmlResult {
     var title: String?
     var artists: String?
     var album: String?
+    /// `ttm:title` 与 `amll:meta musicName` 的全部去重取值。
+    var titles: [String] = []
+    /// 全部去重后的艺术家取值。
+    var artistNames: [String] = []
+    /// 全部去重后的专辑取值。
+    var albumNames: [String] = []
     /// <amll:meta key="spotifyId"> 全部取值，用于校验「这个文件确实登记了本曲的 Spotify ID」。
     var spotifyIds: [String]
     var ncmMusicIds: [String]
@@ -120,6 +151,8 @@ struct AmllTtmlResult {
     var isrcs: [String]
     var authorIds: [String]
     var authorLogin: String?
+    /// 全部去重后的歌词作者 GitHub 用户名。
+    var authorLogins: [String] = []
     var songwriters: [String]
     var timingMode: String?
     var rawProperties: [String: [String]]
@@ -132,8 +165,10 @@ struct AmllTtmlResult {
     var hasRomanization: Bool {
         lines.contains {
             !($0.romanization ?? "").isEmpty
+                || !$0.romanizations.isEmpty
                 || !($0.backgroundVocal?.romanization ?? "").isEmpty
                 || !($0.backgroundVocal?.romanizationSyllables.isEmpty ?? true)
+                || !($0.backgroundVocal?.romanizations.isEmpty ?? true)
         }
     }
 }
@@ -234,6 +269,9 @@ enum AmllTtmlParser {
             title: metadata.title,
             artists: metadata.artists,
             album: metadata.album,
+            titles: metadata.titles,
+            artistNames: metadata.artistNames,
+            albumNames: metadata.albumNames,
             spotifyIds: metadata.spotifyIds,
             ncmMusicIds: metadata.ncmMusicIds,
             qqMusicIds: metadata.qqMusicIds,
@@ -241,6 +279,7 @@ enum AmllTtmlParser {
             isrcs: metadata.isrcs,
             authorIds: metadata.authorIds,
             authorLogin: metadata.authorLogin,
+            authorLogins: metadata.authorLogins,
             songwriters: metadata.songwriters,
             timingMode: timingMode,
             rawProperties: metadata.rawProperties,
@@ -257,7 +296,8 @@ enum AmllTtmlParser {
             identifier: String,
             name: String?,
             isGroup: Bool,
-            isOther: Bool
+            isOther: Bool,
+            type: String?
         )] = []
 
         for node in root.descendants(where: { $0.localName == "agent" }) {
@@ -267,6 +307,8 @@ enum AmllTtmlParser {
                   !declarations.contains(where: { $0.identifier == identifier }) else { continue }
 
             let rawType = node.attribute("type")?.lowercased() ?? ""
+            let declaredType = node.attribute("type")?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             let name = node.descendants(where: { $0.localName == "name" })
                 .first?
                 .text()
@@ -275,7 +317,8 @@ enum AmllTtmlParser {
                 identifier: identifier,
                 name: (name?.isEmpty ?? true) ? nil : name,
                 isGroup: rawType == "group",
-                isOther: rawType == "other"
+                isOther: rawType == "other",
+                type: (declaredType?.isEmpty ?? true) ? nil : declaredType
             ))
         }
 
@@ -287,7 +330,8 @@ enum AmllTtmlParser {
                 identifier: declaration.identifier,
                 displayName: declaration.name ?? declaration.identifier,
                 isGroup: declaration.isGroup,
-                isOther: declaration.isOther
+                isOther: declaration.isOther,
+                type: declaration.type
             )
         }
 
@@ -383,8 +427,11 @@ enum AmllTtmlParser {
 
     private struct Metadata {
         var title: String?
+        var titles: [String] = []
         var artists: String?
+        var artistNames: [String] = []
         var album: String?
+        var albumNames: [String] = []
         var spotifyIds: [String] = []
         var ncmMusicIds: [String] = []
         var qqMusicIds: [String] = []
@@ -392,6 +439,7 @@ enum AmllTtmlParser {
         var isrcs: [String] = []
         var authorIds: [String] = []
         var authorLogin: String?
+        var authorLogins: [String] = []
         var songwriters: [String] = []
         var rawProperties: [String: [String]] = [:]
     }
@@ -399,9 +447,14 @@ enum AmllTtmlParser {
     private static func parseMetadata(in root: AmllTtmlNode) -> Metadata {
         var metadata = Metadata()
         var artistValues: [String] = []
+        var albumValues: [String] = []
+        var titleValues: [String] = []
+        var authorLoginValues: [String] = []
 
         if let titleNode = root.descendants(where: { $0.localName == "title" }).first {
-            metadata.title = normalized(titleNode.text())
+            if let title = normalized(titleNode.text()) {
+                titleValues.append(title)
+            }
         }
 
         for node in root.descendants(where: { $0.localName == "meta" }) {
@@ -411,30 +464,56 @@ enum AmllTtmlParser {
                   !value.isEmpty else { continue }
 
             switch key {
-            case "musicName": metadata.title = metadata.title ?? value
+            case "musicName": titleValues.append(value)
             case "artists": artistValues.append(value)
-            case "album": metadata.album = metadata.album ?? value
+            case "album": albumValues.append(value)
             case "spotifyId": metadata.spotifyIds.append(value)
             case "ncmMusicId": metadata.ncmMusicIds.append(value)
             case "qqMusicId": metadata.qqMusicIds.append(value)
             case "appleMusicId": metadata.appleMusicIds.append(value)
             case "isrc": metadata.isrcs.append(value)
             case "ttmlAuthorGithub": metadata.authorIds.append(value)
-            case "ttmlAuthorGithubLogin": metadata.authorLogin = metadata.authorLogin ?? value
+            case "ttmlAuthorGithubLogin": authorLoginValues.append(value)
             default: metadata.rawProperties[key, default: []].append(value)
             }
         }
 
-        metadata.songwriters = root.descendants { $0.localName == "songwriter" }
-            .compactMap { normalized($0.text()) }
-        metadata.artists = artistValues.isEmpty ? nil : artistValues.joined(separator: ", ")
+        metadata.titles = deduplicated(titleValues)
+        metadata.title = metadata.titles.first
+        metadata.artistNames = deduplicated(artistValues)
+        metadata.artists = metadata.artistNames.isEmpty
+            ? nil
+            : metadata.artistNames.joined(separator: ", ")
+        metadata.albumNames = deduplicated(albumValues)
+        metadata.album = metadata.albumNames.first
+        metadata.authorLogins = deduplicated(authorLoginValues)
+        metadata.authorLogin = metadata.authorLogins.first
+        metadata.spotifyIds = deduplicated(metadata.spotifyIds)
+        metadata.ncmMusicIds = deduplicated(metadata.ncmMusicIds)
+        metadata.qqMusicIds = deduplicated(metadata.qqMusicIds)
+        metadata.appleMusicIds = deduplicated(metadata.appleMusicIds)
+        metadata.isrcs = deduplicated(metadata.isrcs)
+        metadata.authorIds = deduplicated(metadata.authorIds)
+        metadata.songwriters = deduplicated(
+            root.descendants { $0.localName == "songwriter" }
+                .compactMap { normalized($0.text()) }
+        )
+        for key in Array(metadata.rawProperties.keys) {
+            if let values = metadata.rawProperties[key] {
+                metadata.rawProperties[key] = deduplicated(values)
+            }
+        }
         return metadata
+    }
+
+    private static func deduplicated(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values.filter { seen.insert($0).inserted }
     }
 
     /// `<text for="L1">` 里的一条侧轨：整行文本 + 它的逐片计时。
     ///
-    /// 计时片只在**罗马字**侧轨上有意义（翻译侧轨用不到）；`syllables` 为空时
-    /// 调用方退回整行文本那条路。
+    /// 译文与罗马字侧轨都可带逐片计时；`syllables` 为空时调用方退回整行文本那条路。
     struct SidecarTrack {
         var language: String?
         var text: String
@@ -471,7 +550,7 @@ enum AmllTtmlParser {
                     excludingRoles: ["x-bg"],
                     ignoringFormattingWhitespace: !syllables.isEmpty
                 )
-                let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = collapsedWhitespace(raw)
                 let background = parseSidecarBackground(in: textNode)
                 guard !text.isEmpty || background.text != nil else { continue }
                 result[key, default: []].append(
@@ -488,8 +567,7 @@ enum AmllTtmlParser {
 
             // ② `for` 在容器上、正文直接是子文本节点。
             guard !collectedFromTextNodes, let key = container.attribute("for") else { continue }
-            let raw = container.text(excludingRoles: ["x-bg"])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let raw = collapsedWhitespace(container.text(excludingRoles: ["x-bg"]))
             guard !raw.isEmpty else { continue }
             result[key, default: []].append(
                 SidecarTrack(language: inheritedLanguage, text: raw, syllables: [])
@@ -514,10 +592,12 @@ enum AmllTtmlParser {
                 excludingRoles: ["x-translation", "x-roman"],
                 ignoringFormattingWhitespace: true
             )
-            if let text = normalized(raw) {
+            if let text = normalizedBackgroundText(raw) {
                 pieces.append(text)
             }
-            syllables.append(contentsOf: parseTimedSpans(in: background))
+            syllables.append(
+                contentsOf: cleanedBackgroundSyllables(parseTimedSpans(in: background))
+            )
         }
         return (pieces.isEmpty ? nil : pieces.joined(separator: " "), syllables)
     }
@@ -567,56 +647,113 @@ enum AmllTtmlParser {
             return nil
         }
 
-        let plainText = node.text(
+        let rawPlainText = node.text(
             excludingRoles: ["x-translation", "x-roman", "x-bg"],
             ignoringFormattingWhitespace: !syllables.isEmpty
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        let plainText = collapsedWhitespace(rawPlainText)
 
         // 用独立提取的完整正文校验计时覆盖；缺字时保留整行，退回行级。
         if !syllables.isEmpty,
-           syllables.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines) != plainText {
+           joinedText(of: syllables) != plainText {
             writeDetailedLog("[AMLL] incomplete timed text — keeping full text with line-level timing")
             syllables.removeAll()
         }
 
         let key = node.attribute("key")
 
-        // 行内翻译优先于侧挂；行内的只认 <p> 直接子级，避免误取背景人声内部的翻译。
-        // 两者都按用户指定的语言挑（没指定时是原来那套优先级）。
-        let inlineTranslation = preferredAuxiliary(
+        // 行内与侧轨的译文/音译全部并集保留（AMLL 的 translations[] / romanizations[]）。
+        // 行内只认 <p> 直接子级，避免误取背景人声内部的翻译。
+        let inlineTranslations = inlineSubContents(
             role: "x-translation",
             in: node,
-            includeNested: false,
-            translationLanguage: translationLanguage
+            includeNested: false
         )
-        let sidecarTranslationTrack = key.flatMap {
-            preferredSidecar(in: translations[$0] ?? [], preferring: translationLanguage)
-        }
-        let sidecarTranslation = sidecarTranslationTrack
+        let inlineTranslationBackground = inlineBackgroundSubContents(
+            role: "x-translation",
+            in: node,
+            includeNested: false
+        )
+        let sidecarTranslations = (key.flatMap { translations[$0] } ?? [])
+            .map { subContent(from: $0) }
+        let allTranslations = inlineTranslations + sidecarTranslations
+        // 旧的单条展示字段仍按原优先级（行内优先，同级按语言偏好）选一条。
+        let inlineTranslation = preferredSubContent(
+            in: inlineTranslations,
+            preferring: translationLanguage
+        )
+        let sidecarTranslation = preferredSubContent(
+            in: sidecarTranslations,
+            preferring: translationLanguage
+        )
+        let primaryTranslation = inlineTranslation ?? sidecarTranslation
 
-        // 罗马音/音译**不**跟着语言偏好走：那是读音，不是译文，多语言的情况也不存在。
-        let inlineRomanization = preferredAuxiliary(
+        let inlineRomanizations = inlineSubContents(
             role: "x-roman",
             in: node,
             includeNested: false
         )
-        let sidecarRomanizationTrack = key.flatMap {
-            preferredSidecar(in: transliterations[$0] ?? [])
-        }
-        let sidecarRomanization = sidecarRomanizationTrack
+        let inlineRomanizationBackground = inlineBackgroundSubContents(
+            role: "x-roman",
+            in: node,
+            includeNested: false
+        )
+        let sidecarRomanizations = (key.flatMap { transliterations[$0] } ?? [])
+            .map { subContent(from: $0) }
+        let allRomanizations = inlineRomanizations + sidecarRomanizations
+        let primaryRomanization = preferredPrimaryRomanization(
+            inline: inlineRomanizations,
+            sidecar: sidecarRomanizations
+        )
 
-        let translationLanguage = inlineTranslation?.language ?? sidecarTranslation?.language
+        let translationLanguage = primaryTranslation?.language
 
         if var background = backgroundVocal {
-            if background.translation == nil {
-                background.translation = normalized(sidecarTranslationTrack?.backgroundText)
-            }
-            if background.romanization == nil {
-                background.romanization = normalized(sidecarRomanizationTrack?.backgroundText)
-                if background.romanization != nil {
-                    background.romanizationSyllables =
-                        sidecarRomanizationTrack?.backgroundSyllables ?? []
+            let inlineBgTranslations = background.translations + inlineTranslationBackground
+            let inlineBgRomanizations = background.romanizations + inlineRomanizationBackground
+            let sidecarBgTranslations = (key.flatMap { translations[$0] } ?? [])
+                .compactMap { track -> AmllTtmlSubContent? in
+                    guard let text = normalized(track.backgroundText) else { return nil }
+                    return AmllTtmlSubContent(
+                        language: track.language,
+                        text: text,
+                        syllables: track.backgroundSyllables
+                    )
                 }
+            let sidecarBgRomanizations = (key.flatMap { transliterations[$0] } ?? [])
+                .compactMap { track -> AmllTtmlSubContent? in
+                    guard let text = normalized(track.backgroundText) else { return nil }
+                    return AmllTtmlSubContent(
+                        language: track.language,
+                        text: text,
+                        syllables: track.backgroundSyllables
+                    )
+                }
+            background.translations = inlineBgTranslations + sidecarBgTranslations
+            background.romanizations = inlineBgRomanizations + sidecarBgRomanizations
+
+            if let translation = preferredSubContent(
+                in: inlineBgTranslations,
+                preferring: translationLanguage
+            ) ?? preferredSubContent(
+                in: sidecarBgTranslations,
+                preferring: translationLanguage
+            ) {
+                background.translation = normalized(translation.text)
+                background.translationSyllables = translation.syllables
+            } else {
+                background.translation = nil
+                background.translationSyllables = []
+            }
+            if let romanization = preferredPrimaryRomanization(
+                inline: inlineBgRomanizations,
+                sidecar: sidecarBgRomanizations
+            ) {
+                background.romanization = normalized(romanization.text)
+                background.romanizationSyllables = romanization.syllables
+            } else {
+                background.romanization = nil
+                background.romanizationSyllables = []
             }
             backgroundVocal = background
         }
@@ -627,22 +764,26 @@ enum AmllTtmlParser {
             endMs: endMs,
             syllables: syllables,
             plainText: plainText,
-            translation: normalized(inlineTranslation?.text ?? sidecarTranslation?.text),
+            translation: normalized(primaryTranslation?.text),
             translationLanguage: translationLanguage,
-            romanization: normalized(inlineRomanization?.text ?? sidecarRomanization?.text),
-            romanizationSyllables: inlineRomanization == nil
-                ? (sidecarRomanization?.syllables ?? [])
-                : [],
+            translationSyllables: primaryTranslation?.syllables ?? [],
+            translations: allTranslations,
+            romanization: normalized(primaryRomanization?.text),
+            romanizationSyllables: primaryRomanization?.syllables ?? [],
+            romanizations: allRomanizations,
             backgroundVocal: backgroundVocal,
             agent: node.attribute("agent")
         )
     }
 
-    /// 收集 <p> 内有序的计时词，并把 span 之间的纯空白文本节点并入前一个词。
+    /// 收集 <p> 内有序的计时词。
     ///
-    /// 空白并入是必须的：TTML 里 `</span> <span>` 之间的空格是真实文本节点，
-    /// 英文歌词靠它承载词间空格。剔掉它会导致行文本被拼成 "Yousaid"。
-    private static func parseTimedSpans(in parent: AmllTtmlNode) -> [AmllTtmlSyllable] {
+    /// 与 AMLL 对齐：`text` 只保存 trim 后的词正文，词间/词尾空白记在
+    /// `endsWithSpace`；span 之间或词内部的连续空白折叠成一个空格。
+    private static func parseTimedSpans(
+        in parent: AmllTtmlNode,
+        finalizingTrailingSpace: Bool = true
+    ) -> [AmllTtmlSyllable] {
         var result: [AmllTtmlSyllable] = []
         let contents = parent.contents
 
@@ -655,9 +796,9 @@ enum AmllTtmlParser {
             // 无计时包装节点：递归收集计时叶子，保留包装节点之后的词间空格。
             if span.rubyStyle != "container",
                span.attribute("begin") == nil, span.attribute("end") == nil {
-                var nested = parseTimedSpans(in: span)
-                if !nested.isEmpty {
-                    nested[nested.count - 1].text += trailingSeparator(after: index, in: contents)
+                var nested = parseTimedSpans(in: span, finalizingTrailingSpace: false)
+                if !nested.isEmpty, hasTrailingSeparator(after: index, in: contents) {
+                    nested[nested.count - 1].endsWithSpace = true
                 }
                 result.append(contentsOf: nested)
                 continue
@@ -668,8 +809,9 @@ enum AmllTtmlParser {
             // 见 `rubySyllable(in:)` 与 `AmllTtmlNode.rubyAnnotationStyles`。
             if span.rubyStyle == "container" {
                 guard var syllable = rubySyllable(in: span) else { continue }
-                syllable.text += trailingSeparator(after: index, in: contents)
-                guard !syllable.text.isEmpty else { continue }
+                if hasTrailingSeparator(after: index, in: contents) {
+                    syllable.endsWithSpace = true
+                }
                 result.append(syllable)
                 continue
             }
@@ -678,27 +820,41 @@ enum AmllTtmlParser {
                   let endMs = parseTimeMs(span.attribute("end")),
                   endMs >= startMs else { continue }
 
-            var text = span.text(
+            let rawText = span.text(
                 excludingRoles: ["x-translation", "x-roman", "x-bg"],
                 ignoringFormattingWhitespace: true
             )
-
-            // 紧随其后的纯空白文本节点 → 并入本词（换行不算词间空格）。
-            text += trailingSeparator(after: index, in: contents)
-
-            guard !text.isEmpty else { continue }
+            let parsed = normalizedWordText(rawText)
+            guard !parsed.text.isEmpty else {
+                // 纯空白的计时 span 不产生词，但它是前一个词之后的分隔。
+                if !rawText.contains(where: \.isNewline),
+                   rawText.allSatisfy(\.isWhitespace),
+                   !rawText.isEmpty,
+                   !result.isEmpty {
+                    result[result.count - 1].endsWithSpace = true
+                }
+                continue
+            }
+            if parsed.leadingSpace, !result.isEmpty {
+                result[result.count - 1].endsWithSpace = true
+            }
             let markers = wordMarkers(in: span)
             result.append(
                 AmllTtmlSyllable(
-                    text: text,
+                    text: parsed.text,
                     startMs: startMs,
                     endMs: endMs,
                     isObscene: markers.isObscene,
-                    emptyBeat: markers.emptyBeat
+                    emptyBeat: markers.emptyBeat,
+                    endsWithSpace: parsed.trailingSpace
+                        || hasTrailingSeparator(after: index, in: contents)
                 )
             )
         }
 
+        if finalizingTrailingSpace, !result.isEmpty {
+            result[result.count - 1].endsWithSpace = false
+        }
         return result
     }
 
@@ -708,21 +864,42 @@ enum AmllTtmlParser {
         return (isObscene, emptyBeat)
     }
 
-    /// `index` 之后那个**纯空白文本节点**（换行不算词间空格，见 `parseTimedSpans`）。
-    ///
-    /// 不止一个空格也折叠成**一个**：与 AMLL 官方解析器的 `\s+ → " "` 一致，也必须与
-    /// `AmllTtmlNode.text(ignoringFormattingWhitespace:)` 同一口径 —— 那边把这种节点
-    /// 折叠成一个空格，这里若原样带上，`syllables` 拼出来就比 `plainText` 多出空格，
-    /// 覆盖校验失败 ⇒ 整行退回行级，而且 `plainText` 已经把空格丢了（显示成 `Helloworld`）。
-    private static func trailingSeparator(
+    /// 词文本的规范化：内部连续空白折叠成一个空格；首尾空白转成
+    /// `leadingSpace` / `trailingSpace`（来自排版换行的空白不算词间空格）。
+    private static func collapsedWhitespace(_ raw: String) -> String {
+        raw.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    private static func normalizedWordText(
+        _ raw: String
+    ) -> (text: String, leadingSpace: Bool, trailingSpace: Bool) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ("", false, false) }
+        let collapsed = collapsedWhitespace(trimmed)
+        let containsNewline = raw.contains(where: \.isNewline)
+        let leading = !containsNewline && raw.first?.isWhitespace == true
+        let trailing = !containsNewline && raw.last?.isWhitespace == true
+        return (collapsed, leading, trailing)
+    }
+
+    /// 把带 `endsWithSpace` 的音节拼回整行文本（用于正文覆盖校验与纯文本展示）。
+    private static func joinedText(of syllables: [AmllTtmlSyllable]) -> String {
+        syllables.map { $0.text + ($0.endsWithSpace ? " " : "") }
+            .joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// `index` 之后是否是**纯空白文本节点**（换行不算词间空格，见 `parseTimedSpans`）。
+    private static func hasTrailingSeparator(
         after index: Int,
         in contents: [AmllTtmlNode.Content]
-    ) -> String {
+    ) -> Bool {
         guard index + 1 < contents.count,
               case .text(let separator) = contents[index + 1],
+              !separator.isEmpty,
               !separator.contains(where: \.isNewline),
-              separator.allSatisfy(\.isWhitespace) else { return "" }
-        return " "
+              separator.allSatisfy(\.isWhitespace) else { return false }
+        return true
     }
 
     /// 一个 ruby 容器（`tts:ruby="container"`）→ **一个词条**：正文取 base、时间取注音的并集。
@@ -742,10 +919,12 @@ enum AmllTtmlParser {
     /// 会把注音一起拼进来 ⇒ 所しょ詮せん这种正文混读音。
     private static func rubySyllable(in container: AmllTtmlNode) -> AmllTtmlSyllable? {
         // `text` 已经跳过 `textContainer` / `text` ⇒ 这里拿到的就是 base 的正文。
-        let text = container.text(
+        let rawText = container.text(
             excludingRoles: ["x-translation", "x-roman", "x-bg"],
             ignoringFormattingWhitespace: true
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        let parsed = normalizedWordText(rawText)
+        let text = parsed.text
         guard !text.isEmpty else { return nil }
 
         let rubyTags: [AmllTtmlRubyTag] = container.descendants {
@@ -775,7 +954,8 @@ enum AmllTtmlParser {
             endMs: end,
             rubyTags: rubyTags,
             isObscene: markers.isObscene,
-            emptyBeat: markers.emptyBeat
+            emptyBeat: markers.emptyBeat,
+            endsWithSpace: parsed.trailingSpace
         )
     }
 
@@ -816,14 +996,14 @@ enum AmllTtmlParser {
             // 明确非法的副唱容器时间不可退回父行而伪装成有效时间。
             if child.attribute("begin") != nil, parseTimeMs(child.attribute("begin")) == nil { return [] }
             if child.attribute("end") != nil, parseTimeMs(child.attribute("end")) == nil { return [] }
-            let timed = parseTimedSpans(in: child)
-            let text = child.text(
+            let timed = cleanedBackgroundSyllables(parseTimedSpans(in: child))
+            let rawText = child.text(
                 excludingRoles: ["x-translation", "x-roman"],
                 ignoringFormattingWhitespace: true
-            ).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return [] }
+            )
+            guard let text = normalizedBackgroundText(rawText) else { return [] }
             if !timed.isEmpty,
-               timed.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines) == text {
+               joinedText(of: timed) == text {
                 return timed
             }
             // 子词只覆盖了一部分正文时，它们的区间不能代表整段：用第一颗子词的开始、
@@ -837,28 +1017,23 @@ enum AmllTtmlParser {
             guard let start, let end, end >= start else { return [] }
             return [AmllTtmlSyllable(text: text, startMs: start, endMs: end)]
         }
-        guard let text = normalized(syllables.map(\.text).joined()) else { return nil }
+        guard let text = normalized(joinedText(of: syllables)) else { return nil }
 
-        // 背景人声内部的翻译（只在 <p> 直接子级没有翻译时才会被用到，这里先存下）。
-        let translation = entries
-            .compactMap {
-                preferredAuxiliary(
-                    role: "x-translation",
-                    in: $0.node,
-                    includeNested: true,
-                    translationLanguage: translationLanguage
-                )?.text
-            }
-            .first
-        let romanization = entries
-            .compactMap {
-                preferredAuxiliary(
-                    role: "x-roman",
-                    in: $0.node,
-                    includeNested: true
-                )?.text
-            }
-            .first
+        // 背景人声内部的翻译/音译全部保留；侧轨在 parseLine 里按 itunes:key 追加。
+        let translations = entries.flatMap {
+            inlineSubContents(role: "x-translation", in: $0.node, includeNested: true)
+        }
+        let romanizations = entries.flatMap {
+            inlineSubContents(role: "x-roman", in: $0.node, includeNested: true)
+        }
+        let primaryTranslation = preferredSubContent(
+            in: translations,
+            preferring: translationLanguage
+        )
+        let primaryRomanization = preferredPrimaryRomanization(
+            inline: romanizations,
+            sidecar: []
+        )
 
         // 位置：背景人声出现在第一个「主词 span」之前还是之后。
         let firstPrimaryIndex = node.contents.firstIndex { content in
@@ -872,21 +1047,24 @@ enum AmllTtmlParser {
         return AmllTtmlBackgroundVocal(
             text: text,
             syllables: syllables,
-            translation: normalized(translation),
-            romanization: normalized(romanization),
-            romanizationSyllables: [],
+            translation: normalized(primaryTranslation?.text),
+            translationSyllables: primaryTranslation?.syllables ?? [],
+            romanization: normalized(primaryRomanization?.text),
+            romanizationSyllables: primaryRomanization?.syllables ?? [],
+            translations: translations,
+            romanizations: romanizations,
             isBeforePrimary: isBeforePrimary
         )
     }
 
     // MARK: - 辅助轨道取值
 
-    private static func preferredAuxiliary(
+    /// 收集所有行内辅助轨道（多语言全部保留），并带上可选的逐词计时。
+    private static func inlineSubContents(
         role: String,
         in node: AmllTtmlNode,
-        includeNested: Bool,
-        translationLanguage: String? = nil
-    ) -> (language: String?, text: String)? {
+        includeNested: Bool
+    ) -> [AmllTtmlSubContent] {
         let candidates: [AmllTtmlNode]
         if includeNested {
             candidates = node.descendants {
@@ -897,13 +1075,153 @@ enum AmllTtmlParser {
                 $0.localName == "span" && $0.hasRole(role)
             }
         }
-
-        let tracks = candidates.compactMap { candidate -> (language: String?, text: String)? in
-            let text = candidate.text().trimmingCharacters(in: .whitespacesAndNewlines)
+        return candidates.compactMap { candidate -> AmllTtmlSubContent? in
+            let text = auxiliaryMainText(in: candidate)
             guard !text.isEmpty else { return nil }
-            return (candidate.attribute("lang"), text)
+            return AmllTtmlSubContent(
+                language: candidate.attribute("lang"),
+                text: text,
+                syllables: parseTimedSpans(in: candidate)
+            )
         }
-        return preferredTrack(in: tracks, preferring: translationLanguage)
+    }
+
+    /// `x-translation` / `x-roman` 的自身正文：跳过嵌套的辅助角色与 `x-bg`
+    /// （嵌套 `x-bg` 单独收进副唱轨道，不能混进主译文/主罗马字文本）。
+    private static func auxiliaryMainText(in candidate: AmllTtmlNode) -> String {
+        let raw = candidate.contents.map { content -> String in
+            switch content {
+            case .text(let text):
+                return text
+            case .child(let child):
+                guard child.localName == "span" else { return "" }
+                if child.hasRole("x-bg") || child.hasRole("x-translation") || child.hasRole("x-roman") {
+                    return ""
+                }
+                return child.text(
+                    excludingRoles: ["x-bg", "x-translation", "x-roman"],
+                    ignoringFormattingWhitespace: true
+                )
+            }
+        }.joined()
+        return collapsedWhitespace(raw)
+    }
+
+    /// 行内 `x-translation` / `x-roman` 里嵌套的 `x-bg`：官方写法允许一条只有
+    /// 副唱内容的译文/音译轨道，它归属这一行的副唱而不是主行。
+    private static func inlineBackgroundSubContents(
+        role: String,
+        in node: AmllTtmlNode,
+        includeNested: Bool
+    ) -> [AmllTtmlSubContent] {
+        let candidates: [AmllTtmlNode]
+        if includeNested {
+            candidates = node.descendants {
+                $0.localName == "span" && $0.hasRole(role)
+            }
+        } else {
+            candidates = node.children.filter {
+                $0.localName == "span" && $0.hasRole(role)
+            }
+        }
+        return candidates.flatMap { candidate -> [AmllTtmlSubContent] in
+            let language = candidate.attribute("lang")
+            let backgrounds = candidate.descendants {
+                $0.localName == "span" && $0.hasRole("x-bg")
+            }
+            return backgrounds.compactMap { background -> AmllTtmlSubContent? in
+                let rawText = background.text(
+                    excludingRoles: ["x-translation", "x-roman"],
+                    ignoringFormattingWhitespace: true
+                )
+                guard let text = normalizedBackgroundText(rawText) else { return nil }
+                return AmllTtmlSubContent(
+                    language: language,
+                    text: text,
+                    syllables: cleanedBackgroundSyllables(parseTimedSpans(in: background))
+                )
+            }
+        }
+    }
+
+    /// 背景人声文本归一：折叠连续空白，并去掉官方生成器包在整段副唱两端的括号。
+    private static func collapsedBackgroundText(_ raw: String) -> String {
+        var text = collapsedWhitespace(raw)
+        while let first = text.first, first == "(" || first == "（" {
+            text.removeFirst()
+        }
+        while let last = text.last, last == ")" || last == "）" {
+            text.removeLast()
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func normalizedBackgroundText(_ raw: String) -> String? {
+        let text = collapsedBackgroundText(raw)
+        return text.isEmpty ? nil : text
+    }
+
+    /// AMLL 对副唱的逐词文本同样剥掉首词开头的括号与末词结尾的括号，
+    /// 整段首尾的括号在背景文本与音节上各处理一次。
+    private static func cleanedBackgroundSyllables(
+        _ syllables: [AmllTtmlSyllable]
+    ) -> [AmllTtmlSyllable] {
+        guard !syllables.isEmpty else { return syllables }
+        var result = syllables
+        result[0].text = trimmedLeadingBackgroundParentheses(result[0].text)
+        let lastIndex = result.count - 1
+        result[lastIndex].text = trimmedTrailingBackgroundParentheses(result[lastIndex].text)
+        return result
+    }
+
+    private static func trimmedLeadingBackgroundParentheses(_ text: String) -> String {
+        var value = text
+        while let first = value.first, first == "(" || first == "（" {
+            value.removeFirst()
+        }
+        return value.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func trimmedTrailingBackgroundParentheses(_ text: String) -> String {
+        var value = text
+        while let last = value.last, last == ")" || last == "）" {
+            value.removeLast()
+        }
+        return value.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func subContent(from track: SidecarTrack) -> AmllTtmlSubContent {
+        AmllTtmlSubContent(
+            language: track.language,
+            text: track.text,
+            syllables: track.syllables
+        )
+    }
+
+    private static func preferredSubContent(
+        in contents: [AmllTtmlSubContent],
+        preferring preferredLanguage: String? = nil
+    ) -> AmllTtmlSubContent? {
+        preferredTrack(
+            in: contents.map { (language: $0.language, text: $0) },
+            preferring: preferredLanguage
+        )?.text
+    }
+
+    /// 选供旧单轨界面显示的那条罗马字：优先带逐词计时的那条
+    /// （行内整行静音条 + 侧轨带计时同时存在时，侧轨的计时不能丢）；
+    /// 都没有计时时保持行内优先、侧轨按语言优先级。
+    private static func preferredPrimaryRomanization(
+        inline: [AmllTtmlSubContent],
+        sidecar: [AmllTtmlSubContent]
+    ) -> AmllTtmlSubContent? {
+        let inlinePick = preferredSubContent(in: inline)
+        let sidecarPick = preferredSubContent(in: sidecar)
+        if let inlinePick, !inlinePick.syllables.isEmpty { return inlinePick }
+        if let sidecarPick, !sidecarPick.syllables.isEmpty { return sidecarPick }
+        if let inlinePick { return inlinePick }
+        if let sidecarPick { return sidecarPick }
+        return sidecar.first(where: { !$0.syllables.isEmpty })
     }
 
     /// 同一行/同一 key 可能挂多语言翻译：**指定了语言就挑那门语言**，否则按
@@ -926,17 +1244,6 @@ enum AmllTtmlParser {
         }
 
         return tracks.min { languagePriority($0.language) < languagePriority($1.language) }
-    }
-
-    /// 侧轨（`<text for>`）的那条选择：复用同一套语言优先级，另外把**逐片计时**带出来。
-    private static func preferredSidecar(
-        in tracks: [SidecarTrack],
-        preferring preferredLanguage: String? = nil
-    ) -> SidecarTrack? {
-        preferredTrack(
-            in: tracks.map { (language: $0.language, text: $0) },
-            preferring: preferredLanguage
-        )?.text
     }
 
     /// `zh` / `zh-Hans` / `zh-Hans-CN` 视为同一门语言（下划线也归一成连字符）。

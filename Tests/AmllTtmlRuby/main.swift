@@ -450,6 +450,192 @@ do {
     print("  FAIL structures — parse or map threw \(error)")
 }
 
+// MARK: - ⑤ AMLL rich structure：多语言/多来源辅助轨、逐词译文、副唱多轨、元数据数组
+
+let richStructureTtml = """
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
+    xmlns:itunes="http://music.apple.com/lyric-ttml-internal"
+    xmlns:amll="http://www.example.com/ns/amll" xml:lang="ja" itunes:timing="Word">
+  <head>
+    <metadata>
+      <ttm:title>Song</ttm:title>
+      <ttm:agent type="person" xml:id="v1"><ttm:name type="full">Singer</ttm:name></ttm:agent>
+      <amll:meta key="musicName" value="Song RM" />
+      <amll:meta key="musicName" value="Song RM" />
+      <amll:meta key="artists" value="A" />
+      <amll:meta key="artists" value="B" />
+      <amll:meta key="artists" value="A" />
+      <amll:meta key="album" value="X" />
+      <amll:meta key="album" value="Y" />
+      <amll:meta key="ttmlAuthorGithubLogin" value="alice" />
+      <amll:meta key="ttmlAuthorGithubLogin" value="bob" />
+      <amll:meta key="ttmlAuthorGithubLogin" value="alice" />
+      <iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">
+        <translations>
+          <translation xml:lang="zh"><text for="L1">中文<span ttm:role="x-bg"><span begin="1.1s" end="1.4s">har </span><span begin="1.4s" end="1.8s">mony</span></span></text></translation>
+          <translation xml:lang="en"><text for="L1">English</text></translation>
+          <translation xml:lang="fr"><text for="L2"><span begin="3s" end="3.5s">bon </span><span begin="3.5s" end="4s">jour</span></text></translation>
+        </translations>
+        <transliterations>
+          <transliteration xml:lang="ja-Latn"><text for="L1"><span begin="1s" end="1.5s">ka </span><span begin="1.5s" end="2s">na</span><span ttm:role="x-bg"><span begin="1.6s" end="1.9s">ooh </span><span begin="1.9s" end="2.1s">la</span></span></text></transliteration>
+        </transliterations>
+      </iTunesMetadata>
+    </metadata>
+  </head>
+  <body>
+    <div>
+      <p begin="1s" end="2.5s" itunes:key="L1" ttm:agent="v1">
+        <span begin="1s" end="1.2s">か</span><span begin="1.2s" end="1.5s">な</span>
+        <span ttm:role="x-translation" xml:lang="zh-Hans">行内中文</span>
+        <span ttm:role="x-translation" xml:lang="en">Inline English</span>
+        <span ttm:role="x-roman">kana inline</span>
+        <span ttm:role="x-bg"><span begin="1.6s" end="1.8s">(ooh </span><span begin="1.8s" end="2s">la)</span><span ttm:role="x-translation" xml:lang="zh">副唱中文</span><span ttm:role="x-translation" xml:lang="en">BG English</span><span ttm:role="x-roman">ooh inline</span><span ttm:role="x-roman" xml:lang="en-Latn">ooh inline en</span></span>
+      </p>
+      <p begin="3s" end="4s" itunes:key="L2"><span begin="3s" end="3.5s">あ</span><span begin="3.5s" end="4s">い</span></p>
+    </div>
+  </body>
+</tt>
+"""
+
+do {
+    let parsed = try AmllTtmlParser.parse(richStructureTtml)
+    require(parsed.titles == ["Song", "Song RM"], "rich metadata — all titles kept and deduplicated")
+    require(parsed.artistNames == ["A", "B"], "rich metadata — artist array kept and deduplicated")
+    requireEqual(parsed.artists ?? "", "A, B", "rich metadata — legacy artists stays joined")
+    require(parsed.albumNames == ["X", "Y"], "rich metadata — album array kept and deduplicated")
+    requireEqual(parsed.album ?? "", "X", "rich metadata — legacy album is the first value")
+    require(parsed.authorLogins == ["alice", "bob"], "rich metadata — all author logins kept")
+    requireEqual(parsed.authorLogin ?? "", "alice", "rich metadata — legacy author login is the first")
+    requireEqual(parsed.agents["v1"]?.type ?? "", "person", "rich metadata — agent raw type preserved")
+    require(parsed.lines.count == 2, "rich structure — two lines parsed (got \(parsed.lines.count))")
+    guard parsed.lines.count == 2 else { throw LyricsError.decodingError }
+
+    let first = parsed.lines[0]
+    requireEqual(first.romanization ?? "", "ka na", "rich romanization — timed sidecar track wins over plain inline")
+    require(first.romanizationSyllables.map { $0.text + ($0.endsWithSpace ? " " : "") } == ["ka ", "na"],
+            "rich romanization — timed sidecar syllables keep their spacing flag")
+    require(first.romanizations.map(\.text) == ["kana inline", "ka na"],
+            "rich romanization — inline and sidecar tracks both survive")
+    require(first.romanizations.last?.language == "ja-Latn",
+            "rich romanization — track language preserved")
+    require(first.romanizations.last?.syllables.map(\.text) == ["ka", "na"],
+            "rich romanization — SubLyricContent keeps words")
+    requireEqual(first.translations.map(\.text).joined(separator: "|"), "行内中文|Inline English|中文|English",
+                 "rich translations — inline and sidecar in all languages kept")
+    require(first.translations.map { $0.language ?? "" } == ["zh-Hans", "en", "zh", "en"],
+            "rich translations — per-track language kept")
+    requireEqual(first.translation ?? "", "行内中文", "rich translations — legacy primary keeps inline preference")
+
+    let second = parsed.lines[1]
+    requireEqual(second.translation ?? "", "bon jour", "rich translations — timed sidecar text preserved")
+    require(second.translationSyllables.map(\.text) == ["bon", "jour"],
+            "rich translations — primary translation keeps word timings")
+    require(second.translationSyllables.map(\.endsWithSpace) == [true, false],
+            "rich translations — timed translation spacing preserved")
+
+    let background = first.backgroundVocal
+    requireEqual(background?.romanization ?? "", "ooh la",
+                 "rich bg — timed sidecar romanization is not blocked by inline x-roman")
+    require(background?.romanizationSyllables.map(\.text) == ["ooh", "la"],
+            "rich bg — timed sidecar romanization syllables attached")
+    require(background?.romanizations.map(\.text) == ["ooh inline", "ooh inline en", "ooh la"],
+            "rich bg — inline and sidecar romanization tracks all kept")
+    require(background?.translations.map(\.text) == ["副唱中文", "BG English", "har mony"],
+            "rich bg — inline and sidecar translations all kept")
+    require(background?.translations.last?.syllables.map(\.text) == ["har", "mony"],
+            "rich bg — timed sidecar translation keeps words")
+
+    UserDefaults.standard.set(true, forKey: "ngzhwm_japaneseRomanization")
+    let dto = AmllLyricsMapper.makeDto(parsed)
+    require(dto.lines.count == 2, "rich DTO — both lines mapped")
+    let dtoFirst = dto.lines[0]
+    require(dtoFirst.translations.map(\.text).joined(separator: "|") == "行内中文|Inline English|中文|English",
+            "rich DTO — all translation tracks reach DTO")
+    require(dtoFirst.romanizations.map(\.text) == ["kana inline", "ka na"],
+            "rich DTO — all romanization tracks reach DTO")
+    require(dtoFirst.romanizations.last?.words.map(\.text) == ["ka ", "na"],
+            "rich DTO — timed romanization words keep spaces")
+    require(dto.lines[1].translationSyllables.map(\.text) == ["bon ", "jour"],
+            "rich DTO — timed translation words reach DTO")
+    require(dto.lines[1].translations.first?.words.map(\.text) == ["bon ", "jour"],
+            "rich DTO — rich translation track keeps timed words")
+    require(dtoFirst.backgroundVocal?.romanizations.map(\.text) == ["ooh inline", "ooh inline en", "ooh la"],
+            "rich DTO — bg romanization tracks reach DTO")
+    require(dtoFirst.backgroundVocal?.romanizations.last?.words.map(\.text) == ["ooh ", "la"],
+            "rich DTO — timed bg romanization words keep spaces")
+    require(dtoFirst.backgroundVocal?.romanizationSyllables.map(\.text) == ["ooh ", "la"],
+            "rich DTO — legacy timed bg romanization also attached")
+    require(dtoFirst.backgroundVocal?.translations.map(\.text) == ["副唱中文", "BG English", "har mony"],
+            "rich DTO — bg translation tracks reach DTO")
+    require(dtoFirst.backgroundVocal?.translations.last?.words.map(\.text) == ["har ", "mony"],
+            "rich DTO — timed bg translation keeps words")
+    requireEqual(dtoFirst.agent?.rawType ?? "", "person", "rich DTO — agent raw type preserved")
+} catch {
+    failures += 1
+    print("  FAIL rich structure — parse or map threw \(error)")
+}
+
+// MARK: - ⑥ AMLL 官方边界：只有副唱的行内译文、背景括号清理、换行空白归一
+
+let onlyBackgroundTranslationTtml = """
+<tt xmlns="http://www.w3.org/ns/ttml"
+    xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
+    xmlns:itunes="http://music.apple.com/lyric-ttml-internal">
+  <body>
+    <div>
+      <p begin="0s" end="1s" itunes:key="L1">Main Lyric
+        <span ttm:role="x-bg">(Bg Lyric)</span>
+        <span ttm:role="x-translation" xml:lang="en">
+          <span ttm:role="x-bg">Only Bg Translation</span>
+        </span>
+        <span ttm:role="x-roman" xml:lang="ja-Latn">
+          <span ttm:role="x-bg">only bg roman</span>
+        </span>
+      </p>
+      <p begin="2s" end="3s" itunes:key="L2">Second
+        <span ttm:role="x-bg">(With
+          background)</span>
+      </p>
+    </div>
+  </body>
+</tt>
+"""
+
+do {
+    let parsed = try AmllTtmlParser.parse(onlyBackgroundTranslationTtml)
+    require(parsed.lines.count == 2, "inline bg-only aux — two lines parsed")
+    if parsed.lines.count == 2 {
+        let first = parsed.lines[0]
+        require(first.translation == nil, "inline bg-only translation — not treated as main translation")
+        require(first.romanization == nil, "inline bg-only romanization — not treated as main romanization")
+        require(first.translations.isEmpty && first.romanizations.isEmpty,
+                "inline bg-only aux — main auxiliary arrays stay empty")
+        let background = first.backgroundVocal
+        requireEqual(background?.text ?? "", "Bg Lyric", "background text strips surrounding parentheses")
+        require(background?.syllables.map(\.text) == ["Bg Lyric"],
+                "background word text strips surrounding parentheses")
+        requireEqual(background?.translation ?? "", "Only Bg Translation",
+                     "only-background inline translation attaches to background vocal")
+        requireEqual(background?.romanization ?? "", "only bg roman",
+                     "only-background inline romanization attaches to background vocal")
+        require(background?.translations.last?.text == "Only Bg Translation"
+                    && background?.translations.last?.language == "en",
+                "background translation keeps text and inherited language")
+        require(background?.romanizations.last?.text == "only bg roman"
+                    && background?.romanizations.last?.language == "ja-Latn",
+                "background romanization keeps text and inherited language")
+
+        let second = parsed.lines[1]
+        requireEqual(second.backgroundVocal?.text ?? "", "With background",
+                     "background text collapses newline indentation and strips parentheses")
+        require(second.backgroundVocal?.syllables.map(\.text) == ["With background"],
+                "background fallback syllable uses normalized text")
+    }
+} catch {
+    failures += 1
+    print("  FAIL inline bg-only aux boundary threw \(error)")
+}
+
 if failures == 0 {
     print("AmllTtmlRuby: all assertions passed")
 } else {

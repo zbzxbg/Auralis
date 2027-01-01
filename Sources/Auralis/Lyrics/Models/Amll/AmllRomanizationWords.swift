@@ -42,6 +42,8 @@ enum AmllRomanizationWords {
         var text: String
         var startMs: Int
         var endMs: Int
+        /// 片段后是否应补一个空格（AMLL `endsWithSpace`）。
+        var endsWithSpace: Bool = false
     }
 
     /// 官方罗马字自带逐片计时时，按时间把片段挂到词上（精确映射，优先于 `groups`）。
@@ -71,7 +73,7 @@ enum AmllRomanizationWords {
             }
             guard let index = bestIndex else { continue }
 
-            groups[index] += span.text
+            groups[index] += span.text + (span.endsWithSpace ? " " : "")
             assigned = true
         }
 

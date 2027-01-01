@@ -423,8 +423,9 @@ extension LyricsDto {
     private static func backgroundVocal(
         for line: LyricsLineDto
     ) -> LyricBackgroundVocal? {
-        guard let background = line.backgroundVocal,
-              !background.isEmpty else { return nil }
+        guard let rawBackground = line.backgroundVocal,
+              !rawBackground.isEmpty else { return nil }
+        let background = rawBackground.capitalizingRomanizationForDisplay()
 
         let syllables = background.syllables.compactMap { word -> LyricSyllable? in
             guard !word.text.isEmpty else { return nil }

@@ -6,6 +6,13 @@ struct LyricsRubyTagDto: Equatable {
     var endMs: Int
 }
 
+/// 一条译文或音译轨道（对应 AMLL `SubLyricContent`）：语言码、完整文本与可选逐词时间。
+struct LyricsSubContentDto {
+    var languageCode: String?
+    var text: String
+    var words: [LyricsWordDto] = []
+}
+
 /// 词级（逐字/逐音节）时间轴。
 /// 仅当「开启逐字歌词」且上游返回词级数据时填充；
 /// 注入 Spotify 的最终输出仍是行级（本字段暂不映射到 protobuf）。

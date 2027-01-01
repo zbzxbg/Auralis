@@ -15,10 +15,16 @@ struct LyricsBackgroundVocalDto {
     /// 副唱**自己的**译文。AMLL 写法是 `x-bg` 内嵌 `x-translation`，或苹果侧轨
     /// `<text>` 内的 `x-bg`；渲染层把它画成副唱下面的小字。
     var translation: String? = nil
+    /// 主译文的逐词时间（侧轨带计时时）。
+    var translationSyllables: [LyricsWordDto] = []
     /// 副唱自己的罗马字/音译，来源是 `x-bg` 内的 `x-roman` 或苹果侧轨的 `<text>`。
     var romanization: String? = nil
     /// 侧轨里逐词计时的副唱罗马字；为空时按整行静态显示。
     var romanizationSyllables: [LyricsWordDto] = []
+    /// 副唱的全部译文轨道（行内 + 侧轨、多语言全部保留）。
+    var translations: [LyricsSubContentDto] = []
+    /// 副唱的全部罗马字轨道（行内 + 侧轨、多语言全部保留）。
+    var romanizations: [LyricsSubContentDto] = []
 
     var text: String {
         syllables.map(\.text).joined()

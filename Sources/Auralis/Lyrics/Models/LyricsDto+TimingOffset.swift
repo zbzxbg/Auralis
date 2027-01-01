@@ -22,8 +22,29 @@ extension LyricsDto {
             if let words = line.words {
                 line.words = words.map { shifted($0, by: offsetMs) }
             }
+            line.translationSyllables = line.translationSyllables.map {
+                shifted($0, by: offsetMs)
+            }
+            line.translations = line.translations.map {
+                shifted($0, by: offsetMs)
+            }
+            line.romanizations = line.romanizations.map {
+                shifted($0, by: offsetMs)
+            }
             if var vocal = line.backgroundVocal {
                 vocal.syllables = vocal.syllables.map { shifted($0, by: offsetMs) }
+                vocal.translationSyllables = vocal.translationSyllables.map {
+                    shifted($0, by: offsetMs)
+                }
+                vocal.romanizationSyllables = vocal.romanizationSyllables.map {
+                    shifted($0, by: offsetMs)
+                }
+                vocal.translations = vocal.translations.map {
+                    shifted($0, by: offsetMs)
+                }
+                vocal.romanizations = vocal.romanizations.map {
+                    shifted($0, by: offsetMs)
+                }
                 line.backgroundVocal = vocal
             }
             return line
@@ -43,5 +64,11 @@ extension LyricsDto {
             word.endMs = max(0, end + offset)
         }
         return word
+    }
+
+    private func shifted(_ content: LyricsSubContentDto, by offset: Int) -> LyricsSubContentDto {
+        var content = content
+        content.words = content.words.map { shifted($0, by: offset) }
+        return content
     }
 }
