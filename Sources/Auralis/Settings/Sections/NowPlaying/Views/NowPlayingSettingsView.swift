@@ -242,8 +242,8 @@ struct NowPlayingSettingsView: View {
     /// 「Apple Music 式」那一档（`nowPlayingIOS27`）的「当场落地 / 还原」。
     ///
     /// 两件事：
-    /// ① 把四颗**两版共用**的结构键按 `nowPlayingAnyLayout` 写一遍
-    /// （新版单开时，取色底 / 一屏 / 隐藏官方单行歌词 / 两颗胶囊 也要生效）；
+    /// ① 把四颗结构键按 `nowPlayingAnyLayout` 写一遍（一屏 / 隐藏官方单行歌词 /
+    /// 两颗胶囊两版共用；取色底只服务旧版式，AM 版式由自己的 field 铺底）；
     /// ② 逐个叫重放入口：开着时新层上、旧层让位；关掉时新层自己还原、
     /// 旧层按它自己的总开关回来。
     private func applyIOS27Change(_ enabled: Bool) {

@@ -1714,8 +1714,8 @@ extension UserDefaults {
     /// 两档 Picker 的唯一真值见 `NowPlayingStyle`：这一颗开着就是 `.appleMusic`。
     /// 它同时是旧那套「歌词进播放器」（`NowPlayingLyricsPlate.isEnabled`）的 `!` 门，
     /// 所以两版布局互斥、开着时旧那套自动让位。
-    /// 结构类开关（取色底 / 一屏 / 隐藏官方单行歌词 / 两颗胶囊）两档**共用**，
-    /// 统一看 `nowPlayingAnyLayout`。
+    /// 结构类开关（一屏 / 隐藏官方单行歌词 / 两颗胶囊）两档**共用**，统一看
+    /// `nowPlayingAnyLayout`；取色底只服务旧版式，AM 版式由自己的 field 铺底。
     static var nowPlayingIOS27: Bool {
         get {
             container.object(forKey: nowPlayingIOS27Key) as? Bool ?? true
@@ -1739,8 +1739,8 @@ extension UserDefaults {
     }
 
     /// 「听歌页任一 AM 布局」= 旧总开关 **或** iOS 27 版。
-    /// 取色底 / 一屏 / 隐藏官方单行歌词 / 两颗胶囊这四件是**两版布局都需要**的，
-    /// 所以它们的门写成 `nowPlayingAnyLayout && <子键>` —— 以后再加第三版布局时只需要改这一处。
+    /// 一屏 / 隐藏官方单行歌词 / 两颗胶囊这三件是**两版布局都需要**的，所以它们的门写成
+    /// `nowPlayingAnyLayout && <子键>`；取色底只看旧版式（见 `NowPlayingBackdrop`）。
     static var nowPlayingAnyLayout: Bool { nowPlayingLayout || nowPlayingIOS27 }
 
 

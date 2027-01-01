@@ -20,8 +20,9 @@ import Foundation
 /// | `.spotify` | `nowPlayingIOS27 = false` | Spotify 默认听歌页 |
 /// | `.appleMusic` | `nowPlayingIOS27 = true` | 封面铺满上半屏、歌名压在封面下沿的过渡带 |
 ///
-/// 两档**共用**的结构件（取色底 / 一屏 / 隐藏官方单行歌词 / 两颗胶囊）仍然看
-/// `nowPlayingAnyLayout`，不随这道选择器变化。
+/// 两档**共用**的结构件（一屏 / 隐藏官方单行歌词 / 两颗胶囊）仍然看
+/// `nowPlayingAnyLayout`，不随这道选择器变化；旧版式的取色底只服务 `.spotify`，
+/// `.appleMusic` 的整页底色由自己的 field 画。
 ///
 /// ⚠️ 播客 / 有声书**不受这道选择影响**：Apple Music 式的几何是按音乐页算的，播客那行
 /// 控件更多 ⇒ `NowPlayingPodcastFallback` 判出来之后整层让位回 Spotify 自己的布局。

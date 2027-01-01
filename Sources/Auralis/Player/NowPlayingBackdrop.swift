@@ -3,7 +3,9 @@ import UIKit
 import ObjectiveC.runtime
 
 
-/// 听歌页（NPV）的**整页底色**：换成"封面取色"的三层渐变 —— AM 那种"整页都是这首歌的颜色"。
+/// 听歌页（NPV）的**整页底色**：换成"封面取色"的三层渐变。只服务 Spotify 原生版式的听歌页；
+/// Apple Music 版式（`nowPlayingIOS27`）自己铺字段色、模糊封面和底部黑纱，这一层会撤掉，
+/// 否则会在它的背景上叠出一块多余的取色渐变。
 ///
 /// 配方来自 kumone（LGPL-3.0 / GPL-3.0，与本仓库 GPL-3.0 兼容）的 `NowPlayingView.backdrop`：
 /// ① `LinearGradient(primary → secondary, .topLeading → .bottomTrailing)`
@@ -92,9 +94,13 @@ enum NowPlayingBackdrop {
     static func apply(hex: String?, in pageView: UIView) {
         lastPage = pageView
 
-        // 「修改Spotify听歌页布局」总开关关掉时，取色底也不参与
-        // （总开关拨动时会把 `nowPlayingBackdrop` 一起写成 false，这道 `&&` 是
-        // 给"外部写回 / 导入备份"兜底的 —— 总开关的语义是"这一套一起上/一起撤"）。
+        // Apple Music 版式有自己的整页 field，不再叠这层取色底；旧版式在总开关关掉时也不参与。
+        // 总开关拨动时会把 `nowPlayingBackdrop` 一起写成 false，这里同时看它，给外部写回 /
+        // 导入备份兜底 —— 总开关的语义是"这一套一起上/一起撤"。
+        guard !UserDefaults.nowPlayingIOS27 else {
+            remove(reason: "the Apple Music style paints its own field")
+            return
+        }
         guard UserDefaults.nowPlayingAnyLayout, UserDefaults.nowPlayingBackdrop else {
             remove(reason: "switch off")
             return
@@ -184,6 +190,7 @@ enum NowPlayingBackdrop {
     // - Returns: 这一拍**真的动了**吗（给排查用）。
     @discardableResult
     static func reconcile() -> Bool {
+        guard !UserDefaults.nowPlayingIOS27 else { return false }
         guard UserDefaults.nowPlayingAnyLayout, UserDefaults.nowPlayingBackdrop else { return false }
         guard let page = lastPage, page.window != nil else { return false }
 
