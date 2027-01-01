@@ -661,7 +661,8 @@ do {
     let dto = AmllLyricsMapper.makeDto(parsed)
     require(dto.translation?.lines == ["那也就是说", "别的行", "那也就是说", ""],
             "translation gap — an untranslated repeat inherits the identical line's translation only")
-    require(dto.lines[3].content == "唯一一行" && dto.lines[3].translation == nil,
+    require(dto.lines[3].content == "唯一一行" && dto.lines[3].translations.isEmpty
+                && dto.translation?.lines[3] == "",
             "translation gap — a unique untranslated line stays without one")
 } catch {
     failures += 1
