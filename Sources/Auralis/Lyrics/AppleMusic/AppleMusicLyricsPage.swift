@@ -959,7 +959,7 @@ struct AppleMusicLyricsPage: View {
     //
     // 所以点击走独立的滚动路径：
     // 1. 清掉暂停窗口与节流（用户刚刚明确表达了"我要看这一行"）
-    // 2. 立刻把被点的这一行居中（不带动画，避免先看见一段位移）
+    // 2. 用追赶弹簧把被点的这一行居中
     // 3. 再执行 seek；若实际高亮落在别的行，`onChange` 会补一次动画滚动
     private func handleTap(on line: LyricLine) {
         autoScrollTask?.cancel()
@@ -973,9 +973,7 @@ struct AppleMusicLyricsPage: View {
         // 免得出现"点了半天也不见按键"的困惑。
         restoreShellIfHidden()
 
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        withAnimation(Self.forcedLineCatchUpAnimation) {
             scrollPositionID = line.id
         }
 
@@ -1120,6 +1118,12 @@ struct AppleMusicLyricsPage: View {
             showsAgentNames: showsAgentNames,
             previousAgent: previousAgent
         )
+        // 长音峰值会把首尾字形推出排版宽度；把这段余量留进歌词列内部，
+        // 而不是交给外层容器直接裁掉。
+        let longToneBleed = AppleMusicLyricsMotionProfile.longToneExpansionPadding(
+            forFontSize: typography.primaryFontSize
+        )
+        let textWidth = max(availableWidth - longToneBleed * 2, 1)
 
         SynchronizedLyricText(
             syllables: line.syllables,
@@ -1136,8 +1140,8 @@ struct AppleMusicLyricsPage: View {
             // 源给了逐词罗马字时，那一行也按词亮（数据见 `LyricLine.romanizationSyllables`）。
             romanizationSyllables: line.romanizationSyllables,
             backgroundVocal: line.backgroundVocal,
-            // 显式传真实宽度，不要再依赖 SwiftUI 推断（那正是文字溢出的原因）。
-            constrainedWidth: availableWidth,
+            // 显式传扣掉长音膨胀余量后的排版宽度，不依赖 SwiftUI 推断。
+            constrainedWidth: textWidth,
             // 对唱翻转的行用 trailing，其余保持 leading（见上面 `isFlipped`）。
             alignment: .resolved(isFlipped: isFlipped),
             typography: typography,
@@ -1146,10 +1150,11 @@ struct AppleMusicLyricsPage: View {
             showsBackgroundVocals: showsBackgroundVocals,
             showsTranslation: showsTranslation
         )
+        .padding(.horizontal, longToneBleed)
         // 注：不要加 `.frame(width: availableWidth, alignment: .leading)`。
         // 它是为了"让 SwiftUI 与折行构建器用同一个宽度"加的，**MeloX 没有这个**。
-        // 宽度已经通过 `constrainedWidth` 传给构建器与渲染器，再由
-        // `SynchronizedLyricText` 内部的 `.frame(maxWidth: .infinity)` 约束 ——
+        // 排版宽度已经通过 `constrainedWidth` 传给构建器与渲染器，横向余量由
+        // 上面的 padding 在行内让出，整列宽度仍由内部 `.frame(maxWidth: .infinity)` 撑满 ——
         // 多出来的这一层硬宽度反而让 SwiftUI 与构建器各算一次折行。
         // 焦点态：缩放 + 透明度 + 模糊。三者都跟随 focusStrength，所以
         // 行切换时是同一条曲线，不会各走各的。

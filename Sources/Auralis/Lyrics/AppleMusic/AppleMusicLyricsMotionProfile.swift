@@ -131,6 +131,17 @@ struct AppleMusicLyricsMotionProfile: Equatable, Sendable {
         return profile
     }
 
+    /// 长音膨胀时字形在单侧最多多占的宽度。
+    ///
+    /// 首尾字形围绕自身中心放大的同时还会向行外错开，渲染器的
+    /// `displayPadding` 与页面在容器内预留的横向余量都用这个值，
+    /// 避免放大峰值被绘制层或歌词容器裁掉。
+    static func longToneExpansionPadding(forFontSize fontSize: CGFloat) -> CGFloat {
+        guard fontSize.isFinite, fontSize > 0 else { return 0 }
+        let maximumScale = CGFloat(iOS26_6.emphasisScaleRange.upperBound)
+        return fontSize * max(maximumScale - 1, 0) * 1.2
+    }
+
     func dynamicSpring(
         sourceDuration: TimeInterval
     ) -> LyricPhysicalSpringParameters {

@@ -295,7 +295,8 @@ struct SynchronizedLyricText: View {
             maximumUnplayedBlurRadius: 0,
             playedRise: CGFloat(profile.syllableLift),
             maximumLongSyllableScale: CGFloat(profile.emphasisScaleRange.upperBound),
-            longSyllableExpansionPadding: 0,
+            longSyllableExpansionPadding:
+                AppleMusicLyricsMotionProfile.longToneExpansionPadding(forFontSize: fontSize),
             highlightGradientWidth: 1,
             lineProgressionGradientFeather: CGFloat(profile.lineProgressionGradientFeather),
             highlightGradientReduction: 0,
@@ -429,7 +430,10 @@ struct SynchronizedLyricText: View {
             maximumUnplayedBlurRadius: 0,
             playedRise: CGFloat(profile.syllableLift) * liftRatio,
             maximumLongSyllableScale: CGFloat(profile.emphasisScaleRange.upperBound),
-            longSyllableExpansionPadding: 0,
+            longSyllableExpansionPadding:
+                AppleMusicLyricsMotionProfile.longToneExpansionPadding(
+                    forFontSize: romanizationFontSize
+                ),
             highlightGradientWidth: 1,
             lineProgressionGradientFeather: CGFloat(profile.lineProgressionGradientFeather),
             highlightGradientReduction: 0,

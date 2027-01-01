@@ -286,6 +286,10 @@ enum NowPlayingIOS27 {
     static let lyricsStageSideInset: CGFloat = 26
     static let lyricsStageTopGap: CGFloat = 16
     static let lyricsStageBottomGap: CGFloat = 18
+    /// 控件自动退场后，歌词区与署名退到底部时离页面底边的下限。
+    static let lyricsChromeBottomFloor: CGFloat = 12
+    /// 这个底边距在 Home Indicator 安全区之上再让出的距离。
+    static let lyricsChromeBottomSafeGap: CGFloat = 6
 
     // MARK: - 对外入口
     //
@@ -1250,7 +1254,8 @@ enum NowPlayingIOS27 {
         return changed
     }
 
-    /// 页内歌词容器的框（页面坐标）：**缩略图下沿 + 16 → 进度条上沿 − 18**。
+    /// 页内歌词容器的框（页面坐标）：**缩略图下沿 + 16 → 进度条上沿 − 18**；
+    /// 控件自动退场时底边改为落到页面底部安全区之上。
     ///
     /// 抽出来是因为「歌词区左下角那行来源」也要贴同一个底边（`placeLyricsCredit`），
     /// 两处各算一份的话改一个数就会错位。
@@ -1265,14 +1270,19 @@ enum NowPlayingIOS27 {
             }
             return frame
         }
-        // 进度条也必须找**当前可见页**那一份 —— pager 里相邻页的副本在 y≈-413，
-        // 用它算出来的高度是负数 ⇒ `guard bottom - top > 80` 永远不过，歌词容器就永远不铺。
-        // 见 `progressUnit(in:)`。
-        guard let progress = progressUnit(in: page) else { return nil }
-        let progressRect = progress.convert(progress.bounds, to: page)
         let thumb = lyricsThumbFrame(in: page)
         let top = thumb.maxY + Self.lyricsStageTopGap
-        let bottom = progressRect.minY - Self.lyricsStageBottomGap
+        let bottom: CGFloat
+        if lyricsChromeState.isHidden {
+            bottom = lyricsChromeBottomEdge(in: page)
+        } else {
+            // 进度条也必须找**当前可见页**那一份 —— pager 里相邻页的副本在 y≈-413，
+            // 用它算出来的高度是负数 ⇒ `guard bottom - top > 80` 永远不过，歌词容器就永远不铺。
+            // 见 `progressUnit(in:)`。
+            guard let progress = progressUnit(in: page) else { return nil }
+            let progressRect = progress.convert(progress.bounds, to: page)
+            bottom = progressRect.minY - Self.lyricsStageBottomGap
+        }
         guard bottom - top > 80 else { return nil }
         return CGRect(
             x: Self.lyricsStageSideInset,
@@ -1292,6 +1302,27 @@ enum NowPlayingIOS27 {
         guard frame.height - Self.lyricsCreditReserve > 120 else { return frame }
         frame.size.height -= Self.lyricsCreditReserve
         return frame
+    }
+
+    /// 控件退场时歌词区与署名共用的底边（页面坐标）。
+    private static func lyricsChromeBottomEdge(in page: UIView) -> CGFloat {
+        page.bounds.height
+            - max(Self.lyricsChromeBottomFloor, page.safeAreaInsets.bottom + Self.lyricsChromeBottomSafeGap)
+    }
+
+    /// 歌词控件自动退场／回来时，只重排歌词容器与署名，让它们落到新区间的底边。
+    /// 控件本身的淡出／恢复由 `applyLyricsChromeAction` 负责。
+    static func applyLyricsChromeGeometry(in page: UIView, animated: Bool) {
+        guard lyricsModeActive, lyricsModeRevealed, !isLandscapePage(page) else { return }
+        let apply = {
+            _ = updateLyricsStage(in: page)
+            _ = placeLyricsCredit(in: page)
+        }
+        guard animated, !UIAccessibility.isReduceMotionEnabled else {
+            apply()
+            return
+        }
+        UIView.animate(withDuration: AMMotion.layout, animations: apply)
     }
 
     /// 页内歌词的容器。只铺歌词（`mountLyricsOnly`），不碰控件条 / 底部按钮。
@@ -2968,11 +2999,15 @@ enum NowPlayingIOS27 {
     /// 进度条还量不到时（进页面头一两拍）给这块署名一个兜底位置：缩略图下沿往下 80pt。
     private static func lyricsStageFrameFallback(in page: UIView) -> CGRect {
         let thumb = lyricsThumbFrame(in: page)
+        let top = thumb.maxY + Self.lyricsStageTopGap
+        let bottom = lyricsChromeState.isHidden
+            ? lyricsChromeBottomEdge(in: page)
+            : top + 120
         return CGRect(
             x: Self.lyricsStageSideInset,
-            y: thumb.maxY + Self.lyricsStageTopGap,
+            y: top,
             width: page.bounds.width - Self.lyricsStageSideInset * 2,
-            height: 120
+            height: bottom - top
         )
     }
 
@@ -2985,6 +3020,7 @@ enum NowPlayingIOS27 {
     @discardableResult
     private static func placeNavChrome(in page: UIView) -> Bool {
         var changed = false
+        if hideNativeTopBackdrop(in: page) { changed = true }
         for identifier in [NowPlayingLyricsPlate.minimizeButtonIdentifier, navTitleIdentifier] {
             // 左上那颗更小（x≈28…76，中线 52），必须 margin 0；
             // pager 里相邻页也有一份，按 id 直接 BFS 会藏错对象。
@@ -2996,6 +3032,43 @@ enum NowPlayingIOS27 {
         // ⋯ **不搬**。它住在导航条里（SwiftUI 托管的那一层），**每一帧都会重置 transform** ——
         // 我们 0.3s 一拍地搬回去就是"一直在闪"。要搬得换一种做法（自绘一颗 + 自己拉菜单）。
         if placeGrabber(in: page) { changed = true }
+        return changed
+    }
+
+    private static var didLogNativeTopBackdrop = false
+
+    /// 页面顶部那块原生 `BackdropView`（整宽、约 88pt 高）和同一带的
+    /// `ScrollEdgeEffectView` 会自己压暗/模糊顶部取色底，造成上沿比歌词区深一截。
+    /// 只收顶部整宽、较矮的那一档，按对象记原 alpha；离开页面由 `revealChrome` 写回。
+    @discardableResult
+    private static func hideNativeTopBackdrop(in page: UIView) -> Bool {
+        var changed = false
+        var hiddenCount = 0
+        var queue: [UIView] = [page]
+        var visited = 0
+        while !queue.isEmpty, visited < 2000 {
+            let view = queue.removeFirst()
+            visited += 1
+            queue.append(contentsOf: view.subviews)
+            guard view.alpha > 0.01 else { continue }
+            let className = String(describing: type(of: view))
+            let isBackdrop = className == "BackdropView" || className.hasSuffix(".BackdropView")
+            let isScrollEdge = className == "ScrollEdgeEffectView" || className.hasSuffix(".ScrollEdgeEffectView")
+            guard isBackdrop || isScrollEdge else { continue }
+            let rect = view.convert(view.bounds, to: page)
+            guard abs(rect.minY) <= 1,
+                  abs(rect.width - page.bounds.width) <= 1,
+                  rect.height > 1,
+                  rect.height <= page.bounds.height * 0.25 else { continue }
+            if hideChrome(view) {
+                changed = true
+                hiddenCount += 1
+            }
+        }
+        if hiddenCount > 0, !didLogNativeTopBackdrop {
+            didLogNativeTopBackdrop = true
+            writeDebugLog("[\(logTag)] hid the native top backdrop / scroll-edge band above the field (\(hiddenCount) view(s))")
+        }
         return changed
     }
 

@@ -291,12 +291,14 @@ extension NowPlayingIOS27 {
         case .hide:
             fadeOutLyricsChrome(in: page, animated: true)
             ensureLyricsChromeWake(in: page)
+            applyLyricsChromeGeometry(in: page, animated: true)
             writeDebugLog("[\(logTag)] lyrics chrome — controls hidden after idle")
             return true
         case .show:
             let hadWake = lyricsChromeWake != nil
             removeLyricsChromeWake()
             let changed = restoreLyricsChromeViews(animated: true)
+            applyLyricsChromeGeometry(in: page, animated: true)
             writeDebugLog("[\(logTag)] lyrics chrome — controls back")
             return changed || hadWake
         case .none:

@@ -41,22 +41,18 @@ enum LyricLineFitting {
             max(availableWidth / bounds.width, 0),
             1
         )
+        // 没超宽就不参与平移：行首字形的左侧留白由字体排版给出，
+        // 按 bounds.minX 把它推到 0 会让首字贴在绘制区左沿，膨胀时越出容器。
+        guard scale < 1 else { return nil }
         let translationX: CGFloat
         if centersLine {
             // SwiftUI 已经把居中行摆好了。再按渲染器宽度居中一次会把对齐
             // 应用两遍、整行右移。这里保留原生中心，只在过宽时围绕它缩放。
-            guard scale < 1 else { return nil }
             translationX = bounds.midX * (1 - scale)
         } else {
             translationX = -bounds.minX * scale
         }
         let translationY = bounds.midY * (1 - scale)
-
-        guard scale < 1
-                || abs(translationX) > 0.001
-                || abs(translationY) > 0.001 else {
-            return nil
-        }
         return CGAffineTransform(
             a: scale,
             b: 0,
