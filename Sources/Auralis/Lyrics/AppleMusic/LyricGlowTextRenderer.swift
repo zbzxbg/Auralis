@@ -113,11 +113,11 @@ struct LyricGlowTextRenderer: TextRenderer {
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         let effectsStrength = effectiveTimingEffectsStrength
-        if layoutConfiguration.centersLines || layoutConfiguration.trailsLines {
-            // TextRenderer 会先按 leading display padding 把绘制整体右移。
-            // 居中的行与交给渲染器定位的居右行，坐标由 SwiftUI 布局直接给出，
-            // 必须抵消这段只用于栅格化（光晕、长音膨胀）的偏移，
-            // 否则居右行会被整体推出右边界。左对齐行保持原有内缩。
+        if layoutConfiguration.centersLines {
+            // 居中的行由渲染器负责定位：去掉只用于栅格化（光晕、长音膨胀）的
+            // leading display padding，字形才会落在 SwiftUI 给出的中心上。
+            // 居右行不能减这一下：它的绘制坐标本来就从文本视图左沿起算，
+            // 再减一次会让整行左移一个 padding，右沿对不上译文与右侧安全边。
             context.translateBy(x: -displayPadding.leading, y: 0)
         }
 

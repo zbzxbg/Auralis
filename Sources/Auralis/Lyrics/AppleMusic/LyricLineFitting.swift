@@ -75,7 +75,10 @@ enum LyricLineFitting {
 
         var widest: CGFloat = 0
         for line in layout {
-            let lineWidth = line.typographicBounds.rect.width
+            // 折行时前一条视觉行会带着断点前的空格。空格没有墨迹，
+            // 不能算进"最宽的一行"，否则整段会被无谓地缩小。
+            let lineWidth = visibleContentBounds(of: line)?.width
+                ?? line.typographicBounds.rect.width
             if lineWidth.isFinite {
                 widest = max(widest, lineWidth)
             }
@@ -94,11 +97,14 @@ enum LyricLineFitting {
         scale: CGFloat,
         trailingEdge: CGFloat
     ) -> CGAffineTransform? {
-        let bounds = line.typographicBounds.rect
+        let fullBounds = line.typographicBounds.rect
+        // 贴右边看的是最后一个可见字形，而不是排版宽度：折行留下的尾随空格
+        // 也占 advance，拿 bounds.maxX 对齐会让多行句子的前几行比后一行缩进去。
+        let bounds = visibleContentBounds(of: line) ?? fullBounds
         guard bounds.width.isFinite,
               bounds.width > 0,
               bounds.maxX.isFinite,
-              bounds.midY.isFinite,
+              fullBounds.midY.isFinite,
               trailingEdge.isFinite,
               scale.isFinite else {
             return nil
@@ -106,7 +112,7 @@ enum LyricLineFitting {
 
         let resolvedScale = min(max(scale, 0), 1)
         let translationX = trailingEdge - bounds.maxX * resolvedScale
-        let translationY = bounds.midY * (1 - resolvedScale)
+        let translationY = fullBounds.midY * (1 - resolvedScale)
         guard abs(resolvedScale - 1) > 0.0001
                 || abs(translationX) > 0.001
                 || abs(translationY) > 0.001 else {
@@ -120,5 +126,27 @@ enum LyricLineFitting {
             tx: translationX,
             ty: translationY
         )
+    }
+
+    /// 一行里真正有字形的那部分外框：跳过空白 run（空格、制表符、断行前后的缩进）。
+    /// 没有计时属性的 run 一律按可见处理。
+    private static func visibleContentBounds(of line: Text.Layout.Line) -> CGRect? {
+        var union: CGRect?
+        for run in line {
+            if run[LyricTimingTextAttribute.self]?.isWhitespace == true { continue }
+            let rect = run.typographicBounds.rect
+            guard rect.minX.isFinite,
+                  rect.minY.isFinite,
+                  rect.width.isFinite,
+                  rect.height.isFinite,
+                  rect.width > 0,
+                  rect.height > 0 else { continue }
+            if let current = union {
+                union = current.union(rect)
+            } else {
+                union = rect
+            }
+        }
+        return union
     }
 }
