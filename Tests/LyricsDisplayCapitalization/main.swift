@@ -120,7 +120,7 @@ requireEqual(richCapitalized.romanizations.first?.words.map(\.text) ?? [],
              "rich romanization track words capitalize only the first letter group")
 requireEqual(richCapitalized.romanizations.first?.languageCode ?? "", "ja-Latn",
              "rich romanization language is untouched")
-requireEqual(richCapitalized.translations.count, 0, "translation tracks are not created or rewritten")
+require(richCapitalized.translations.count == 0, "translation tracks are not created or rewritten")
 
 requireEqual("hello".capitalizingFirstLetterIfAlphabetic(), "Hello", "shared helper capitalizes a plain line")
 requireEqual("123 abc".capitalizingFirstLetterIfAlphabetic(), "123 abc", "shared helper leaves non-letter starts alone")
