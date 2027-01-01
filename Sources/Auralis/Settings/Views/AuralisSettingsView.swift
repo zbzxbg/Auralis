@@ -15,7 +15,7 @@ import UIKit
 /// 与拆分前一致（`UserDefaults.ownedKeys` 没有删键）。
 ///
 /// ⚠️ 刻意**没有**跟上游那样加 logo 大标题：bundle 里没有自己的标识（只有 `github.png`
-/// 与 `telegram.png`）。顶部只有名字与介绍两行（`brandSection`），不放 banner。
+/// 与 `telegram.png`）。顶部只显示产品名（`brandSection`），不放 banner。
 struct AuralisSettingsView: View {
     let navigationController: UINavigationController
     static let spotifyAccentColor = Color(hex: "#1ed760")
@@ -149,19 +149,14 @@ struct AuralisSettingsView: View {
         }
     }
 
-    /// 顶部：这一版叫什么、一句话介绍。
+    /// 顶部：只显示产品名，不做 banner。
     ///
-    /// 只放两行字，不做大 banner：bundle 里没有自己的标识（见文件头），拿 GitHub 图标当脸
-    /// 只会显得没做过设计。介绍**硬编码英文**，不走 l10n —— 它是品牌口径，不随设备语言变。
+    /// bundle 里没有自己的标识（见文件头），拿 GitHub 图标当脸只会显得没做过设计。
     private var brandSection: some View {
         Section {
             VStack(spacing: 6) {
                 Text(Self.brandName)
                     .font(.title3.weight(.bold))
-                Text(Self.brandIntro)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
@@ -213,11 +208,6 @@ struct AuralisSettingsView: View {
     }
 
     private static let brandName = "Auralis"
-    /// 名字下面那行介绍（英文，硬编码）。
-    ///
-    /// 写「谁维护 + 基于什么」，不写标语：这是 GPL-3.0 的 fork，署名与来源应当在屏上，
-    /// 而不只在 README 里。
-    private static let brandIntro = "Independently maintained · inspired by the Auralis project family"
     private static let telegramTitle = "Join Telegram"
     private static let telegramSubtitle = "Release notes, support and previews"
     private static let telegramBlue = Color(hex: "#229ED9")
