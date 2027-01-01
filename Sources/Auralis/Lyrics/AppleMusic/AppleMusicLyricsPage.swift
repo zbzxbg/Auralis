@@ -1107,6 +1107,9 @@ struct AppleMusicLyricsPage: View {
         //
         // 环境方向在上面按**歌词脚本**覆盖过，所以 `.trailing` 是"这一行自己的另一端"：
         // 中文/英文歌里是右边，RTL 歌词里是左边 —— 两种情况下都翻在正确的那一侧。
+        // 歌词脚本方向同时决定渲染器怎么摆放翻转行：只有 LTR 的翻转行才贴物理右边，
+        // 由 `SynchronizedLyricText` 交给渲染器的 `trailsLines` 完成；RTL 的翻转行
+        // 在物理左边，沿用环境方向下的普通对齐。
         let isFlipped = line.agent?.alignment == .flipped
         // 对唱歌手名（Apple Music 的 duet 标签）。没有可显示的名字时是 nil，行高不变。
         //
@@ -1144,6 +1147,8 @@ struct AppleMusicLyricsPage: View {
             constrainedWidth: textWidth,
             // 对唱翻转的行用 trailing，其余保持 leading（见上面 `isFlipped`）。
             alignment: .resolved(isFlipped: isFlipped),
+            // 歌词脚本方向：渲染器据此判断翻转行是不是物理居右。
+            isRightToLeftLayout: isRightToLeft,
             typography: typography,
             primaryColor: primaryColor,
             appliesTimingEffects: isActive,

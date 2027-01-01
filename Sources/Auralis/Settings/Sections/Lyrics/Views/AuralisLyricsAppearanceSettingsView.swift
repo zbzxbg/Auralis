@@ -89,7 +89,7 @@ struct AuralisLyricsAppearanceSettingsView: View {
     /// 「文字」：字号 / 行距两档倍率。预览放在上面的样式区，两处共用同一份 `lyricsLook`。
     ///
     /// 为什么用**倍率**而不是几个固定档位：全屏歌词页与「歌词进播放器」那一层各有自己的
-    /// 基准字号（22pt 对 22pt，但容器一高一矮、行距 15 对 26），固定档位会让两处各自跳变；
+    /// 基准排版（同为 30pt 正文，但容器一高一矮、块距 15 对 26），固定档位会让两处各自跳变；
     /// 倍率让两处保持同一比例，见 `LyricsTypographyScale.applyingUserScale`。
     @ViewBuilder private func lyricsTypographySection() -> some View {
         Section {

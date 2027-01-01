@@ -54,14 +54,15 @@ struct AppleMusicInterludeMotionProfile: Hashable, Sendable {
             + CGFloat(max(dotCount - 1, 0)) * dotMargin
     }
 
-    /// 这套点阵是按 30pt 正文标定的（Apple Music 全屏页那一档是 36pt，本项目竖屏正文更小，
-    /// 按 36 标定会把点缩得太小）。
+    /// 这套点阵是按 30pt 正文标定的（Apple Music 全屏页那一档是 36pt）。
+    /// 本项目播放器、全屏与横屏档的正文都是 30pt，点阵保持原尺寸；
+    /// 只有更小的档（预览 20pt、紧凑预设约 25.5pt）和调小字号时才缩。
     static let referenceFontSize: CGFloat = 30
 
     /// 按正文字号缩放点阵的**尺寸**（点径 / 间距 / 行高），时间参数不动。
     ///
-    /// 点径与行高都是绝对值：同一个 12pt 的点配 36pt 正文只占三分之一，配 22pt 正文
-    /// 就要占一半还多 —— 看着比 Apple Music 大一圈，放大到呼吸峰值时更明显。
+    /// 点径与行高都是绝对值：同一个 12pt 的点配 36pt 正文只占三分之一，配 20pt 正文
+    /// 就要占六成 —— 看着比 Apple Music 大一圈，放大到呼吸峰值时更明显。
     /// 所以按 `正文字号 / referenceFontSize` 缩一档，并且**只缩不放**（字号比标定值大时
     /// 仍用原尺寸，免得把点放大到把行撑开）。
     ///

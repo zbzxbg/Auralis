@@ -62,4 +62,63 @@ enum LyricLineFitting {
             ty: translationY
         )
     }
+
+    /// 整段共用的缩放系数：按最宽的视觉行算一次，折行后的短行不再各自缩小。
+    static func drawingScale(
+        for layout: Text.Layout,
+        constrainedWidth: CGFloat?,
+        trailingSafety: CGFloat
+    ) -> CGFloat? {
+        guard let width = validWidth(constrainedWidth) else {
+            return nil
+        }
+
+        var widest: CGFloat = 0
+        for line in layout {
+            let lineWidth = line.typographicBounds.rect.width
+            if lineWidth.isFinite {
+                widest = max(widest, lineWidth)
+            }
+        }
+        guard widest > 0 else { return nil }
+
+        let availableWidth = max(width - max(trailingSafety, 0), 1)
+        return min(max(availableWidth / widest, 0), 1)
+    }
+
+    /// 居右行（对唱另一端）：把每条视觉行的右沿贴到同一条 `trailingEdge` 上，
+    /// 超宽时围绕这条边线缩放。SwiftUI 侧这些行按 `.leading` 排版、固定排版宽度，
+    /// 对齐由这里完成，避免与渲染器的 `displayPadding` 叠加后越出右边界。
+    static func trailingDrawingTransform(
+        for line: Text.Layout.Line,
+        scale: CGFloat,
+        trailingEdge: CGFloat
+    ) -> CGAffineTransform? {
+        let bounds = line.typographicBounds.rect
+        guard bounds.width.isFinite,
+              bounds.width > 0,
+              bounds.maxX.isFinite,
+              bounds.midY.isFinite,
+              trailingEdge.isFinite,
+              scale.isFinite else {
+            return nil
+        }
+
+        let resolvedScale = min(max(scale, 0), 1)
+        let translationX = trailingEdge - bounds.maxX * resolvedScale
+        let translationY = bounds.midY * (1 - resolvedScale)
+        guard abs(resolvedScale - 1) > 0.0001
+                || abs(translationX) > 0.001
+                || abs(translationY) > 0.001 else {
+            return nil
+        }
+        return CGAffineTransform(
+            a: resolvedScale,
+            b: 0,
+            c: 0,
+            d: resolvedScale,
+            tx: translationX,
+            ty: translationY
+        )
+    }
 }

@@ -38,8 +38,8 @@ struct AppleMusicInterludeRow: View {
     /// 「减弱动态效果」：不呼吸、不冲峰，只按阶段点亮（`presentation` 里有对应的一档）。
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 点径跟着正文走：这一页的字号从 20（预览）到 24（横屏）不等，而点径是绝对值 ——
-    /// 同一档基准点径在 22pt 正文旁边会比 Apple Music 那档（36pt 正文）明显大一圈。
+    /// 点径跟着正文走：这一页的字号从 20（预览）到 30（全屏/播放器/横屏）不等，
+    /// 而点径是绝对值 —— 同一档基准点径在 20pt 正文旁边会比 30pt 标定档明显大一圈。
     private var profile: AppleMusicInterludeMotionProfile {
         Self.baseProfile.scaledDots(toFontSize: fontSize)
     }

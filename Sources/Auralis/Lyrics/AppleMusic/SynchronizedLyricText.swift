@@ -58,6 +58,8 @@ struct SynchronizedLyricText: View {
     let constrainedWidth: CGFloat?
     /// 对齐方式。
     let alignment: SynchronizedLyricTextAlignment
+    /// 这一行的歌词是不是从右往左写的（环境方向由页面按歌词脚本覆盖）。
+    let isRightToLeftLayout: Bool
     /// 排版分档（字号 / 译文号 / 行距）。
     let typography: LyricsTypographyScale
     /// 字重。
@@ -69,7 +71,7 @@ struct SynchronizedLyricText: View {
     /// 是否显示副唱（背景人声）。
     ///
     /// 内嵌「预览歌词」传 false：预览只有约 200pt 高、主字号 20pt，
-    /// 副唱按 0.82 系数也有 16pt，还要再占一行高度 ⇒ 卡片里放不下（全屏页才展示这一层）。
+    /// 副唱按 0.82 系数也有约 16pt，还要再占一行高度 ⇒ 卡片里放不下（全屏页才展示这一层）。
     /// 只让全屏页承担这个信息层级。
     let showsBackgroundVocals: Bool
     /// 是否显示行译文。
@@ -91,6 +93,7 @@ struct SynchronizedLyricText: View {
         backgroundVocal: LyricBackgroundVocal? = nil,
         constrainedWidth: CGFloat?,
         alignment: SynchronizedLyricTextAlignment = .leading,
+        isRightToLeftLayout: Bool = false,
         typography: LyricsTypographyScale = .fullscreen,
         fontWeight: LyricsFontWeight = .semibold,
         primaryColor: Color = .white,
@@ -110,6 +113,7 @@ struct SynchronizedLyricText: View {
         self.backgroundVocal = backgroundVocal
         self.constrainedWidth = constrainedWidth
         self.alignment = alignment
+        self.isRightToLeftLayout = isRightToLeftLayout
         self.typography = typography
         self.fontWeight = fontWeight
         self.primaryColor = primaryColor
@@ -130,6 +134,22 @@ struct SynchronizedLyricText: View {
     /// 复用别名，读起来短一些。
     private var fontSize: CGFloat { typography.primaryFontSize }
 
+    /// 这一行是否要贴到**物理右边**。
+    ///
+    /// 对唱另一端的行在 LTR 歌里是右边；RTL 歌里的翻转行在物理左边，
+    /// 由环境方向下的普通 `.leading` 负责，不算居右。
+    private var trailsRight: Bool {
+        alignment == .trailing && !isRightToLeftLayout
+    }
+
+    /// 主歌词的 SwiftUI 文本对齐。
+    ///
+    /// 居右行在 SwiftUI 侧按 `.leading` 排版，右对齐由渲染器把每条视觉行
+    /// 贴到右沿完成；交给 `.trailing` 会与渲染器的 `displayPadding` 叠加而越界。
+    private var primaryTextAlignment: TextAlignment {
+        trailsRight ? .leading : alignment.textAlignment
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -145,7 +165,7 @@ struct SynchronizedLyricText: View {
             // 「**罗马字在歌词上方**」（翻译在下方 —— 那一行本来就在下面）。
             //
             // 排版是我定的（用户把大小交给我）：
-            // · 字号 = `supplementalFontSize × 0.85` —— 译文 17pt 时它是 ≈14.5pt：
+            // · 字号 = `supplementalFontSize × 0.85` —— 译文 20pt 时它是 17pt：
             // 罗马字是"读音提示"，比译文再小一档，不该和正文抢注意力；
             // · 与主歌词的间距用 Apple Music 自己的 `transliterationSpacing = 5`
             // （`AppleMusicLyricsSupplementalTextProfile` 里那个常量本来就写着"音译"）；
@@ -188,8 +208,8 @@ struct SynchronizedLyricText: View {
     // 副唱行：同一个渲染器、更小的字号、更弱的视觉权重。
     //
     // 参数取自 Apple Music 26.6（`AppleMusicLyricsMotionProfile`），但**系数是本项目调过的**：
-    // 字号 ×0.82（MeloX 原值 0.63 在 22pt 的 `.player` 档只剩 12.5pt，读不清）、
-    // 非播放行再 ×0.9、与主歌的间距 15pt。副唱的译文用 ×0.68（原值 0.36 ⇒ 5.5pt，更小）。
+    // 字号 ×0.82（MeloX 原值 0.63 在 30pt 的播放器档只剩约 17pt，读不清）、
+    // 非播放行再 ×0.9、与主歌的间距 15pt。副唱的译文用 ×0.68（原值 0.36 ⇒ 约 6.5pt，更小）。
     // 时间轴是它**自己的**（与主词重叠），所以填充动画也是独立走的。
     @ViewBuilder
     private func backgroundVocalRow(
@@ -207,6 +227,7 @@ struct SynchronizedLyricText: View {
             romanizationSyllables: backgroundVocal.romanizationSyllables,
             constrainedWidth: constrainedWidth,
             alignment: alignment,
+            isRightToLeftLayout: isRightToLeftLayout,
             typography: typography.scaled(
                 primaryBy: Self.profile.backgroundVocalsFontCoefficient,
                 supplementalBy: Self.profile.translationBackgroundVocalsFontCoefficient
@@ -235,7 +256,7 @@ struct SynchronizedLyricText: View {
         textValue
             .font(font)
             .foregroundStyle(primaryColor)
-            .multilineTextAlignment(alignment.textAlignment)
+            .multilineTextAlignment(primaryTextAlignment)
             // （主语言换行的中间空隙有点大了）：
             // 这里以前吃的是 `typography.lineSpacing` —— 那是**块间距**（`.player` 档 26pt，
             // kumone 的 `LazyVStack(spacing: 26)` 那条）。一行自己折成两行时也吃 26
@@ -251,13 +272,20 @@ struct SynchronizedLyricText: View {
                     style: rendererStyle,
                     layoutConfiguration: .init(
                         width: constrainedWidth,
-                        centersLines: alignment == .center
+                        centersLines: alignment == .center,
+                        trailsLines: trailsRight
                     ),
                     appliesTimingEffects: appliesTimingEffects,
                     timingEffectsStrength: focusStrength
                 )
             )
             .fixedSize(horizontal: false, vertical: true)
+        // 居右行需要一个确定宽度的排版视图：渲染器把每行的右沿对齐到这个宽度，
+        // 视图本身再由外层 VStack 的 `.trailing` 放到右边。
+        .frame(
+            width: trailsRight ? constrainedWidth : nil,
+            alignment: .leading
+        )
     }
 
     /// 有逐字时间轴走逐字构建；否则退回普通文本。
@@ -378,7 +406,7 @@ struct SynchronizedLyricText: View {
         )
         .font(.system(size: romanizationFontSize, weight: .regular))
         .foregroundStyle(primaryColor)
-        .multilineTextAlignment(alignment.textAlignment)
+        .multilineTextAlignment(primaryTextAlignment)
         .lineSpacing(typography.wrappedLineSpacing)
         // 与 `lyricText` 同一套：先注册逐字时间轴作用域，再挂渲染器。
         .lyricTextAttributes()
@@ -388,7 +416,8 @@ struct SynchronizedLyricText: View {
                 style: romanizationRendererStyle,
                 layoutConfiguration: .init(
                     width: constrainedWidth,
-                    centersLines: alignment == .center
+                    centersLines: alignment == .center,
+                    trailsLines: trailsRight
                 ),
                 appliesTimingEffects: appliesTimingEffects,
                 timingEffectsStrength: focusStrength
@@ -396,6 +425,10 @@ struct SynchronizedLyricText: View {
         )
         .padding(.bottom, AppleMusicLyricsSupplementalTextProfile.iOS26_6.transliterationSpacing)
         .fixedSize(horizontal: false, vertical: true)
+        .frame(
+            width: trailsRight ? constrainedWidth : nil,
+            alignment: .leading
+        )
         .frame(
             maxWidth: .infinity,
             alignment: alignment.frameAlignment
@@ -449,7 +482,7 @@ struct SynchronizedLyricText: View {
             .font(
                 .system(
                     // 用分档里显式给出的译文字号，而不是按主字号比例算 ——
-                    // 原 overlay 就是 22 主 / 16 译文（约 0.73），不是 0.62。
+                    // 正文 30 / 补充 20（约 0.67），与 Apple Music 的分层比例一致。
                     size: typography.supplementalFontSize,
                     weight: .regular
                 )

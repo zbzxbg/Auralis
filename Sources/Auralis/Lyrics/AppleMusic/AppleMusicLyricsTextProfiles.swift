@@ -5,14 +5,11 @@ import Foundation
 // MeloX/Core/Lyrics/AppleMusicLyricsSupplementalTextProfile.swift
 // 另加本项目自己的分档（见下）。
 //
-// ⚠️ 关键改动的理由（重要，别改回去）：
+// 字号以 30pt 正文 / 20pt 补充文字为基准：这是本项目播放器与全屏歌词层使用的量级。
 // MeloX 的 36pt / 段间距 39 / 行距 25 是为**整屏深色画布**调出来的 ——
 // 一屏只显示约 5 行、且整页都是歌词。本项目有两个比它小得多的容器
-// （全屏歌词页约 700pt 高、内嵌预览约 200pt 高），照搬 36pt 的结果是：
-// · 英文长句被拆成 3 行，"字太大了"
-// · 预览卡片里 3 行字就占满整个卡片
-// 所以这里以**本项目原有 overlay 的排版**（22pt 主 / 16pt 译文 / 行距 18）
-// 作为基准档，Apple Music 的 36pt 那一档只在将来做"整屏独立页"时才可能用到。
+// （全屏歌词页约 700pt 高、内嵌预览约 200pt 高），所以基准档取 30pt，
+// 36pt 留给「大」预设；内嵌预览卡片单独用更小、更紧的一档。
 //
 // MARK: - 主歌词字号的「仿 Apple Music 原值」（保留备查）
 //
@@ -22,8 +19,7 @@ import Foundation
 // 与「直接给 `SynchronizedLyricText` 设 48pt」并不等价，实际渲染基线更接近
 // `.largeTitle`，所以取 36pt。
 //
-// **本项目当前不使用这个值**（见文件头说明），保留它是为了注明出处、
-// 以及将来真要做"整屏接管"的全屏页时可以直接取用。
+// 本项目不直接使用这个值（见文件头说明），保留它是为了注明出处。
 struct AppleMusicLyricsTypographyProfile: Equatable, Sendable {
     let primaryFontSize: Double
 
@@ -55,8 +51,8 @@ struct AppleMusicLyricsSupplementalTextProfile: Equatable, Sendable {
 //
 // 按容器尺度分档的歌词排版。
 //
-// 「仿 Apple Music」的部分是**运动**（填充前沿、长音强调、焦点弹簧、级联），
-// 排版则跟随本项目原有 overlay 的比例，这样它嵌在 Spotify 页面里不违和。
+// 「仿 Apple Music」的部分是**运动**（填充前沿、长音强调、焦点弹簧、级联）；
+// 排版按容器分档：播放器与全屏正文 30pt，补充文字 20pt，预览卡片单独收紧。
 //
 // 注意这里是 `struct` 而不是 `enum`：它带存储属性、用成员逐一初始化器构造，
 // 写成 `enum` 会同时报"存储属性不允许"和"没有 Self(...) 初始化器"两个错。
@@ -81,22 +77,14 @@ struct LyricsTypographyScale {
     /// 同一行的原文与译文之间
     let supplementalSpacing: CGFloat
 
-    /// 全屏歌词页。
+    /// 全屏歌词页：正文 30pt、补充文字 20pt（约 0.67 倍）。
     ///
-    /// ⚠️ 字号是**被容器宽度约束的**，不能凭观感调大。
-    /// 例（`[LyricWrap] text=` 字段，26pt / 366pt 容器）：
-    /// "I'm tryna put you in the worst mood ah" → 479.4pt
-    /// "Twenty racks a table cut from ebony" → 455.6pt
-    /// 也就是 **26pt 下每字符约 12.6pt**，38 字符的行要 479pt —— 远超 366pt 容器，
-    /// 于是**几乎每一行都必然折成两行**，且第一行剩不下多少空间。
-    /// 这不是折行算法的问题，是字号超出容器容量。
-    ///
-    /// 22pt 时该行约 406pt，第一行能放到约 34 字符（26pt 只有 31）。
-    /// 选 22 还有一个理由：它与本项目原有 overlay（`LyricsWordByWord.x.swift`
-    /// 的 `lyricsFontSize = 22`）一致，是用户已经接受过的量级。
+    /// 30pt 与播放器档一致，是这套分档的基准。窄容器里较长的英文句子会折行，
+    /// 折行由 `TimedLyricTextBuilder` 按 `constrainedWidth` 处理，
+    /// 超宽时再由渲染器统一缩放；折行间距用紧排的 `wrappedLineSpacing`。
     static let fullscreen = Self(
-        primaryFontSize: 22,
-        supplementalFontSize: 16,
+        primaryFontSize: 30,
+        supplementalFontSize: 20,
         lineSpacing: 15,
         wrappedLineSpacing: 5,
         supplementalSpacing: 4
@@ -109,19 +97,11 @@ struct LyricsTypographyScale {
     /// 一屏能塞 7–8 行，看上去像一份文档；而 kumone**一屏只有 4 块**，
     /// 中间留着大片呼吸。
     ///
-    /// 数字是**从量出来的**（591px 宽 ÷ 1.428 ≈ 414pt）：
-    /// · 主歌词一行 "I like to feel like I am" ≈ 273pt / 25 字符 ⇒ **≈22pt**；
-    /// · 同一行折行后的行距 ≈ 40px ⇒ **≈28pt**；
-    /// · 译文（中文 17 字 ≈ 291pt）⇒ **≈17pt**；
-    /// · 块与块之间（`LazyVStack(spacing: 26)`，kumone 源码；
-    /// 我们这边早就抄进了 `NowPlayingMetrics.lyricLineSpacing = 26`，一直没消费）
-    /// ⇒ **26pt**。
-    ///
-    /// ⚠️ 26 与 6 这两个数是**手感**（可调）；22 / 17 与 `.fullscreen` 同源，
-    /// 但**容器更宽更矮**，所以行距按 kumone 走、不按比例缩。
+    /// 正文 30pt、补充文字 20pt，与全屏档同一量级（约 0.67 倍）。
+    /// 容器更宽更矮，块与块之间留 26pt，折行用 6pt 紧排。
     static let player = Self(
-        primaryFontSize: 22,
-        supplementalFontSize: 17,
+        primaryFontSize: 30,
+        supplementalFontSize: 20,
         lineSpacing: 26,
         // 折行用紧行距（≈0.27×字号）。26 只留给"块与块"（见 `wrappedLineSpacing`）。
         wrappedLineSpacing: 6,
@@ -142,21 +122,17 @@ struct LyricsTypographyScale {
 
     /// 横屏两栏的右栏：**又宽又矮**（896×414 上是 ≈440×372，扣掉两侧 20pt 内边距后可用宽 ≈400）。
     ///
-    /// 这一档要的是"一屏四块左右"，所以字号按**宽度**给大、块距按**高度**收紧：
-    /// 正文 24、补充 18、块距 28.8（`lineSpacing 18`，页面按 `lineSpacing + max(lineSpacing×0.6, 4)` 用）、
-    /// 折行 6。按 24 + 译文算，一块约 79pt ⇒ 372 − 上下各 12 的容器里约 4.4 块。
+    /// 正文与竖屏同为 30pt、补充文字 20pt；块距按**高度**收紧为 18
+    /// （页面按 `lineSpacing + max(lineSpacing×0.6, 4)` 用 ⇒ 28.8pt），折行 6。
     ///
-    /// 为什么不再大：宽度是硬约束。量过的长句 "Twenty racks a table cut from ebony" 在 26pt 时
-    /// 455.6pt ⇒ 24pt 约 420pt，比可用宽 400 略宽、会折一次；再往上一档折得更多。
-    /// 中文 / 日文 12–14 字的行在 24pt 下是 288–336pt，还有余量。
-    ///
-    /// 旧的 18pt 那版是为了塞下 AMLL「对唱 + 歌手名 + 副唱 + 译文 + 罗马字」的多子行 ——
-    /// 代价是横屏正文比竖屏还小、反而不好读，已弃用；多子行的那几块现在只保证"当前这段在屏上"。
+    /// 右栏可用宽约 400pt：30pt 下较长的英文句子比 24pt 更容易折行，
+    /// 折行后由紧排的 `wrappedLineSpacing` 与渲染器统一缩放收住；
+    /// 多子行（对唱 + 歌手名 + 副唱 + 译文 + 罗马字）的块只保证"当前这段在屏上"。
     ///
     /// 用户那两档倍率照旧乘在上面（`applyingUserScale`），放大字号的人不会被这一档锁死。
     static let landscape = Self(
-        primaryFontSize: 24,
-        supplementalFontSize: 18,
+        primaryFontSize: 30,
+        supplementalFontSize: 20,
         lineSpacing: 18,
         wrappedLineSpacing: 6,
         supplementalSpacing: 5

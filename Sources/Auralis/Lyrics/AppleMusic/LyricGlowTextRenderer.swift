@@ -48,15 +48,19 @@ struct LyricGlowTextRenderer: TextRenderer {
     struct LayoutConfiguration: Equatable, Sendable {
         let width: CGFloat?
         let centersLines: Bool
+        /// 居右行（对唱另一端）：SwiftUI 侧按 `.leading` 排版，右对齐与超宽缩放都在这里完成。
+        let trailsLines: Bool
         let trailingVisualOverflow: CGFloat
 
         init(
             width: CGFloat?,
             centersLines: Bool,
+            trailsLines: Bool = false,
             trailingVisualOverflow: CGFloat = 0
         ) {
             self.width = width
             self.centersLines = centersLines
+            self.trailsLines = trailsLines
             self.trailingVisualOverflow = trailingVisualOverflow
         }
 
@@ -106,16 +110,39 @@ struct LyricGlowTextRenderer: TextRenderer {
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         let effectsStrength = effectiveTimingEffectsStrength
-        if layoutConfiguration.centersLines {
-            // TextRenderer 会按自己的 leading display padding 偏移绘制。
-            // 左对齐歌词有自己的内缩，但居中的歌词需要把这段仅用于栅格化的
-            // padding 去掉，可见字形才能落在 SwiftUI 布局的中心上。
+        if layoutConfiguration.centersLines || layoutConfiguration.trailsLines {
+            // TextRenderer 会先按 leading display padding 把绘制整体右移。
+            // 居中的行与交给渲染器定位的居右行，坐标由 SwiftUI 布局直接给出，
+            // 必须抵消这段只用于栅格化（光晕、长音膨胀）的偏移，
+            // 否则居右行会被整体推出右边界。左对齐行保持原有内缩。
             context.translateBy(x: -displayPadding.leading, y: 0)
         }
 
+        // 居右行（对唱另一端）：SwiftUI 侧按 `.leading` 排版并固定宽度，
+        // 这里把每条视觉行的右沿贴到排版宽度的右端，整段按最宽行统一缩放。
+        let trailingEdge: CGFloat? = layoutConfiguration.trailsLines
+            ? (layoutConfiguration.constrainedWidth
+                ?? layout.lazy.map { $0.typographicBounds.rect.maxX }.max())
+            : nil
+        let drawingScale = layoutConfiguration.trailsLines
+            ? LyricLineFitting.drawingScale(
+                for: layout,
+                constrainedWidth: layoutConfiguration.constrainedWidth,
+                trailingSafety: style.longSyllableExpansionPadding
+            )
+            : nil
+
         for line in layout {
             var lineContext = context
-            if let transform = LyricLineFitting.drawingTransform(
+            if let trailingEdge {
+                if let transform = LyricLineFitting.trailingDrawingTransform(
+                    for: line,
+                    scale: drawingScale ?? 1,
+                    trailingEdge: trailingEdge
+                ) {
+                    lineContext.concatenate(transform)
+                }
+            } else if let transform = LyricLineFitting.drawingTransform(
                 for: line,
                 constrainedWidth: layoutConfiguration.constrainedWidth,
                 centersLine: layoutConfiguration.centersLines,
