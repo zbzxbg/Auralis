@@ -7,8 +7,7 @@ import SwiftUI
 // 「Apple Music 预设」与「MeloX 自有预设」之间分叉。本项目只需要
 // Apple Music 那套，所以直接固定用 `AppleMusicLyricsMotionProfile.iOS26.6`，
 // 不再传 `settings`。
-// 2. 去掉对唱翻转 / 背景人声 / ruby 音译的独立分量，保留**接入点**（`isFlipped`），
-// 等数据层能提供 agent 信息时再补——避免现在搬入一堆恒不成立的死分支。
+// 2. 对唱分边由行对齐传入，背景人声递归复用本视图并带自己的译文/罗马字。
 // 3. 保留原版的分层结构：未唱副本（可模糊）+ 已唱副本（渐变前沿裁剪 + 光晕），
 // 以及 `timingEffectsStrength` 驱动的焦点强度衰减。
 //
@@ -204,6 +203,8 @@ struct SynchronizedLyricText: View {
             isFocused: false,
             focusStrength: focusStrength,
             translation: backgroundVocal.translation,
+            romanization: backgroundVocal.romanization,
+            romanizationSyllables: backgroundVocal.romanizationSyllables,
             constrainedWidth: constrainedWidth,
             alignment: alignment,
             typography: typography.scaled(

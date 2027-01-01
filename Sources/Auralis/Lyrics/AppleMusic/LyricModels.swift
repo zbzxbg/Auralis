@@ -9,10 +9,22 @@ import Foundation
 // 这一层是纯 Foundation 数据类型，不含任何 SwiftUI / UIKit 依赖，
 // 因此**不需要 @available(iOS 18, *) 门禁**，老系统上也能安全加载。
 
+struct LyricRubyTag: Hashable, Sendable {
+    let text: String
+    let startTime: TimeInterval
+    let endTime: TimeInterval
+}
+
 struct LyricSyllable: Identifiable, Hashable, Sendable {
     let text: String
     let startTime: TimeInterval
     let endTime: TimeInterval
+    /// AMLL `tts:ruby="text"` 的分片读音与时间。
+    var ruby: [LyricRubyTag]? = nil
+    /// AMLL `amll:obscene="true"`。
+    var isObscene: Bool = false
+    /// AMLL `amll:empty-beat`。
+    var emptyBeat: Int? = nil
 
     var id: String {
         "\(startTime)-\(endTime)-\(text)"
@@ -57,11 +69,10 @@ enum LyricVocalistsType: Hashable, Sendable {
                 .filter { $0.kind == .person }
                 .map(\.identifier)
         )
-        if agents.contains(where: { $0.kind == .group })
-            || personIdentifiers.count > 2 {
-            return .group
+        if personIdentifiers.count >= 2 {
+            return .duet
         }
-        return personIdentifiers.count == 2 ? .duet : .single
+        return agents.contains(where: { $0.kind == .group }) ? .group : .single
     }
 }
 
@@ -76,6 +87,8 @@ struct LyricBackgroundVocal: Hashable, Sendable {
     let text: String
     let syllables: [LyricSyllable]
     let translation: String?
+    let romanization: String?
+    let romanizationSyllables: [LyricSyllable]
     let position: LyricBackgroundVocalsPosition
 
     func lyricLine(
@@ -88,6 +101,8 @@ struct LyricBackgroundVocal: Hashable, Sendable {
             duration: duration,
             text: text,
             syllables: syllables,
+            romanization: romanization,
+            romanizationSyllables: romanizationSyllables,
             translation: translation,
             agent: agent
         )

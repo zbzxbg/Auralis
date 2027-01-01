@@ -15,8 +15,8 @@ import Foundation
 // 这一层钉住的是**数据**，不是渲染：
 //   ① 行上的 `ttm:agent` 只是引用，名字与"个人 / 合唱"在 `<ttm:agent>` 声明表里 ——
 //      只读行属性的话拿到的是 `v1` / `v2` 这种 id，渲染层就没法知道"换人了"；
-//   ② 分边规则：**恰好两位个人歌手、且没有合唱 agent** 时，第二位才是"另一边"；
-//      三位以上或带合唱 agent 一律不分边（三个人把后两位都推右边只会让每行乱跳）。
+//   ② 分边是逐行的 AMLL 状态机：同一位保持侧别，换一位翻转；group 行恒在主侧
+//      且不改变状态；未声明或缺省 agent 仍按普通声部参与交替。
 //
 // 渲染侧的判据（`alignment == .flipped` + 设置开关）在 `AppleMusicLyricsPage`，
 // 需要 SwiftUI，进不了这条链；这里只管"数据给对了没有"。
@@ -92,14 +92,18 @@ do {
     requireEqual(parsed.agents["v1"]?.displayName ?? "", "Alice", "first agent keeps its declared name")
     requireEqual(parsed.agents["v2"]?.displayName ?? "", "Bob", "second agent keeps its declared name")
     require(parsed.agents["v1"]?.isGroup == false, "a person agent is not a group")
-    require(parsed.agents["v1"]?.isFlipped == false, "first voice stays on the leading side")
-    require(parsed.agents["v2"]?.isFlipped == true, "second voice moves to the other side")
+    require(parsed.agents["v1"]?.isOther == false, "a person agent is not type other")
 
     requireEqual(parsed.lines.count, 3, "three lyric lines are parsed")
     requireEqual(
         parsed.lines.map { $0.agent ?? "" }.joined(separator: ","),
         "v1,v2,v1",
         "each line keeps the agent id it was tagged with"
+    )
+    requireEqual(
+        parsed.lines.map { $0.isFlipped ? "R" : "L" }.joined(separator: ","),
+        "L,R,L",
+        "alternating singers flip per line and flip back"
     )
     requireEqual(
         parsed.lines.first?.primaryText ?? "",
@@ -111,7 +115,7 @@ do {
     print("  FAIL duet TTML parsing threw \(error)")
 }
 
-// MARK: - ② 同一份文件里还有合唱 agent → 谁都不分边
+// MARK: - ② group 行永远在主侧，也不打断个人歌手的交替
 
 let duetWithChorusTtml = """
 <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
@@ -136,16 +140,17 @@ do {
     let parsed = try AmllTtmlParser.parse(duetWithChorusTtml)
     requireEqual(parsed.agents.count, 3, "person + person + group are all listed")
     require(parsed.agents["g1"]?.isGroup == true, "the group agent is marked as a group")
-    require(
-        parsed.agents.values.allSatisfy { !$0.isFlipped },
-        "a chorus in the file disables the two-sided layout for the whole song"
+    requireEqual(
+        parsed.lines.map { $0.isFlipped ? "R" : "L" }.joined(separator: ","),
+        "L,R,L",
+        "solo lines keep alternating across a group line"
     )
 } catch {
     failures += 1
     print("  FAIL duet-with-chorus TTML parsing threw \(error)")
 }
 
-// MARK: - ③ 三位个人歌手 → 不分边
+// MARK: - ③ 三位个人歌手 → 按换人逐行交替
 
 let trioTtml = """
 <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
@@ -169,16 +174,17 @@ let trioTtml = """
 do {
     let parsed = try AmllTtmlParser.parse(trioTtml)
     requireEqual(parsed.agents.count, 3, "three persons are declared")
-    require(
-        parsed.agents.values.allSatisfy { !$0.isFlipped },
-        "three or more voices never use the two-sided layout"
+    requireEqual(
+        parsed.lines.map { $0.isFlipped ? "R" : "L" }.joined(separator: ","),
+        "L,R,L",
+        "third distinct performer flips back to the leading side"
     )
 } catch {
     failures += 1
     print("  FAIL trio TTML parsing threw \(error)")
 }
 
-// MARK: - ④ 没有声明表（行上只有 id）→ 不崩、也不假装分边
+// MARK: - ④ 没有声明表 → 没有名字，但仍按 AMLL 规则交替
 
 let undeclaredTtml = """
 <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
@@ -201,6 +207,11 @@ do {
         "unknown agent ids are kept on the line but resolve to nothing"
     )
     require(parsed.lines.allSatisfy { parsed.agents[$0.agent ?? ""] == nil }, "no line resolves to an agent")
+    requireEqual(
+        parsed.lines.map { $0.isFlipped ? "R" : "L" }.joined(separator: ","),
+        "L,R",
+        "undeclared agents still alternate without display metadata"
+    )
 } catch {
     failures += 1
     print("  FAIL undeclared-agent TTML parsing threw \(error)")
@@ -223,9 +234,39 @@ do {
     requireEqual(parsed.agents.count, 0, "a file without agents has no agent table")
     requireEqual(parsed.lines.count, 1, "a file without agents still parses")
     require(parsed.lines[0].agent == nil, "lines without ttm:agent carry no agent id")
+    require(!parsed.lines[0].isFlipped, "an unlabelled first line stays on the leading side")
 } catch {
     failures += 1
     print("  FAIL plain TTML parsing threw \(error)")
+}
+
+// MARK: - ⑤ other 首位直接在对唱侧，随后换人翻回
+
+let otherFirstTtml = """
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
+  <head><metadata>
+    <ttm:agent type="other" xml:id="v2000"><ttm:name type="full">Narrator</ttm:name></ttm:agent>
+    <ttm:agent type="person" xml:id="v1"><ttm:name type="full">Lead</ttm:name></ttm:agent>
+  </metadata></head>
+  <body><div>
+    <p begin="1s" end="2s" itunes:key="L1" ttm:agent="v2000">Narrated</p>
+    <p begin="3s" end="4s" itunes:key="L2" ttm:agent="v1">Sung</p>
+    <p begin="5s" end="6s" itunes:key="L3" ttm:agent="v1">Sung again</p>
+  </div></body>
+</tt>
+"""
+
+do {
+    let parsed = try AmllTtmlParser.parse(otherFirstTtml)
+    require(parsed.agents["v2000"]?.isOther == true, "other agent type is retained")
+    requireEqual(
+        parsed.lines.map { $0.isFlipped ? "R" : "L" }.joined(separator: ","),
+        "R,L,L",
+        "other opens on the duet side; switching to the person flips back"
+    )
+} catch {
+    failures += 1
+    print("  FAIL other-first TTML parsing threw \(error)")
 }
 
 // MARK: - ⑥ 行 DTO 的形状：歌手挂在行上，空白行判据不受影响
@@ -240,6 +281,7 @@ duetLine.agent = LyricsAgentDto(
 
 requireEqual(duetLine.agent?.identifier ?? "", "v2", "the line keeps its singer id")
 require(duetLine.agent?.isFlipped == true, "the flip flag survives the DTO")
+require(duetLine.agent?.isOther == false, "other type defaults to false on the DTO")
 require(!duetLine.isBlankForDisplay, "a line with text is not blank because of its singer")
 require(
     LyricsLineDto(content: "  ").agent == nil,

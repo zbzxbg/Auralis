@@ -432,7 +432,14 @@ extension LyricsDto {
             // 副唱允许零时长：括号之类的标记不该有填充动画。
             let end = word.endMs.map { TimeInterval($0) / 1000 } ?? start
             guard end >= start else { return nil }
-            return LyricSyllable(text: word.text, startTime: start, endTime: end)
+            return LyricSyllable(
+                text: word.text,
+                startTime: start,
+                endTime: end,
+                ruby: rubyTags(from: word.ruby),
+                isObscene: word.isObscene ?? false,
+                emptyBeat: word.emptyBeat
+            )
         }
         guard !syllables.isEmpty else { return nil }
 
@@ -459,10 +466,26 @@ extension LyricsDto {
                 background.translation,
                 sameAs: text
             ),
+            romanization: normalized(background.romanization),
+            romanizationSyllables: romanizationSyllables(
+                from: background.romanizationSyllables
+            ),
             position: background.isBeforePrimary
                 ? .beforePrimary
                 : .afterPrimary
         )
+    }
+
+    private static func romanizationSyllables(
+        from words: [LyricsWordDto]
+    ) -> [LyricSyllable] {
+        words.compactMap { word -> LyricSyllable? in
+            guard !word.text.isEmpty, let endMs = word.endMs else { return nil }
+            let start = TimeInterval(word.startMs) / 1000
+            let end = TimeInterval(endMs) / 1000
+            guard start.isFinite, end.isFinite, end >= start else { return nil }
+            return LyricSyllable(text: word.text, startTime: start, endTime: end)
+        }
     }
 
     /// 译文与原文只差括号 / 引号 / 空白 / 大小写时，认为它是同一句话 ⇒ 不显示译文行。
@@ -559,7 +582,10 @@ extension LyricsDto {
                 LyricSyllable(
                     text: word.text,
                     startTime: wordStart,
-                    endTime: wordEnd
+                    endTime: wordEnd,
+                    ruby: rubyTags(from: word.ruby),
+                    isObscene: word.isObscene ?? false,
+                    emptyBeat: word.emptyBeat
                 )
             )
         }
@@ -573,6 +599,21 @@ extension LyricsDto {
             return []
         }
         return result
+    }
+
+    private static func rubyTags(
+        from tags: [LyricsRubyTagDto]?
+    ) -> [LyricRubyTag]? {
+        guard let tags else { return nil }
+        let mapped = tags.compactMap { tag -> LyricRubyTag? in
+            let start = TimeInterval(tag.startMs) / 1000
+            let end = TimeInterval(tag.endMs) / 1000
+            guard start.isFinite, end.isFinite, end >= start, !tag.text.isEmpty else {
+                return nil
+            }
+            return LyricRubyTag(text: tag.text, startTime: start, endTime: end)
+        }
+        return mapped.isEmpty ? nil : mapped
     }
 
     private static func lineID(index: Int, startMs: Int) -> String {

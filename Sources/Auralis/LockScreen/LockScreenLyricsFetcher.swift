@@ -215,7 +215,7 @@ enum LockScreenLyricsFetcher {
         // 罗马字：与歌词页**同一份**（官方罗马字优先，否则按语言开关本地罗马化）。
         // 它按 `lines` 下标对齐，所以下面用 `pair.offset`（= 在 `dto.lines` 里的位置）取。
         let romanizations = dto.romanizedContentsForDisplay()
-        // 对唱：只有 TTML 源会给歌手信息（解析层只在"恰好两位个人歌手"时才置 flipped），
+        // 对唱：只有 TTML 源会给歌手信息（解析层按 AMLL 状态机逐行置 flipped），
         // 所以"整首至少有一行 flipped"就是"这是一首对唱"。
         let isDuet = dto.lines.contains { $0.agent?.isFlipped == true }
 

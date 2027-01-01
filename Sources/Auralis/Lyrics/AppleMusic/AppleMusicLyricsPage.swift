@@ -1098,8 +1098,8 @@ struct AppleMusicLyricsPage: View {
 
         // 对唱：另一位歌手的行排到**另一端**（Apple Music 的做法）。
         //
-        // 判据只有一条：`alignment == .flipped` —— 那一位是谁、什么时候翻，由数据层决定
-        // （`AmllTtmlParser.parseAgents`：恰好两位个人歌手时，第二位翻）。
+        // 判据只有一条：`alignment == .flipped` —— 哪一行、什么时候翻，由数据层的
+        // AMLL 演唱者交替状态机决定。
         // 其它源没有 agent 信息 ⇒ 这里恒 false，行为与以前一致。
         //
         // 以前这里还要乘上「对唱布局」开关；开关已删（见 `NgzhwmSettingsViewModel`

@@ -307,7 +307,7 @@ enum LyricsAutoSelect {
         return clampedCoverage(filled, of: dto.lines.count)
     }
 
-    /// 对唱分边：解析层真的把第二位排到了另一边（`isFlipped`）才计；覆盖率 = 带歌手
+    /// 对唱分边：解析层真的把某一行排到了对唱侧（`isFlipped`）才计；覆盖率 = 带歌手
     /// 信息的行占比。只有 TTML 源会给这一列。
     static func duetLayoutCoverage(_ dto: LyricsDto) -> Double {
         guard !dto.lines.isEmpty,

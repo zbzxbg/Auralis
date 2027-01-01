@@ -133,6 +133,11 @@ do {
             requireEqual(line.syllables[0].endMs, 20400, "tts:ruby — first syllable ends at the annotation time")
             requireEqual(line.syllables[1].startMs, 20400, "tts:ruby — second syllable starts at the second annotation")
             requireEqual(line.syllables[1].endMs, 21000, "tts:ruby — second syllable ends at the second annotation")
+            requireEqual(line.syllables[0].rubyTags.count, 1, "tts:ruby — first base keeps one reading")
+            requireEqual(line.syllables[0].rubyTags.first?.text ?? "", "しょ", "tts:ruby — reading text is preserved")
+            requireEqual(line.syllables[0].rubyTags.first?.startMs ?? -1, 20100, "tts:ruby — reading start is preserved")
+            require(line.syllables[1].rubyTags.map(\.text) == ["せ", "ん"], "tts:ruby — multiple readings per base survive")
+            requireEqual(line.syllables[1].rubyTags.last?.endMs ?? -1, 21000, "tts:ruby — reading end is preserved")
         }
     }
 
@@ -142,6 +147,7 @@ do {
         requireEqual(dto.lines[0].content, "所詮", "tts:ruby — DTO 正文没有注音")
         requireEqual(dto.lines[0].words?.count ?? 0, 2, "tts:ruby — DTO 保留两个计时词")
         requireEqual(dto.lines[0].words?.map(\.text).joined() ?? "", "所詮", "tts:ruby — DTO 词与正文一致")
+        require(dto.lines[0].words?[1].ruby?.map(\.text) == ["せ", "ん"], "tts:ruby — DTO keeps reading fragments")
     }
 } catch {
     failures += 1
@@ -348,6 +354,97 @@ do {
 } catch {
     failures += 1
     print("  FAIL parser→mapper — 解析抛错 \(error)")
+}
+
+// MARK: - ⑤ 标记、分段、元数据与苹果侧轨里的副唱辅助轨
+
+let structureTtml = """
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
+    xmlns:itunes="http://music.apple.com/lyric-ttml-internal"
+    xmlns:amll="http://www.example.com/ns/amll" xml:lang="ja" itunes:timing="Word">
+  <head>
+    <metadata>
+      <ttm:title>TTML Title</ttm:title>
+      <ttm:agent type="person" xml:id="v1"><ttm:name type="full">Singer</ttm:name></ttm:agent>
+      <amll:meta key="musicName" value="AMLL Title" />
+      <amll:meta key="artists" value="Singer" />
+      <amll:meta key="album" value="Album" />
+      <amll:meta key="isrc" value="JPXXX0000001" />
+      <amll:meta key="qqMusicId" value="qq-1" />
+      <amll:meta key="appleMusicId" value="apple-1" />
+      <amll:meta key="ttmlAuthorGithub" value="1001" />
+      <amll:meta key="ttmlAuthorGithubLogin" value="writer" />
+      <amll:meta key="customKey" value="custom" />
+      <iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">
+        <songwriters><songwriter>Writer A</songwriter><songwriter>Writer B</songwriter></songwriters>
+        <translations>
+          <translation xml:lang="zh-Hans"><text for="L1">主译文<span ttm:role="x-bg">和声译文</span></text></translation>
+        </translations>
+        <transliterations>
+          <transliteration xml:lang="ja-Latn"><text for="L1"><span begin="1s" end="1.5s">a </span><span begin="1.5s" end="2s">i</span><span ttm:role="x-bg"><span begin="3s" end="4s">ooh</span></span></text></transliteration>
+        </transliterations>
+      </iTunesMetadata>
+    </metadata>
+  </head>
+  <body>
+    <div itunes:song-part="Verse">
+      <p begin="1s" end="5s" itunes:key="L1" ttm:agent="v1"><span begin="1s" end="1.5s" amll:obscene="true">あ</span><span begin="1.5s" end="2s" amll:empty-beat="3">い</span><span ttm:role="x-bg"><span begin="3s" end="4s">Ooh</span></span></p>
+    </div>
+    <div itunes:songPart="Chorus">
+      <p begin="6s" itunes:key="L2" ttm:agent="v1"><span begin="6s" end="7s">う</span><span ttm:role="x-bg"><span begin="6.2s" end="6.8s">ah</span><span ttm:role="x-roman">aa</span></span></p>
+    </div>
+    <div>
+      <p begin="8s" end="9s" itunes:key="L3"><span begin="8s" end="8.5s">え</span></p>
+      <p begin="10s" end="11s" itunes:key="L4"><span begin="10s" end="10.5s">お</span></p>
+    </div>
+  </body>
+</tt>
+"""
+
+do {
+    let parsed = try AmllTtmlParser.parse(structureTtml)
+    requireEqual(parsed.title ?? "", "TTML Title", "metadata — ttm:title is read")
+    requireEqual(parsed.artists ?? "", "Singer", "metadata — artists preserved")
+    requireEqual(parsed.album ?? "", "Album", "metadata — album preserved")
+    require(parsed.isrcs == ["JPXXX0000001"], "metadata — ISRC preserved")
+    require(parsed.qqMusicIds == ["qq-1"], "metadata — QQ id preserved")
+    require(parsed.appleMusicIds == ["apple-1"], "metadata — Apple id preserved")
+    require(parsed.authorIds == ["1001"], "metadata — GitHub numeric id preserved")
+    requireEqual(parsed.authorLogin ?? "", "writer", "metadata — author login preserved")
+    require(parsed.songwriters == ["Writer A", "Writer B"], "metadata — songwriters preserved")
+    require(parsed.rawProperties["customKey"] == ["custom"], "metadata — unknown AMLL meta preserved")
+    requireEqual(parsed.timingMode ?? "", "Word", "metadata — declared timing mode preserved")
+
+    requireEqual(parsed.lines.count, 4, "structure — four lines parsed")
+    let first = parsed.lines[0]
+    require(first.syllables[0].isObscene, "markers — amll:obscene reaches the syllable")
+    require(first.syllables[0].emptyBeat == nil, "markers — absent empty-beat stays nil")
+    require(first.syllables[1].emptyBeat == 3, "markers — amll:empty-beat reaches the syllable")
+    requireEqual(first.songPart ?? "", "Verse", "sections — kebab song-part preserved")
+    require(first.blockIndex == 1, "sections — first div is block 1")
+    requireEqual(first.backgroundVocal?.romanization ?? "", "ooh", "sidecar — background romanization text read")
+    require(first.backgroundVocal?.romanizationSyllables.map(\.text) == ["ooh"], "sidecar — background romanization keeps timed words")
+    requireEqual(first.backgroundVocal?.translation ?? "", "和声译文", "sidecar — background translation read")
+    requireEqual(parsed.lines[1].songPart ?? "", "Chorus", "sections — camel songPart accepted")
+    require(parsed.lines[1].blockIndex == 2, "sections — second div is block 2")
+    requireEqual(parsed.lines[1].backgroundVocal?.romanization ?? "", "aa", "inline — background romanization read from x-roman")
+    requireEqual(parsed.lines[1].endMs ?? -1, 7_000, "timing — missing p end falls back to child end")
+    require(parsed.lines[2].songPart == nil, "sections — unlabelled div has no songPart")
+    require(parsed.lines[2].blockIndex == 3, "sections — unlabelled div keeps block index")
+
+    UserDefaults.standard.set(true, forKey: "ngzhwm_japaneseRomanization")
+    let dto = AmllLyricsMapper.makeDto(parsed)
+    require(dto.lines[0].words?[0].isObscene == true, "markers — obscene reaches DTO")
+    require(dto.lines[0].words?[1].emptyBeat == 3, "markers — emptyBeat reaches DTO")
+    requireEqual(dto.lines[0].backgroundVocal?.translation ?? "", "和声译文", "sidecar — background translation reaches DTO")
+    requireEqual(dto.lines[0].backgroundVocal?.romanization ?? "", "ooh", "sidecar — background romanization reaches DTO")
+    require(dto.lines[0].backgroundVocal?.romanizationSyllables.map(\.text) == ["ooh"], "sidecar — timed background romanization reaches DTO")
+    requireEqual(dto.lines[1].backgroundVocal?.romanization ?? "", "aa", "inline — background romanization reaches DTO")
+    requireEqual(dto.lines[0].songPart ?? "", "Verse", "sections — DTO keeps songPart")
+    require(dto.lines[0].blockIndex == 1, "sections — DTO keeps blockIndex")
+} catch {
+    failures += 1
+    print("  FAIL structures — parse or map threw \(error)")
 }
 
 if failures == 0 {

@@ -73,7 +73,8 @@ enum AmllLyricsMapper {
                     identifier: $0.identifier,
                     displayName: $0.displayName,
                     isGroup: $0.isGroup,
-                    isFlipped: $0.isFlipped
+                    isFlipped: line.isFlipped,
+                    isOther: $0.isOther
                 )
             }
             lines.append(
@@ -82,7 +83,9 @@ enum AmllLyricsMapper {
                     offsetMs: line.offsetMs,
                     endOffsetMs: line.endMs,
                     words: nil,
-                    agent: agent
+                    agent: agent,
+                    songPart: line.songPart,
+                    blockIndex: line.blockIndex
                 )
             )
             translations.append(line.translation ?? "")
@@ -137,10 +140,11 @@ enum AmllLyricsMapper {
             ? .canBeRomanized
             : .original
         var officialRomanizedLines: [String] = []
+        let japaneseOfficialEnabled = UserDefaults.standard.bool(forKey: japaneseRomanizationKey)
+            && isJapanese(parsed: parsed, languageCode: languageCode)
 
         if parsed.hasRomanization,
-           UserDefaults.standard.bool(forKey: japaneseRomanizationKey),
-           isJapanese(parsed: parsed, languageCode: languageCode) {
+           japaneseOfficialEnabled {
             // 行数对不上就不用（显示层按下标配对，错一行整份都会串）。
             let covered = officialRomanizations.filter { !$0.isEmpty }.count
             if officialRomanizations.count == lines.count, covered > 0, covered * 2 >= lines.count {
@@ -165,6 +169,13 @@ enum AmllLyricsMapper {
                 "[\(logTag)] official romanization present, but Japanese romanization is off"
                     + " or the song is not Japanese — keeping original"
             )
+        }
+
+        if !japaneseOfficialEnabled {
+            for index in lines.indices {
+                lines[index].backgroundVocal?.romanization = nil
+                lines[index].backgroundVocal?.romanizationSyllables = []
+            }
         }
 
         // ── 逐词罗马字
@@ -313,13 +324,7 @@ enum AmllLyricsMapper {
         var tokens: [LyricsWordDto] = []
 
         for syllable in line.syllables where !syllable.text.isEmpty {
-            tokens.append(
-                LyricsWordDto(
-                    text: syllable.text,
-                    startMs: syllable.startMs,
-                    endMs: syllable.endMs
-                )
-            )
+            tokens.append(wordDto(for: syllable))
         }
 
         guard !tokens.isEmpty else { return nil }
@@ -340,6 +345,22 @@ enum AmllLyricsMapper {
         return tokens
     }
 
+    private static func wordDto(for syllable: AmllTtmlSyllable) -> LyricsWordDto {
+        let rubyTags: [LyricsRubyTagDto]? = syllable.rubyTags.isEmpty
+            ? nil
+            : syllable.rubyTags.map {
+                LyricsRubyTagDto(text: $0.text, startMs: $0.startMs, endMs: $0.endMs)
+            }
+        return LyricsWordDto(
+            text: syllable.text,
+            startMs: syllable.startMs,
+            endMs: syllable.endMs,
+            ruby: rubyTags,
+            isObscene: syllable.isObscene ? true : nil,
+            emptyBeat: syllable.emptyBeat
+        )
+    }
+
     /// 背景人声 → 独立 DTO。返回 nil 表示该行没有副唱。
     ///
     /// 原始音节直接顺序拼接（不额外插空格、不加括号）：解析层给出的音节文本里
@@ -355,19 +376,17 @@ enum AmllLyricsMapper {
 
         let tokens = background.syllables
             .filter { !$0.text.isEmpty }
-            .map {
-                LyricsWordDto(
-                    text: $0.text,
-                    startMs: $0.startMs,
-                    endMs: $0.endMs
-                )
-            }
+            .map { wordDto(for: $0) }
         guard !tokens.isEmpty else { return nil }
 
         let dto = LyricsBackgroundVocalDto(
             syllables: tokens,
             isBeforePrimary: background.isBeforePrimary,
-            translation: background.translation
+            translation: background.translation,
+            romanization: background.romanization,
+            romanizationSyllables: background.romanizationSyllables
+                .filter { !$0.text.isEmpty }
+                .map { wordDto(for: $0) }
         )
         return dto.isEmpty ? nil : dto
     }

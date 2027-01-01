@@ -8,8 +8,10 @@ struct LyricsAgentDto {
     var identifier: String
     var displayName: String
     var isGroup: Bool
-    /// 这一行要不要排到另一端（判据在解析层：恰好两位个人歌手时，第二位为 true）。
+    /// 这一行要不要排到另一端（由解析层的逐行演唱者状态机给出）。
     var isFlipped: Bool
+    /// AMLL/TTML `type="other"`；仍按个人声部参与分边，但保留原始类型。
+    var isOther: Bool = false
 }
 
 struct LyricsLineDto {
@@ -37,6 +39,10 @@ struct LyricsLineDto {
 
     /// 这一行的歌手（与上面两列同一个来源集合：只有 TTML 源会给；别的源一律 nil）。
     var agent: LyricsAgentDto? = nil
+    /// TTML 的 `itunes:song-part` / `itunes:songPart`。
+    var songPart: String? = nil
+    /// 所属 div 或直属 p 的递增区块号。
+    var blockIndex: Int? = nil
 
     /// **空白行** —— 内容去掉空白就没了，而且这一行上**没有**词级数据、
     /// 也没有副唱。显示层/注入 payload 用它把这种行整行丢掉（判据**只有这一份**，
