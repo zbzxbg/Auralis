@@ -21,7 +21,9 @@ import Foundation
 //    `kana` + `iyo`，且官方 token 数不多于本地分词数）时，改成**整段对齐**：两边的
 //    序列切成同样多段、每段音拍总数尽量接近（`chunkGroupsByBestFit`），段内再按音拍
 //    比例分文本；
-// 5. 每个 chunk 的文本挂到它覆盖的**第一个词**上（`words` 是 AMLL 的音节时间轴），
+// 5. 本地分词漏掉了个别原文（CFS 对某些汉字不给读音、句尾促音不成 token）时，
+//    把漏掉的原文当作占位单元，按音拍从官方串上直接切（`chunkGroupsByOmittedReading`）；
+// 6. 每个 chunk 的文本挂到它覆盖的**第一个词**上（`words` 是 AMLL 的音节时间轴），
 //    其余词留空。渲染层按词的时间点亮，效果就是「整词跟唱」；组文本拼起来仍等于官方整行。
 //
 // 非日语没有日文分词：退化成"按空格切词，词数 == `words` 数才用"。都不成立时返回 nil，
@@ -116,6 +118,14 @@ enum AmllRomanizationWords {
             return chunked
         }
         if let chunked = chunkGroupsByBestFit(
+            official: official,
+            words: words,
+            wordRanges: wordRanges,
+            chunks: chunks
+        ) {
+            return chunked
+        }
+        if let chunked = chunkGroupsByOmittedReading(
             official: official,
             words: words,
             wordRanges: wordRanges,
@@ -559,44 +569,211 @@ enum AmllRomanizationWords {
         return ""
     }
 
+    // MARK: - 日文分词路：本地分词漏字时按音拍在官方串上直接切
+
+    /// 本地分词偶尔会漏掉个别原文：CFS 对某些汉字（片假名/汉字混排里的生僻读法）
+    /// 不返回拉丁转写，句尾的促音「っ」也不会单独成 token。此时 `chunks` 给出的读音
+    /// 比官方整行少了几拍，前三条路都因为"音拍/字母对不上"而整行放弃。
+    ///
+    /// 这里把分词没有覆盖、但确实承载读音的原文补成**占位单元**：它没有本地读音，
+    /// 音拍数取"官方总拍数 − 本地已覆盖拍数"。只有一个占位单元时才继续（多个漏字
+    /// 无法知道各自几拍，宁可保持静态）；随后按每个单元的音拍数在官方串上找字符边界，
+    /// 要求切出的片段与本地读音首字母一致，文本仍全部来自官方那份。
+    private static func chunkGroupsByOmittedReading(
+        official: String,
+        words: [LyricsWordDto],
+        wordRanges: [NSRange],
+        chunks: [Chunk]
+    ) -> [String]? {
+        let officialTotal = moraCount(official)
+        guard officialTotal > 0 else { return nil }
+
+        // words 的 text（含词间空格）就是 words 拼接后的原文，也是 chunk.range 的坐标系。
+        let source = words.map(\.text).joined()
+        let sourceLength = (source as NSString).length
+        guard sourceLength > 0 else { return nil }
+
+        let covered = chunks
+            .map(\.range)
+            .filter { $0.length > 0 && $0.location >= 0 && $0.location < sourceLength }
+            .sorted { $0.location < $1.location }
+        var uncovered: [NSRange] = []
+        var cursor = 0
+        for range in covered {
+            if range.location > cursor {
+                uncovered.append(NSRange(location: cursor, length: range.location - cursor))
+            }
+            cursor = max(cursor, min(NSMaxRange(range), sourceLength))
+            if cursor >= sourceLength { break }
+        }
+        if cursor < sourceLength {
+            uncovered.append(NSRange(location: cursor, length: sourceLength - cursor))
+        }
+
+        // 只保留真正承载读音的字符（去掉空白、标点）。漏字不止一个时不猜各自拍数。
+        var omitted: [NSRange] = []
+        for range in uncovered {
+            guard let trimmed = trimmedReadingRange(in: range, source: source) else { continue }
+            omitted.append(trimmed)
+        }
+        guard omitted.count == 1, let missingRange = omitted.first else { return nil }
+        let missingText = (source as NSString).substring(with: missingRange)
+        guard missingText.filter({ $0.isLetter }).count == 1 else { return nil }
+
+        var units: [ReadingUnit] = []
+        var localTotal = 0
+        for chunk in chunks {
+            let mora = moraCount(chunk.romaji)
+            guard mora > 0 else { continue }
+            units.append(ReadingUnit(range: chunk.range, mora: mora, romaji: chunk.romaji))
+            localTotal += mora
+        }
+        guard !units.isEmpty else { return nil }
+
+        let missingMora = officialTotal - localTotal
+        guard missingMora > 0 else { return nil }
+        units.append(ReadingUnit(range: missingRange, mora: missingMora, romaji: nil))
+        units.sort { $0.range.location < $1.range.location }
+        guard units.reduce(0, { $0 + $1.mora }) == officialTotal else { return nil }
+
+        let characters = Array(official)
+        guard !characters.isEmpty else { return nil }
+        // prefix[i] = 官方串前 i 个字符的累计音拍，切点必须落在字符边界上。
+        // 每个字母的拍数要按**整行**的字母序列算：拨音 `n` 后面是不是元音，
+        // 只有看到后面的字母才知道（`no` 的 n 不占拍，`n` 行尾才占）。
+        // 拿每个前缀单独调 moraCount 会把前缀末尾的 n 误当成拨音。
+        let lowered = Array(official.lowercased())
+        let contributions = letterMoraCounts(lowered.filter { $0.isLetter })
+        var prefix: [Int] = [0]
+        prefix.reserveCapacity(characters.count + 1)
+        var letterCursor = 0
+        for character in characters {
+            var sum = 0
+            for lower in String(character).lowercased() where lower.isLetter {
+                guard letterCursor < contributions.count else { return nil }
+                sum += contributions[letterCursor]
+                letterCursor += 1
+            }
+            prefix.append(prefix[prefix.count - 1] + sum)
+        }
+        guard letterCursor == contributions.count else { return nil }
+
+        var pieces: [String] = []
+        pieces.reserveCapacity(units.count)
+        var lower = 0
+        var target = 0
+        for (index, unit) in units.enumerated() {
+            target += unit.mora
+            if index == units.count - 1 {
+                pieces.append(String(characters[lower...]))
+                break
+            }
+            guard lower < prefix.count,
+                  let hit = prefix[lower...].firstIndex(of: target) else { return nil }
+            var cut = hit
+            // 尾随的空白/标点不占音拍，跟在前一段后面（与按 token 切时的归属一致）；
+            // 辅音字母虽然也是 0 拍，却属于下一个音节，不能顺手带过来。
+            while cut < characters.count,
+                  prefix[cut + 1] == target,
+                  !characters[cut].isLetter {
+                cut += 1
+            }
+            guard cut > lower, cut <= characters.count else { return nil }
+            pieces.append(String(characters[lower..<cut]))
+            lower = cut
+        }
+        guard pieces.count == units.count else { return nil }
+
+        var groups = Array(repeating: "", count: words.count)
+        var lastWordIndex = 0
+        for (index, unit) in units.enumerated() {
+            let piece = pieces[index]
+            if let romaji = unit.romaji {
+                let expected = comparableLetters(romaji).letters.first
+                let actual = comparableLetters(piece).letters.first
+                if let expected, let actual, expected != actual { return nil }
+            }
+            let wordIndex = firstWordIndex(for: unit.range, in: wordRanges) ?? lastWordIndex
+            guard wordIndex >= 0, wordIndex < groups.count else { return nil }
+            groups[wordIndex] += piece
+            lastWordIndex = wordIndex
+        }
+        guard groups.contains(where: { !$0.isEmpty }) else { return nil }
+        return groups
+    }
+
+    private struct ReadingUnit {
+        let range: NSRange
+        let mora: Int
+        /// `nil` = 本地分词漏掉的原文占位，不参与首字母校验。
+        let romaji: String?
+    }
+
+    /// 把一段原文区间两端的空白/标点去掉，只留下承载读音的字符；没有则返回 nil。
+    private static func trimmedReadingRange(in range: NSRange, source: String) -> NSRange? {
+        guard range.length > 0, let swiftRange = Range(range, in: source) else { return nil }
+        var lower = swiftRange.lowerBound
+        var upper = swiftRange.upperBound
+        while lower < upper, !source[lower].isLetter {
+            lower = source.index(after: lower)
+        }
+        while upper > lower {
+            let previous = source.index(before: upper)
+            if source[previous].isLetter { break }
+            upper = previous
+        }
+        guard lower < upper else { return nil }
+        return NSRange(lower..<upper, in: source)
+    }
+
     /// 日文罗马字的音拍数（近似）：元音各一拍；长音 macron（`ō`）算两拍；
-    /// 拨音一拍（`n`，以及在 b/p/m 前写作 `m` 的那种）；促音（同一个辅音连写）一拍。
-    /// 长音符 `ー`、标点与空格不算。
+    /// 拨音一拍（`n`，以及在 b/p/m 前写作 `m` 的那种）；促音（同一个辅音连写）一拍；
+    /// 长音符 `ー` 单独写成一个 token 时也占一拍。标点与空格不算。
     static func moraCount(_ romaji: String) -> Int {
+        let letters = Array(romaji.lowercased()).filter { $0.isLetter }
+        return letterMoraCounts(letters).reduce(0, +)
+    }
+
+    /// 逐字母的音拍贡献（只看字母序列；每个字母 0 或 1 拍，macron 记 2 拍）。
+    private static func letterMoraCounts(_ letters: [Character]) -> [Int] {
         let vowels = Set("aeiou")
         let longVowelMarks = Set("āīūēō")
-        let letters = Array(romaji.lowercased()).filter { $0.isLetter }
-        var count = 0
+        var counts = Array(repeating: 0, count: letters.count)
         for index in letters.indices {
             let character = letters[index]
             let next = index + 1 < letters.count ? letters[index + 1] : nil
             let previous = index > 0 ? letters[index - 1] : nil
 
             if vowels.contains(character) {
-                count += 1
+                counts[index] = 1
                 continue
             }
             if longVowelMarks.contains(character) {
                 // `kō` = ko + u：macron 自己就是两拍。
-                count += 2
+                counts[index] = 2
+                continue
+            }
+            if character == "ー" {
+                // 官方逐 token 转写里长音符会单独出现（`wan tsu tsu ー`），它补一拍。
+                counts[index] = 1
                 continue
             }
             if character == "n" || character == "m" {
                 // 拨音：后面不是元音/ya 行，或后面紧跟另一个 n/m（`onna` 的第一颗，
                 // `remma` 的 m 也是这一档）。
                 if let next, next == "n" || next == "m" {
-                    count += 1
+                    counts[index] = 1
                 } else if next == nil || (!vowels.contains(next!) && next != "y") {
-                    count += 1
+                    counts[index] = 1
                 }
                 continue
             }
             if let previous, previous == character {
                 // 促音：同一个辅音连写（kitte / gakkou / maccha）。
-                count += 1
+                counts[index] = 1
             }
         }
-        return count
+        return counts
     }
 
     /// 某个原文区间覆盖到的第一个词；区间落在词间空白/标点上时返回 nil。

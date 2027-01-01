@@ -360,6 +360,69 @@ requireEqual(
     "a per-character line puts each chunk on its first character"
 )
 
+// 千本桜「少年少女戦国無双 浮世の随に」：本地分词没有给出「随」的读音
+// （chunk 区间在「の」与「に」之间留了一个字的空档），官方行仍写着 `zui`。
+// 漏掉的单个字按音拍补成占位单元，读法必须从官方串上切，不能整行退回静态。
+let zuiWords = ["少", "年", "少", "女", "戦", "国", "無", "双 ", "浮", "世", "の", "随", "に"]
+    .enumerated()
+    .map { index, text in
+        LyricsWordDto(text: text, startMs: index * 100, endMs: index * 100 + 100)
+    }
+let zuiGroups = AmllRomanizationWords.groups(
+    officialLine: "Shōnen shōjo sengoku musō ukiyo no zui ni",
+    words: zuiWords,
+    chunks: [
+        .init(range: NSRange(location: 0, length: 2), romaji: "shounen"),
+        .init(range: NSRange(location: 2, length: 2), romaji: "shoujo"),
+        .init(range: NSRange(location: 4, length: 2), romaji: "sengoku"),
+        .init(range: NSRange(location: 6, length: 2), romaji: "musou"),
+        .init(range: NSRange(location: 9, length: 2), romaji: "ukiyo"),
+        .init(range: NSRange(location: 11, length: 1), romaji: "no"),
+        .init(range: NSRange(location: 13, length: 1), romaji: "ni"),
+    ]
+)
+requireEqual(
+    zuiGroups,
+    ["Shōnen ", "", "shōjo ", "", "sengoku ", "", "musō ", "", "ukiyo ", "", "no ", "zui ", "ni"],
+    "an omitted kanji reading is recovered from the official line on its own word"
+)
+require(
+    zuiGroups?.joined() == "Shōnen shōjo sengoku musō ukiyo no zui ni",
+    "the recovered groups still concatenate back to the official line"
+)
+
+// 千本桜「聖者の行進 わんっつーさんしっ」：官方按 token 写 `wan tsu tsu ー san shitsu`，
+// 本地把「っつー」读成 `ttsuu`，而句尾的「っ」没有本地 chunk。长音符「ー」要算一拍，
+// 漏掉的句尾促音由官方 `shitsu` 的 `tsu` 补上，不能因为 token 边界不同整行放弃。
+require(AmllRomanizationWords.moraCount("tsu tsu ー") == 3, "a standalone long vowel mark is one mora")
+require(AmllRomanizationWords.moraCount("ttsuu") == 3, "ttsuu is geminate + tsu + long vowel")
+let mawashiWords = ["聖", "者", "の", "行", "進 ", "わ", "んっ", "つー", "さ", "ん", "しっ"]
+    .enumerated()
+    .map { index, text in
+        LyricsWordDto(text: text, startMs: index * 100, endMs: index * 100 + 100)
+    }
+let mawashiGroups = AmllRomanizationWords.groups(
+    officialLine: "Seija no kōshin wan tsu tsu ー san shitsu",
+    words: mawashiWords,
+    chunks: [
+        .init(range: NSRange(location: 0, length: 2), romaji: "seija"),
+        .init(range: NSRange(location: 2, length: 1), romaji: "no"),
+        .init(range: NSRange(location: 3, length: 2), romaji: "koushin"),
+        .init(range: NSRange(location: 6, length: 2), romaji: "wan"),
+        .init(range: NSRange(location: 8, length: 3), romaji: "ttsuu"),
+        .init(range: NSRange(location: 11, length: 3), romaji: "sanshi"),
+    ]
+)
+requireEqual(
+    mawashiGroups,
+    ["Seija ", "", "no ", "kōshin ", "", "wan ", "tsu tsu ー ", "", "san shi", "", "tsu"],
+    "official token boundaries and a dropped trailing sokuon still yield word groups"
+)
+require(
+    mawashiGroups?.joined() == "Seija no kōshin wan tsu tsu ー san shitsu",
+    "the mora-split groups concatenate back to the official line"
+)
+
 // MARK: - ③ 没有日文分词：按空格切词
 
 let englishWords = [
