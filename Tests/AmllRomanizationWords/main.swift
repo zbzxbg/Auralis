@@ -390,6 +390,24 @@ require(
     zuiGroups?.joined() == "Shōnen shōjo sengoku musō ukiyo no zui ni",
     "the recovered groups still concatenate back to the official line"
 )
+requireEqual(
+    AmllRomanizationWords.groups(
+        officialLine: "Shōnen shōjo sengoku musō ukiyo no zui ni",
+        words: zuiWords,
+        chunks: [
+            .init(range: NSRange(location: 0, length: 2), romaji: "shounen"),
+            .init(range: NSRange(location: 2, length: 2), romaji: "shoujo"),
+            .init(range: NSRange(location: 4, length: 2), romaji: "sengoku"),
+            .init(range: NSRange(location: 6, length: 2), romaji: "musou"),
+            // 本地分词读成了另一个词、连首字母都与官方不同；官方文本与音拍才是准的。
+            .init(range: NSRange(location: 9, length: 2), romaji: "kokoro"),
+            .init(range: NSRange(location: 11, length: 1), romaji: "no"),
+            .init(range: NSRange(location: 13, length: 1), romaji: "ni"),
+        ]
+    ),
+    ["Shōnen ", "", "shōjo ", "", "sengoku ", "", "musō ", "", "ukiyo ", "", "no ", "zui ", "ni"],
+    "a wrong local reading is only a weight hint and never overrides the official line"
+)
 
 // 千本桜「聖者の行進 わんっつーさんしっ」：官方按 token 写 `wan tsu tsu ー san shitsu`，
 // 本地把「っつー」读成 `ttsuu`，而句尾的「っ」没有本地 chunk。长音符「ー」要算一拍，

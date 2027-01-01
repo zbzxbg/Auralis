@@ -575,10 +575,11 @@ enum AmllRomanizationWords {
     /// 不返回拉丁转写，句尾的促音「っ」也不会单独成 token。此时 `chunks` 给出的读音
     /// 比官方整行少了几拍，前三条路都因为"音拍/字母对不上"而整行放弃。
     ///
+    /// 本地读音只用来近似各分词的音拍占比，不是判据：它读错、读漏都不影响官方文本。
     /// 这里把分词没有覆盖、但确实承载读音的原文补成**占位单元**：它没有本地读音，
     /// 音拍数取"官方总拍数 − 本地已覆盖拍数"。只有一个占位单元时才继续（多个漏字
     /// 无法知道各自几拍，宁可保持静态）；随后按每个单元的音拍数在官方串上找字符边界，
-    /// 要求切出的片段与本地读音首字母一致，文本仍全部来自官方那份。
+    /// 文本全部来自官方那份，官方整行的音拍总数才是硬约束。
     private static func chunkGroupsByOmittedReading(
         official: String,
         words: [LyricsWordDto],
@@ -625,14 +626,14 @@ enum AmllRomanizationWords {
         for chunk in chunks {
             let mora = moraCount(chunk.romaji)
             guard mora > 0 else { continue }
-            units.append(ReadingUnit(range: chunk.range, mora: mora, romaji: chunk.romaji))
+            units.append(ReadingUnit(range: chunk.range, mora: mora))
             localTotal += mora
         }
         guard !units.isEmpty else { return nil }
 
         let missingMora = officialTotal - localTotal
         guard missingMora > 0 else { return nil }
-        units.append(ReadingUnit(range: missingRange, mora: missingMora, romaji: nil))
+        units.append(ReadingUnit(range: missingRange, mora: missingMora))
         units.sort { $0.range.location < $1.range.location }
         guard units.reduce(0, { $0 + $1.mora }) == officialTotal else { return nil }
 
@@ -688,11 +689,6 @@ enum AmllRomanizationWords {
         var lastWordIndex = 0
         for (index, unit) in units.enumerated() {
             let piece = pieces[index]
-            if let romaji = unit.romaji {
-                let expected = comparableLetters(romaji).letters.first
-                let actual = comparableLetters(piece).letters.first
-                if let expected, let actual, expected != actual { return nil }
-            }
             let wordIndex = firstWordIndex(for: unit.range, in: wordRanges) ?? lastWordIndex
             guard wordIndex >= 0, wordIndex < groups.count else { return nil }
             groups[wordIndex] += piece
@@ -705,8 +701,6 @@ enum AmllRomanizationWords {
     private struct ReadingUnit {
         let range: NSRange
         let mora: Int
-        /// `nil` = 本地分词漏掉的原文占位，不参与首字母校验。
-        let romaji: String?
     }
 
     /// 把一段原文区间两端的空白/标点去掉，只留下承载读音的字符；没有则返回 nil。
