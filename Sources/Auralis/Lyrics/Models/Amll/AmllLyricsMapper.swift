@@ -252,6 +252,19 @@ enum AmllLyricsMapper {
         // ── 翻译层
         // 必须与主歌词行数完全一致（渲染层按行索引取），因此每行都占位（无翻译填空串）。
         // 官方罗马音只进 `officialRomanizedLines`，不碰 `lines`（行数与顺序都不变）⇒ 翻译索引依然有效。
+        //
+        // AMLL 社区稿里，同一首歌反复出现的同一句原文常常只有部分行带 `x-translation`。
+        // 缺译文的全等重复句沿用最近的已译同句（先向前找，没有再向后找），
+        // 只补空位、不改已有译文；原文不同的行不借用，确实没有译文的行仍留空。
+        let inheritedTranslationCount = inheritRepeatedTranslations(
+            &translations,
+            lines: lines
+        )
+        if inheritedTranslationCount > 0 {
+            writeDetailedLog(
+                "[\(logTag)] reused translation for \(inheritedTranslationCount) repeated line(s) without x-translation"
+            )
+        }
         let translation = translations.contains { !$0.isEmpty }
             ? LyricsTranslationDto(
                 languageCode: preferredTranslationLanguageCode(parsed) ?? languageCode ?? "zh",
@@ -452,5 +465,50 @@ enum AmllLyricsMapper {
         if lowercased.hasPrefix("ko") { return "ko" }
         if lowercased.hasPrefix("en") { return "en" }
         return dominant
+    }
+
+    /// 重复句译文补位：原文归一空白后完全相同的行共用已存在的译文。
+    /// 返回补上的行数，供日志核对。
+    private static func inheritRepeatedTranslations(
+        _ translations: inout [String],
+        lines: [LyricsLineDto]
+    ) -> Int {
+        guard translations.count == lines.count else { return 0 }
+        let existing = translations
+        let keys = lines.map { line in
+            line.content
+                .split(whereSeparator: \.isWhitespace)
+                .joined(separator: " ")
+        }
+        func isFilled(_ index: Int) -> Bool {
+            !existing[index]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty
+        }
+        var inherited = 0
+        for index in translations.indices where !isFilled(index) {
+            let key = keys[index]
+            guard !key.isEmpty else { continue }
+            var chosen: String?
+            if index > 0 {
+                for previous in stride(from: index - 1, through: 0, by: -1)
+                where keys[previous] == key && isFilled(previous) {
+                    chosen = existing[previous]
+                    break
+                }
+            }
+            if chosen == nil, index + 1 < translations.count {
+                for next in (index + 1)..<translations.count
+                where keys[next] == key && isFilled(next) {
+                    chosen = existing[next]
+                    break
+                }
+            }
+            if let chosen {
+                translations[index] = chosen
+                inherited += 1
+            }
+        }
+        return inherited
     }
 }

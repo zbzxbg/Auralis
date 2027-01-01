@@ -636,6 +636,38 @@ do {
     print("  FAIL inline bg-only aux boundary threw \(error)")
 }
 
+// MARK: - ⑦ 重复句缺译文：只从原文相同的已译行补位
+
+let repeatedTranslationGapTtml = """
+<tt xmlns="http://www.w3.org/ns/ttml"
+    xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
+    xmlns:itunes="http://music.apple.com/lyric-ttml-internal"
+    xml:lang="ja" itunes:timing="Word">
+  <body>
+    <div>
+      <p begin="1s" end="2s" itunes:key="L1"><span begin="1s" end="1.5s">それって</span><span begin="1.5s" end="2s">つまり</span><span ttm:role="x-translation" xml:lang="zh-CN">那也就是说</span></p>
+      <p begin="3s" end="4s" itunes:key="L2"><span begin="3s" end="4s">別の行</span><span ttm:role="x-translation" xml:lang="zh-CN">别的行</span></p>
+      <p begin="5s" end="6s" itunes:key="L3"><span begin="5s" end="5.5s">それって</span><span begin="5.5s" end="6s">つまり</span></p>
+      <p begin="7s" end="8s" itunes:key="L4"><span begin="7s" end="8s">唯一一行</span></p>
+    </div>
+  </body>
+</tt>
+"""
+
+do {
+    let parsed = try AmllTtmlParser.parse(repeatedTranslationGapTtml)
+    require(parsed.lines.count == 4, "translation gap — four lines parsed (got \(parsed.lines.count))")
+    require(parsed.lines[2].translation == nil, "translation gap — source really has no translation on the repeat")
+    let dto = AmllLyricsMapper.makeDto(parsed)
+    require(dto.translation?.lines == ["那也就是说", "别的行", "那也就是说", ""],
+            "translation gap — an untranslated repeat inherits the identical line's translation only")
+    require(dto.lines[3].content == "唯一一行" && dto.lines[3].translation == nil,
+            "translation gap — a unique untranslated line stays without one")
+} catch {
+    failures += 1
+    print("  FAIL translation gap threw \(error)")
+}
+
 if failures == 0 {
     print("AmllTtmlRuby: all assertions passed")
 } else {
