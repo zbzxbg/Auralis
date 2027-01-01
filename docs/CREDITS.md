@@ -10,15 +10,7 @@ projects remain attributed below.
 ## Upstream
 
 - **EeveeSpotify** — created by [whoeevee](https://github.com/whoeevee), and the project this fork descends from: the tweak, its entry into Spotify and the release packaging all started there. GPL-3.0.
-- **[EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)** — the fork this build sits on. It supplies the Spicy Lyrics provider, the in-app logging and the log export. Several other pieces are ported or rewritten from it — the file comments name the source in each case:
-  - `Pages/Theme.swift` → the AMOLED palette and accent colour (`Design/Theme.swift`);
-  - `Player/PlayerDeclutter.x.swift` → the Now Playing card declutter (`Player/PlayerDeclutter.x.swift`);
-  - `Shared/Helpers/PerfMeter.swift` → the layout-pass timing meter;
-  - `Sources/AuralisC/ColorSwap.m` → the theme colour swizzles, carried over as-is (its own header still says so);
-  - `Flags/RemoteFlagsHooks.x.swift` → the remote-flag page, and the curated flag keys in `docs/reverse-engineering/flag-table.txt`;
-  - the Lrclib transport hardening, and the "persist both copies" behaviour in `SpotifyResponsePatcher`;
-  - the Premium unlock configuration, the anti-logout keys, the round-artwork switch and the Instagram destination experiment.
-- The Settings page arrangement follows the upstream one where the source says so (`EeveeExtrasSettingsView`, `EeveeFlagBrowserView`).
+- **[EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)** — the fork this build sits on. GPL-3.0.
 
 ## Bundled dependencies
 
@@ -29,7 +21,6 @@ projects remain attributed below.
 
 ## Lyrics
 
-- The Spicy Lyrics lyrics provider, as well as the logging and export functionality, comes from [SideloadLabs](https://github.com/SideloadLabs/EeveeSpotifyReincarnated).
 - The AMLL source and the TTML pipeline the word-by-word renderer is built on follow [amll.dev](https://amll.dev) and the [amll-dev](https://github.com/amll-dev) projects. The TTML parser and mapper here are our own Swift (`AmllTtmlParser.swift`, `AmllLyricsMapper.swift`).
 - The Apple Music official TTML source (Settings → Experiments) follows [apple-music-downloader](https://github.com/zhaarey/apple-music-downloader) for finding the web player's developer token (`internal/amp-api/token.go`), and [Manzana-Apple-Music-Lyrics](https://github.com/dropcreations/Manzana-Apple-Music-Lyrics) for the songs/lyrics endpoints (`api/api.py`).
 - NetEase's lyric source search logic is based on the following projects:
@@ -48,7 +39,7 @@ projects remain attributed below.
 ## SponsorBlock
 
 - **[SponsorBlock](https://sponsor.ajay.app)** — the community segment database and API that the in-app skipper reads, submits to and votes on.
-- **[Spot-SponsorBlock-Extension](https://github.com/Spot-SponsorBlock/Spot-SponsorBlock-Extension)** — the endpoint shapes and the Spotify `service` identifier in `SponsorBlockAPI.swift` follow this extension. The module is part of the code inherited from EeveeSpotifyReincarnated, and fixes from that project's 7.6.0 release are carried in the port.
+- **[Spot-SponsorBlock-Extension](https://github.com/Spot-SponsorBlock/Spot-SponsorBlock-Extension)** — the endpoint shapes and the Spotify `service` identifier in `SponsorBlockAPI.swift` follow this extension.
 
 ## Audio
 
@@ -66,7 +57,6 @@ projects remain attributed below.
 - The moving artwork comes from the services' own data, never from a file we ship: Spotify's **Canvas** (the `canvas.url` in track metadata, which the player only fills while Spotify's `canvas_enabled` flag is on) and Apple Music's **editorial video** (the album-level `editorialVideo` objects from `amp-api.music.apple.com`, read with the same web-player developer token credited above — Apple hangs them on albums, so a single often has none).
 - Everything that is drawn or muxed is ours: the per-line lyric clip (`LyricClipRenderer`), the crop/transcode step (`AnimatedArtworkVideo`) and the hand-rolled HLS reassembly (`HLSVideoDownloader`).
 - How a lyric clip reaches the lock screen — one clip per line, a fresh `artworkID` per line, the quarter-second GCD tick, the clock derived from elapsed time and rate, and the now-playing rewrite on each line — follows Taurus, reimplemented from scratch. See below.
-- The opt-in locally generated cover loop (`LockScreen/LockArtworkStudio.swift`) is ported from [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) (`c81316b`, GPL-3.0): Vision subject lift, the 12 s parallax loop with shadow and rim, and the HEVC writer are upstream's. In this fork it is a third fallback after Canvas and Apple Music's editorial video, with its own settings key and cache namespace.
 
 ## Taurus (PolyForm Strict 1.0.0)
 

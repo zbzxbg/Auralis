@@ -138,7 +138,7 @@ Latest release: [releases/latest](https://github.com/zbzxbg/Auralis/releases/lat
 ## Credits
 
 - [whoeevee](https://github.com/whoeevee) — the original EeveeSpotify project this fork descends from (GPL-3.0).
-- [SideloadLabs](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) — the EeveeSpotifyReincarnated base, the Spicy Lyrics provider, logging and export, and the SponsorBlock updates.
+- [SideloadLabs](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) — the EeveeSpotifyReincarnated base.
 - [MeloX](https://github.com/youshen2/MeloX) (GPL-3.0) — the Apple Music-style word-by-word lyrics renderer, timing models and interlude presentation ported under `Sources/Auralis/Lyrics/AppleMusic`.
 - [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine) (GPL-3.0) — the basis of the speed & pitch engine, the reference for multiband dynamics and tube saturation, and the karaoke model weights (`vitrine-sing`).
 - [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT) — the headphone correction catalogue and the ParametricEQ/GraphicEQ formats.
