@@ -177,18 +177,13 @@ func exitApplication() {
 struct PremiumBootstrapGroup: HookGroup { }      // Intercept bootstrap + mutate UCS
 struct PremiumUIHooksGroup: HookGroup { }       // UI JSON injections, Siri tweaks, etc.
 
-struct BasePremiumPatchingGroup: HookGroup { }
+struct PremiumRowInteractionGroup: HookGroup { }
+struct TrackRowsEnablerGroup: HookGroup { }
+struct ServerSidedReminderGroup: HookGroup { }
 
-struct IOS14PremiumPatchingGroup: HookGroup { }
-struct NonIOS14PremiumPatchingGroup: HookGroup { }
-struct IOS14And15PremiumPatchingGroup: HookGroup { }
-struct V91PremiumPatchingGroup: HookGroup { } // For the 9.1.x / 9.2.x family
-struct LatestPremiumPatchingGroup: HookGroup { }
-
-// Spotify 9.1.x originally removed the offline helper, so this version family
-// skipped the reminder hook entirely. Newer 9.1 builds expose the modern helper
-// again. Activate only that hook when its exact Objective-C entry point exists.
-func activateV91ServerSidedReminderIfAvailable() {
+// Activate the download reminder only when Spotify exposes the exact
+// Objective-C entry point.
+func activateServerSidedReminderIfAvailable() {
     let className = ContentOffliningUIHelperImplementationModernHook.targetName
     let selector = Selector((
         "downloadToggledWithCurrentAvailability:addAction:removeAction:pageIdentifier:pageURI:interactionID:"
@@ -196,39 +191,21 @@ func activateV91ServerSidedReminderIfAvailable() {
 
     guard let cls = NSClassFromString(className),
           class_getInstanceMethod(cls, selector) != nil else {
-        writeDebugLog("[INIT] Server-sided download reminder unavailable on this 9.1.x build")
+        writeDebugLog("[INIT] Server-sided download reminder unavailable on this 9.2.x build")
         return
     }
 
-    LatestPremiumPatchingGroup().activate()
-    writeDebugLog("[INIT] Activated server-sided download reminder for 9.1.x")
+    ServerSidedReminderGroup().activate()
+    writeDebugLog("[INIT] Activated server-sided download reminder")
 }
 
 func activatePremiumPatchingGroup() {
-    BasePremiumPatchingGroup().activate()
-    
-    if Auralis.hookTarget == .lastAvailableiOS14 {
-        IOS14PremiumPatchingGroup().activate()
-    }
-    else if Auralis.hookTarget == .v91 {
-        // 9.1.x versions: Use NonIOS14 hooks but skip offline content hooks
-        NonIOS14PremiumPatchingGroup().activate()
-        // Only activate if Spotify's UIView category method exists in this build —
-        // the method was removed/renamed in 9.1.28 and hooking a missing method is a fatal crash.
-        let trackRowsSel = Selector(("initWithViewURI:onDemandSet:onDemandTrialService:trackRowsEnabled:productState:"))
-        if UIView.instancesRespond(to: trackRowsSel) {
-            V91PremiumPatchingGroup().activate()
-        }
-    }
-    else {
-        NonIOS14PremiumPatchingGroup().activate()
-        
-        if Auralis.hookTarget == .lastAvailableiOS15 {
-            IOS14And15PremiumPatchingGroup().activate()
-        }
-        else {
-            LatestPremiumPatchingGroup().activate()
-        }
+    PremiumRowInteractionGroup().activate()
+    // Only activate if Spotify's UIView category method exists in this build —
+    // the method was removed/renamed in 9.1.28 and hooking a missing method is a fatal crash.
+    let trackRowsSel = Selector(("initWithViewURI:onDemandSet:onDemandTrialService:trackRowsEnabled:productState:"))
+    if UIView.instancesRespond(to: trackRowsSel) {
+        TrackRowsEnablerGroup().activate()
     }
 }
 
@@ -236,85 +213,15 @@ func activatePremiumPatchingGroup() {
 // Guard each hook group behind runtime checks so minor Spotify updates
 // (e.g., 9.1.34 -> 9.1.36) don't crash the app at launch due to
 // missing private selectors.
-func activateSessionLogoutProtection(minimal: Bool) {
+func activateSessionLogoutProtection() {
     func log(_ msg: String) {
         NSLog("[Auralis][SessionProtect] %@", msg)
     }
 
-    @inline(__always)
-    func classHasInstanceMethod(_ cls: AnyClass, _ sel: Selector) -> Bool {
-        return class_getInstanceMethod(cls, sel) != nil
-    }
-
-    if minimal {
-        // Only the URLSessionTask hook (used for diagnostics + cancelling revoke endpoints)
-        // tends to be stable across minor versions.
-        if let cls = NSClassFromString("NSURLSessionTask"), classHasInstanceMethod(cls, #selector(URLSessionTask.resume)) {
-            SessionLogoutNetworkHookGroup().activate()
-            log("Activated URLSessionTask hooks (minimal)")
-        } else {
-            log("Skipped URLSessionTask hooks (missing selector)")
-        }
-        return
-    }
-
-    // Auth hooks
-    if let cls = NSClassFromString("SPTAuthSessionImplementation") {
-        let required: [Selector] = [
-            Selector(("logout")),
-            Selector(("logoutWithReason:")),
-            Selector(("callSessionDidLogoutOnDelegateWithReason:")),
-            Selector(("logWillLogoutEventWithLogoutReason:")),
-            Selector(("destroy")),
-        ]
-        let ok = required.allSatisfy { classHasInstanceMethod(cls, $0) }
-        if ok {
-            SessionLogoutAuthHookGroup().activate()
-            log("Activated auth hooks")
-        } else {
-            log("Skipped auth hooks (missing selector)")
-        }
-    } else {
-        log("Skipped auth hooks (missing class SPTAuthSessionImplementation)")
-    }
-
-    // Connectivity hooks
-    if let cls = NSClassFromString("_TtC24Connectivity_SessionImpl18SessionServiceImpl") {
-        let required: [Selector] = [
-            Selector(("automatedLogoutThenLogin")),
-            Selector(("userInitiatedLogout")),
-            Selector(("sessionDidLogout:withReason:")),
-        ]
-        let ok = required.allSatisfy { classHasInstanceMethod(cls, $0) }
-        if ok {
-            SessionLogoutConnectivityHookGroup().activate()
-            log("Activated connectivity hooks")
-        } else {
-            log("Skipped connectivity hooks (missing selector)")
-        }
-    } else {
-        log("Skipped connectivity hooks (missing class SessionServiceImpl)")
-    }
-
-    // Ably hooks
-    if let cls = NSClassFromString("ARTWebSocketTransport") {
-        let required: [Selector] = [
-            Selector(("webSocket:didReceiveMessage:")),
-            Selector(("webSocket:didFailWithError:")),
-        ]
-        let ok = required.allSatisfy { classHasInstanceMethod(cls, $0) }
-        if ok {
-            SessionLogoutAblyHookGroup().activate()
-            log("Activated Ably hooks")
-        } else {
-            log("Skipped Ably hooks (missing selector)")
-        }
-    } else {
-        log("Skipped Ably hooks (missing class ARTWebSocketTransport)")
-    }
-
-    // Network hooks
-    if let cls = NSClassFromString("NSURLSessionTask"), classHasInstanceMethod(cls, #selector(URLSessionTask.resume)) {
+    // Only the URLSessionTask hook (used for diagnostics + cancelling revoke endpoints)
+    // tends to be stable across minor versions.
+    if let cls = NSClassFromString("NSURLSessionTask"),
+       class_getInstanceMethod(cls, #selector(URLSessionTask.resume)) != nil {
         SessionLogoutNetworkHookGroup().activate()
         log("Activated URLSessionTask hooks")
     } else {
@@ -364,30 +271,12 @@ struct Auralis: Tweak {
         "Auralis v\(version) https://github.com/\(repoSlug)"
     }
     
-    static var hookTarget: VersionHookTarget {
-        let version = Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String
-        
-        NSLog("[Auralis] Detected Spotify version: \(version)")
-        
-        // 9.1 与 9.2 是同一套 hook 目标：9.2.0 上我们 hook 的类名、选择器与 9.1.88
-        // 逐条对得上（`SPTDataLoaderService`、`Connectivity_HttpClientKit`、
-        // `Settings_PlatformImpl.SettingsListViewController` 等都在），所以按 major.minor
-        // 认族。写死 `contains("9.1")` 会把 9.2.0 判成 `.latest` —— 那条分支不挂
-        // `PremiumBootstrapGroup`（服务端改写/customize 回放/广告拦截全在里面），
-        // 而日志看起来仍然是正常的。
+    /// Auralis hooks are built for Spotify 9.2.x only. Any other version is
+    /// left untouched: `init` returns before activating any hook group.
+    static var isSupportedSpotifyVersion: Bool {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let parts = version.split(separator: ".").compactMap { Int($0) }
-        if parts.count >= 2, parts[0] == 9, parts[1] == 1 || parts[1] == 2 {
-            return .v91
-        }
-
-        switch version {
-        case "9.0.48":
-            return .lastAvailableiOS15
-        case "8.9.8":
-            return .lastAvailableiOS14
-        default:
-            return .latest
-        }
+        return parts.count >= 2 && parts[0] == 9 && parts[1] == 2
     }
     
     // MARK: - Non-fatal hook error handling
@@ -400,10 +289,10 @@ struct Auralis: Tweak {
     // activates automatically during its init sequence, BEFORE `Auralis.init` runs -
     // so none of the NSClassFromString/selector guards below can protect against it.
     //
-    // Since this codebase already treats individual hook groups as independently optional
-    // (kill switches, per-group existence checks, "minimal" fallbacks for 9.1.x), a single
-    // hook failing to bind on an unexpected Spotify/iOS build should degrade gracefully
-    // instead of taking down the whole app. Log it and move on.
+    // Individual hook groups are treated as independently optional (kill switches,
+    // per-group existence checks), so a single hook failing to bind on an unexpected
+    // Spotify/iOS build should degrade gracefully instead of taking down the whole app.
+    // Log it and move on.
     static func handleError(_ error: OrionHookError) {
         let description = error.description
         NSLog("[Auralis][OrionError] Hook activation failed (non-fatal): %@", description)
@@ -434,6 +323,15 @@ struct Auralis: Tweak {
         )
         BrowsitaSectionStripper.verboseLog = UserDefaults.detailedLogProbes
         auralisBreadcrumb("Tweak init() entered")
+
+        guard Auralis.isSupportedSpotifyVersion else {
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+            let message = "Unsupported Spotify version \(version); Auralis supports 9.2.x only"
+            auralisBreadcrumb(message)
+            auralisSanitizedNSLog("[Auralis] \(message)")
+            writeErrorLog("[INIT] \(message)")
+            return
+        }
 
         // 同步歌词插件的让位状态；再排一次主队列调用，覆盖比我们更晚加载的 spotifyglass。
         ExternalLyricsYield.sync()
@@ -646,8 +544,8 @@ struct Auralis: Tweak {
         // Block premium upsell / "Like listening without limits?" popups.
         activateUpsellPopupBlocker()
 
-        // Block the newer Swift service-backed Premium sheets/cards used by
-        // Spotify 9.1.x. Each target is runtime-gated for minor-version safety.
+        // Block the newer Swift service-backed Premium sheets/cards. Each target
+        // is runtime-gated for minor-version safety.
         activateUpsellServiceBlocker()
 
         // CMP（ClientMessagingPlatform）营销面的**呈现侧**兜底 ——
@@ -671,15 +569,9 @@ struct Auralis: Tweak {
         // swizzles. Installed unconditionally; cleaning is gated per-call by the toggle.
         PasteboardConcreteSwizzler.install()
 
-        // Activate session logout protection first.
-        // NOTE: On some Spotify 9.1.x builds, Orion can still crash even if a selector exists
-        // (e.g., method type encoding changes). Be conservative for 9.1.x.
-        if Auralis.hookTarget == .v91 {
-            // Minimal protection only (safest hook)
-            activateSessionLogoutProtection(minimal: true)
-        } else {
-            activateSessionLogoutProtection(minimal: false)
-        }
+        // Activate session logout protection first: only the URLSessionTask hook
+        // is installed, because it is the part that stays stable across minor builds.
+        activateSessionLogoutProtection()
 
         let spotifyVersion = Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String
         // Builds handed out through the side-load source carry a build number that
@@ -724,7 +616,7 @@ struct Auralis: Tweak {
         writeDebugLog("[INIT] tab bar glass: \(UserDefaults.tabBarSystemGlass ? "ON" : "OFF")")
         writeDebugLog("[INIT] Spotify: \(spotifyVersion) (build \(spotifyBuild))")
         writeDebugLog("[INIT] iOS: \(iosVersion), Device: \(deviceModel)")
-        writeDebugLog("[INIT] Hook target: \(Auralis.hookTarget)")
+        writeDebugLog("[INIT] Hook family: Spotify 9.2.x")
         writeDebugLog("[INIT] Patch type: \(UserDefaults.patchType)")
         writeDebugLog("[INIT] Lyrics source: \(UserDefaults.lyricsSource)")
         // 一次打出这几个状态：补卡片元素 / 隐藏官方歌词 / 禁用歌词功能 / Genius 回退 /
@@ -854,8 +746,8 @@ struct Auralis: Tweak {
             writeDebugLog("[INIT] All \(hookTargets.count) hook targets verified")
         }
 
-        // `SPTPlayerTrackHook`（见 `CustomLyrics+AllTracksLyrics.x.swift`）在 9.1.x 上挂的是
-        // `SPTPlayerTrack`，并在它的 `metadata` 里写 `has_lyrics = "true"`。
+        // `SPTPlayerTrackHook`（见 `CustomLyrics+AllTracksLyrics.x.swift`）挂在
+        // `SPTPlayerTrack` 上，并在它的 `metadata` 里写 `has_lyrics = "true"`。
         //
         // 这条覆写若没绑上，客户端就只能听 Spotify 服务端的判定 —— 结果是"Spotify 没词的歌"
         // 连**面 B**（与「关于艺人」并列的「歌词」预览卡片）都不建，而**面 A**（封面与歌名
@@ -871,167 +763,102 @@ struct Auralis: Tweak {
             writeDebugLog("[INIT] MISSING SPTPlayerTrack — the has_lyrics override cannot possibly work")
         }
 
-        // For the 9.1/9.2 family, activate premium patching and lyrics
-        if Auralis.hookTarget == .v91 {
-
-            // Premium patching (9.1/9.2)
-            // Always activate the *bootstrap interceptor*; it is required for premium patching.
-            if UserDefaults.patchType.isPatching {
-                PremiumBootstrapGroup().activate()
-                writeDebugLog("[INIT] Activated PremiumBootstrapGroup")
-
-                // Optional UI hooks (safe-gated)
-                if let hub = NSClassFromString("HUBViewModelBuilderImplementation"),
-                   class_getInstanceMethod(hub, Selector(("addJSONDictionary:"))) != nil {
-                    PremiumUIHooksGroup().activate()
-                } else {
-                    writeDebugLog("[INIT] Skipped PremiumUIHooksGroup (missing HUBViewModelBuilderImplementation/addJSONDictionary:)")
-                }
-
-                activateV91ServerSidedReminderIfAvailable()
-            }
-
-            // 「实验 → 启用Apple Music官方TTML歌词」也是一个**替换歌词**的源。
-            // 它必须在这里就成立，否则禁用歌词替换（`.notReplaced`）
-            // 时，整个歌词模块根本不会激活 ⇒ 实验打开也什么都不发生。
-            // 覆盖点见 `CustomLyrics.loadCustomLyricsForCurrentTrack` 顶部那一段。
-            let lyricsEnabled = UserDefaults.lyricsSource.isReplacingLyrics
-                || UserDefaults.experimentsOptions.appleMusicOfficialTtml
-
-            // Lyrics hooks (guarded)
-            if lyricsEnabled {
-                let fullscreenOK: Bool = {
-                    // For 9.1.x, targetName resolves to Lyrics_FullscreenElementPageImpl.FullscreenElementViewController
-                    if let cls = NSClassFromString("Lyrics_FullscreenElementPageImpl.FullscreenElementViewController") {
-                        return class_getInstanceMethod(cls, #selector(UIViewController.viewDidLoad)) != nil
-                    }
-                    return false
-                }()
-
-                let npvOK: Bool = {
-                    if let cls = NSClassFromString("NowPlaying_ScrollImpl.NPVScrollViewController") {
-                        return class_getInstanceMethod(cls, #selector(UIViewController.viewWillAppear(_:))) != nil
-                            && class_getInstanceMethod(cls, #selector(UIViewController.viewWillDisappear(_:))) != nil
-                    }
-                    return false
-                }()
-
-                // ng 的歌词分组：Base（全屏宿主 / 表格修复）+ Modern（NPV 宿主 + 全屏逐词）。
-                // 指向 9.1.74 已消失类的 hook 由 handleError 非致命跳过。
-                if fullscreenOK || npvOK {
-                    BaseLyricsGroup().activate()
-                    ModernLyricsGroup().activate()
-                    writeDebugLog("[INIT] Activated ng lyrics groups (Base+Modern)")
-                } else {
-                    writeDebugLog("[INIT] Skipped ng lyrics groups (no lyrics host on this build)")
-                }
-            }
-
-            // Settings 入口：9.1.44+ 唯一那条路（见下面）。
-            // ⚠️原来这里还有一段"老设置页"（`ProfileSettingsSection` +
-            // `SettingsViewController` + `RootSettingsViewController` + 按标题猜设置的兜底）
-            // —— 入口类只在 Spotify 9.1.0 上存在（扫过 9.1.0/9.1.74/9.1.76/9.1.86 四个包），
-            // 在本仓库唯一的目标版本 9.1.86 上永远走 `else` 打一行 Skipped。**已按死代码删除。**
-            //
-            // 9.1.44 path — ProfileSettingsSection gone, new SettingsListViewController owns Settings root.
-            if NSClassFromString("_TtC21Settings_PlatformImpl26SettingsListViewController") != nil {
-                UniversalSettingsIntegrationListVCGroup().activate()
-                writeDebugLog("[INIT] Activated SettingsListViewController hook (9.1.44 path)")
-            } else {
-                writeDebugLog("[INIT] Settings_PlatformImpl.SettingsListViewController missing")
-            }
-            NSLog("[Auralis] Initialization complete for the 9.1/9.2 family")
-            TrueShuffleHook.install()
-            activateSponsorBlock()
-            // 「实验 → 显示 Instagram 分享位」：**两条腿一起上** ——
-            // ① `ExperimentFlagReplacements` 强制那三条服务端 flag（在任何版本都跑）；
-            // ② 这里按 9.1.88 的真实形态 hook 那个 init（类/方法对不上就只打一行日志）。
-            InstagramShareDestination.activateIfNeeded()
-
-            // 锁屏动态封面：在系统 Now Playing 的字典里补 `MPMediaItemAnimatedArtwork`。
-            // 只挂 `MPNowPlayingInfoCenter`，不需要 appex、也不需要动 bundle id；
-            // 开关实时读，Canvas 那条 flag 才需要重启。
-            activateLockScreenArtwork()
-
-            // 变速变调：引擎必须在 Spotify 建好自己的音频图**之前**装（已经建好的连接要等下一次
-            // 建连才被接管）。
-            //
-            // ⚠️ 它和 AudioTap 都要重绑 `AudioUnitSetProperty` / `AudioOutputUnitStart`。
-            // AudioTap 的 fishhook 现在只改 Spotify 自己的槽（见 AudioTapProbeHooks.c），
-            // SpeedPitch 也一直只改 Spotify 的槽。先装 SpeedPitch 再让 AudioTap 在它上面串一层：
-            // Spotify → AudioTap → SpeedPitch → 系统。用默认的 all-image `rebind_symbols`
-            // 会把 Auralis 自己的 TimePitch 槽也写进 AudioTap 的 original，并把
-            // SpeedPitch 从 Spotify 的调用链上摘掉（2026-12-25 真机日志：没有一条
-            // `audio: …` 行，`tapped()` 恒为 false，速度滑杆永远 unavailable）。
-            SpeedPitch.activate()
-            // 音频观察服务：fishhook **一个进程只装一次**，只读诊断探针与音频驱动功能
-            // （封面律动 / 音乐触感）共用它；装的动作在后台队列上，不压启动窗口。
-            // 两条都放在 `return` 之前：9.1/9.2 族都在这一支里，后面那段永远不会执行。
-            AudioTapService.startAtLaunch()
-            // 当前曲目的第三条兜底：9.2.6 上 `provideStatefulPlayer*` 那两个工厂方法不在了，
-            // 歌词/封面这些"要当前曲目"的链路改从 `SPTPlayerState` 那次读取里拿。
-            activatePlayerStateTrack()
-            // 音频驱动功能：两颗开关任一开着才起 30Hz 那条通道（关着时这里是两次 bool 读）。
-            AudioReactiveEngine.shared.refresh()
-            // AirPods 点头/摇头切歌：开关开着、且耳机真的在给头部姿态数据才启动。
-            HeadGestureControls.syncWithSettings()
-            // 音频效果（十段 EQ / 前置增益）：开关开着才装 tap，并把系数算好。
-            AudioDSP.syncWithSettings()
-            // 过热 / 内存警告时暂停 Karaoke；开关在「实验 → 卡拉OK」里，默认关。
-            KaraokeResourceGuard.start()
-
-            // ⚠️⚠️ 这个 `return` 把 `init` 切成了两段 —— 它后面那句 "For other versions"
-            // 底下整段在 **9.1/9.2 族（本仓的目标版本）上永远不会执行**。
-            // 已经栽过两次：的 karaoke / SponsorBlock / 调试探针，以及
-            // 的 beta 提示（`BetaVersionNotice` 写在函数最末尾 ⇒ 一次都没弹过，
-            // 已删）。
-            // ⇒ **凡是"所有版本都要跑"的东西，加在 return 之前（这里），不要只加在函数末尾。**
-            return
-        }
-
-        // For other versions, activate all features normally
-        // ⚠️删掉的 Instagram 分享位实验挂的是 `SPTSharingSDK` /
-        // `SPTShare_FoundationImplProperties` —— **只在 Spotify 9.1.0 上存在**。
-        // 按 9.1.88 的形态重做（`Share_FoundationSwiftImpl…Properties` 的 init），
-        // 见 `Experiments/Instagram/ShowInstagramDestination.x.swift`。
-        InstagramShareDestination.activateIfNeeded()
-        
-        if UserDefaults.darkPopUps {
-            DarkPopUps().activate()
-        }
-        
+        // Premium patching (Spotify 9.2.x)
+        // Always activate the *bootstrap interceptor*; it is required for premium patching.
         if UserDefaults.patchType.isPatching {
-            activatePremiumPatchingGroup()
+            PremiumBootstrapGroup().activate()
+            writeDebugLog("[INIT] Activated PremiumBootstrapGroup")
+
+            // Optional UI hooks (safe-gated)
+            if let hub = NSClassFromString("HUBViewModelBuilderImplementation"),
+               class_getInstanceMethod(hub, Selector(("addJSONDictionary:"))) != nil {
+                PremiumUIHooksGroup().activate()
+            } else {
+                writeDebugLog("[INIT] Skipped PremiumUIHooksGroup (missing HUBViewModelBuilderImplementation/addJSONDictionary:)")
+            }
+
+            activateServerSidedReminderIfAvailable()
         }
-        
-        // 同上 —— 那个实验在"来源 = 禁用歌词替换"时也要让模块活着。
-        if UserDefaults.lyricsSource.isReplacingLyrics
-            || UserDefaults.experimentsOptions.appleMusicOfficialTtml {
-            BaseLyricsGroup().activate()
-            
-            if Auralis.hookTarget == .latest {
+
+        // 「实验 → 启用Apple Music官方TTML歌词」也是一个**替换歌词**的源。
+        // 它必须在这里就成立，否则禁用歌词替换（`.notReplaced`）
+        // 时，整个歌词模块根本不会激活 ⇒ 实验打开也什么都不发生。
+        // 覆盖点见 `CustomLyrics.loadCustomLyricsForCurrentTrack` 顶部那一段。
+        let lyricsEnabled = UserDefaults.lyricsSource.isReplacingLyrics
+            || UserDefaults.experimentsOptions.appleMusicOfficialTtml
+
+        // Lyrics hooks (guarded)
+        if lyricsEnabled {
+            let fullscreenOK: Bool = {
+                // targetName resolves to Lyrics_FullscreenElementPageImpl.FullscreenElementViewController
+                if let cls = NSClassFromString("Lyrics_FullscreenElementPageImpl.FullscreenElementViewController") {
+                    return class_getInstanceMethod(cls, #selector(UIViewController.viewDidLoad)) != nil
+                }
+                return false
+            }()
+
+            let npvOK: Bool = {
+                if let cls = NSClassFromString("NowPlaying_ScrollImpl.NPVScrollViewController") {
+                    return class_getInstanceMethod(cls, #selector(UIViewController.viewWillAppear(_:))) != nil
+                        && class_getInstanceMethod(cls, #selector(UIViewController.viewWillDisappear(_:))) != nil
+                }
+                return false
+            }()
+
+            // ng 的歌词分组：Base（全屏宿主 / 表格修复）+ Modern（NPV 宿主 + 全屏逐词）。
+            // 目标类缺失的 hook 由 handleError 非致命跳过。
+            if fullscreenOK || npvOK {
+                BaseLyricsGroup().activate()
                 ModernLyricsGroup().activate()
-            }
-            else {
-                LegacyLyricsGroup().activate()
+                writeDebugLog("[INIT] Activated ng lyrics groups (Base+Modern)")
+            } else {
+                writeDebugLog("[INIT] Skipped ng lyrics groups (no lyrics host on this build)")
             }
         }
-        
-        // Settings 入口：只留 9.1.44+ 那条（`SettingsListViewController`）。
-        // 老的 ProfileSettingsSection / SettingsViewController / RootSettingsViewController /
-        // "按标题猜设置"的那条兜底 hook 已于删除（只服务 9.1.86 之前的版本）。
+
+        // Settings 入口：SettingsListViewController 持有设置根页。
         if NSClassFromString("_TtC21Settings_PlatformImpl26SettingsListViewController") != nil {
             UniversalSettingsIntegrationListVCGroup().activate()
+            writeDebugLog("[INIT] Activated SettingsListViewController hook")
+        } else {
+            writeDebugLog("[INIT] Settings_PlatformImpl.SettingsListViewController missing")
         }
-
-        // These were previously only activated in the 9.1.x branch above
-        // (before its early `return`) — meaning karaoke, SponsorBlock, and
-        // the debug probes never ran at all on the current/latest Spotify
-        // version, only on 9.1.x installs. Each of these functions already
-        // self-guards internally on its own enabled/feature flags (see
-        // activateSponsorBlock's `opts.enabled` check, for example), so
-        // it's safe to call them unconditionally here too.
+        NSLog("[Auralis] Initialization complete for the 9.2 family")
+        TrueShuffleHook.install()
         activateSponsorBlock()
+        // 「实验 → 显示 Instagram 分享位」：强制那三条服务端 flag，并按 9.1.88 的
+        // 形态 hook 那个 init（类/方法对不上就只打一行日志）。
+        InstagramShareDestination.activateIfNeeded()
+
+        // 锁屏动态封面：在系统 Now Playing 的字典里补 `MPMediaItemAnimatedArtwork`。
+        // 只挂 `MPNowPlayingInfoCenter`，不需要 appex、也不需要动 bundle id；
+        // 开关实时读，Canvas 那条 flag 才需要重启。
         activateLockScreenArtwork()
+
+        // 变速变调：引擎必须在 Spotify 建好自己的音频图**之前**装（已经建好的连接要等下一次
+        // 建连才被接管）。
+        //
+        // ⚠️ 它和 AudioTap 都要重绑 `AudioUnitSetProperty` / `AudioOutputUnitStart`。
+        // AudioTap 的 fishhook 现在只改 Spotify 自己的槽（见 AudioTapProbeHooks.c），
+        // SpeedPitch 也一直只改 Spotify 的槽。先装 SpeedPitch 再让 AudioTap 在它上面串一层：
+        // Spotify → AudioTap → SpeedPitch → 系统。用默认的 all-image `rebind_symbols`
+        // 会把 Auralis 自己的 TimePitch 槽也写进 AudioTap 的 original，并把
+        // SpeedPitch 从 Spotify 的调用链上摘掉（2026-12-25 真机日志：没有一条
+        // `audio: …` 行，`tapped()` 恒为 false，速度滑杆永远 unavailable）。
+        SpeedPitch.activate()
+        // 音频观察服务：fishhook **一个进程只装一次**，只读诊断探针与音频驱动功能
+        // （封面律动 / 音乐触感）共用它；装的动作在后台队列上，不压启动窗口。
+        AudioTapService.startAtLaunch()
+        // 当前曲目的第三条兜底：9.2.6 上 `provideStatefulPlayer*` 那两个工厂方法不在了，
+        // 歌词/封面这些"要当前曲目"的链路改从 `SPTPlayerState` 那次读取里拿。
+        activatePlayerStateTrack()
+        // 音频驱动功能：两颗开关任一开着才起 30Hz 那条通道（关着时这里是两次 bool 读）。
+        AudioReactiveEngine.shared.refresh()
+        // AirPods 点头/摇头切歌：开关开着、且耳机真的在给头部姿态数据才启动。
+        HeadGestureControls.syncWithSettings()
+        // 音频效果（十段 EQ / 前置增益）：开关开着才装 tap，并把系数算好。
+        AudioDSP.syncWithSettings()
+        // 过热 / 内存警告时暂停 Karaoke；开关在「实验 → 卡拉OK」里，默认关。
+        KaraokeResourceGuard.start()
     }
 }

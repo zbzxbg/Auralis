@@ -11,12 +11,7 @@ private func showHavePremiumPopUp() {
 class SpotifySessionDelegateBootstrapHook: ClassHook<NSObject>, SpotifySessionDelegate {
     // This hook is the *core* of premium patching (intercepts bootstrap and mutates UCS).
     typealias Group = PremiumBootstrapGroup
-    static var targetName: String {
-        switch Auralis.hookTarget {
-        case .lastAvailableiOS14: return "SPTCoreURLSessionDataDelegate"
-        default: return "SPTDataLoaderService"
-        }
-    }
+    static let targetName = "SPTDataLoaderService"
     
     func URLSession(
         _ session: URLSession,

@@ -106,7 +106,7 @@ enum SpotifyResponsePatcher {
         let spotifyVersion = Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String ?? ""
-        let resourceName = BundledConfigurationPolicy.resourceName(for: spotifyVersion)
+        let resourceName = BundledConfigurationPolicy.resourceName
 
         guard let bundle = BundleHelper.shared.configurationBundle,
               let url = bundle.url(forResource: resourceName, withExtension: "bnk") else {
@@ -757,7 +757,7 @@ enum SpotifyResponsePatcher {
     }
 
     static func shouldModify(_ url: URL) -> Bool {
-        let shouldPatchPremium = BasePremiumPatchingGroup.isActive || PremiumBootstrapGroup.isActive
+        let shouldPatchPremium = PremiumBootstrapGroup.isActive
         let shouldReplaceLyrics = BaseLyricsGroup.isActive
         let isDAC = url.path.lowercased().contains("/dac/view/v1/")
 

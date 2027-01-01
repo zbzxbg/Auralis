@@ -128,11 +128,10 @@ Common issues, a longer FAQ, and why some Premium features stay locked: **[commo
   below it.
 - Karaoke vocal separation needs iOS 18 and a recent iPhone (the model only keeps up on
   newer chips); everything else runs on the 16.1 floor.
-- Spotify **9.2.2**, **9.2.6** or **9.2.10** — IPA builds take any of these decrypted
+- Spotify **9.2.2**, **9.2.6** or **9.2.10** only — IPA builds take any of these decrypted
   IPAs, and every layer that hooks Spotify resolves its class names at runtime, falling
-  back to another build's name when a class moved. Earlier 9.x builds still install, but
-  they are not re-tested each release: every layer is guarded, so a class Spotify renamed
-  turns that layer off instead of crashing the app.
+  back to another build's name when a class moved. Other Spotify versions are not
+  supported: the tweak activates nothing on them.
 
 Latest release: [releases/latest](https://github.com/zbzxbg/Auralis/releases/latest) · every build: [all releases](https://github.com/zbzxbg/Auralis/releases)
 

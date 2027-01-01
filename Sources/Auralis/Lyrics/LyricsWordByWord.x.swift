@@ -15,7 +15,7 @@ import SwiftUI
 //
 // 前提（来自 Spotify 二进制逆向）：
 // 进度候选：playbackPosition(Double)、currentPlaybackTime(Double)、currentTrackTimeSecs(Int64 秒)
-// 挂载点：Lyrics_NPVCommunicatorImpl.LyricsOnlyViewController（新版）/ Lyrics_CoreImpl.LyricsOnlyViewController（iOS14）
+// 挂载点：Lyrics_FullscreenElementPageImpl.FullscreenElementViewController
 // 开关：复用 ngzhwm_wordByWordLyrics
 //
 // MARK: - 挂载 hook（全屏歌词 VC）
@@ -30,59 +30,8 @@ import SwiftUI
 // （定义在 `LyricsChromeVisibility.swift`）—— 已是主线程时同步执行，不改变时序，
 // `viewWillDisappear` 里的清理因此仍然是同步的。
 //
-// **内嵌（预览）**那两处沿用 `DispatchQueue.main.async` 延后一拍再挂载，写在
-// `onMainThreadSync` 里面；**全屏**那两处必须在 `viewWillAppear` 里直接挂 ——
+// **全屏**那两处必须在 `viewWillAppear` 里直接挂 ——
 // 多拖一拍会让转场动画期间露出 Spotify 自己的全屏歌词（"进入时一闪"）。
-
-class LyricsWordByWordModernHostHook: ClassHook<UIViewController> {
-    // `Lyrics_NPVCommunicatorImpl.LyricsOnlyViewController` 在 9.1.x 上不存在
-    // → 隔离组，永不激活。
-    // 影响：内嵌（NPV）逐词歌词在 9.1.x 上不可用；9.1.x 可用的宿主是
-    // LyricsWordByWordFullscreenModernHostHook 的 FullscreenElementViewController。
-    typealias Group = V91UnavailableLyricsGroup
-    static let targetName = "Lyrics_NPVCommunicatorImpl.LyricsOnlyViewController"
-
-    func viewDidAppear(_ animated: Bool) {
-        orig.viewDidAppear(animated)
-        let vc = target
-        onMainThreadSync {
-            WordByWordHost.shared.rememberInlineController(vc)
-            DispatchQueue.main.async {
-                WordByWordHost.shared.attach(to: vc, showsTranslation: false)
-            }
-        }
-    }
-
-    func viewWillDisappear(_ animated: Bool) {
-        orig.viewWillDisappear(animated)
-        onMainThreadSync {
-            WordByWordHost.shared.detach()
-        }
-    }
-}
-
-class LyricsWordByWordLegacyHostHook: ClassHook<UIViewController> {
-    typealias Group = LegacyLyricsGroup
-    static let targetName = "Lyrics_CoreImpl.LyricsOnlyViewController"
-
-    func viewDidAppear(_ animated: Bool) {
-        orig.viewDidAppear(animated)
-        let vc = target
-        onMainThreadSync {
-            WordByWordHost.shared.rememberInlineController(vc)
-            DispatchQueue.main.async {
-                WordByWordHost.shared.attach(to: vc, showsTranslation: false)
-            }
-        }
-    }
-
-    func viewWillDisappear(_ animated: Bool) {
-        orig.viewWillDisappear(animated)
-        onMainThreadSync {
-            WordByWordHost.shared.detach()
-        }
-    }
-}
 
 // MARK: - 全屏歌词挂载 hook（点击歌词框架展开后铺满的页面）
 
@@ -151,67 +100,6 @@ class LyricsWordByWordFullscreenModernHostHook: ClassHook<UIViewController> {
         orig.viewDidDisappear(animated)
         onMainThreadSync {
             // 关闭动画结束，替身可以撤掉了。
-            WordByWordHost.shared.removeStandIn()
-        }
-    }
-}
-
-class LyricsWordByWordFullscreenLegacyHostHook: ClassHook<UIViewController> {
-    typealias Group = LegacyLyricsGroup
-    static var targetName: String {
-        switch Auralis.hookTarget {
-        case .lastAvailableiOS14: return "Lyrics_CoreImpl.FullscreenViewController"
-        default: return "Lyrics_FullscreenPageImpl.FullscreenViewController"
-        }
-    }
-
-    func viewWillAppear(_ animated: Bool) {
-        orig.viewWillAppear(animated)
-        let vc = target
-        // 挂到 vc.view（整屏）。
-        //
-        // ⚠️ 不要试图取 `Ivars<UIView>(vc.view).headerView` 当 `keepAboveView` 传给 overlay
-        // 让原生 header 浮在上面：Modern 全屏页上根本没有这个 ivar（`Ivars` 访问不存在的
-        // ivar 会崩），而且就算取到，原生控件也不在这条视图链上，抬层级影响不到它们。
-        //
-        // 旧 overlay 的显隐完全由"有没有逐词数据"决定：有就画（盖住原生歌词），
-        // 没有就整层透明 + 触摸穿透（原生界面与控件原样可用）。
-        //
-        // ⚠️ 时机是 `viewWillAppear` 而不是 `viewDidAppear`（同 modern hook）：
-        // 避免转场动画期间露出 Spotify 自己的全屏歌词。
-        onMainThreadSync {
-            WordByWordHost.shared.attach(
-                to: vc,
-                sideInset: 24,
-                showsProviderFooter: true
-            )
-        }
-    }
-
-    func viewDidAppear(_ animated: Bool) {
-        orig.viewDidAppear(animated)
-        let vc = target
-        onMainThreadSync {
-            // 兜底重挂：已经挂在同一宿主上时 `attach` 会直接 return。
-            WordByWordHost.shared.attach(
-                to: vc,
-                sideInset: 24,
-                showsProviderFooter: true
-            )
-        }
-    }
-
-    func viewWillDisappear(_ animated: Bool) {
-        orig.viewWillDisappear(animated)
-        onMainThreadSync {
-            // 同 modern hook：留静态替身 + 把 overlay 挂回内嵌歌词 VC。
-            WordByWordHost.shared.handOffToInlineKeepingStandIn()
-        }
-    }
-
-    func viewDidDisappear(_ animated: Bool) {
-        orig.viewDidDisappear(animated)
-        onMainThreadSync {
             WordByWordHost.shared.removeStandIn()
         }
     }

@@ -21,7 +21,7 @@ private func showPlaylistDownloadingPopUp(_ isPlaylist: Bool, onSecondaryClick: 
 
 
 class ListRowInteractionListenerViewHook: ClassHook<UIView> {
-    typealias Group = NonIOS14PremiumPatchingGroup
+    typealias Group = PremiumRowInteractionGroup
     static let targetName = "_TtC15Settings_ECMKit30ListRowInteractionListenerView"
 
     func performAction() {
@@ -38,39 +38,8 @@ class ListRowInteractionListenerViewHook: ClassHook<UIView> {
 }
 
 
-class ContentOffliningUIHelperImplementationHook: ClassHook<NSObject> {
-    typealias Group = IOS14And15PremiumPatchingGroup
-    static let targetName = "Offline_ContentOffliningUIImpl.ContentOffliningUIHelperImplementation"
-    
-    func downloadToggledWithCurrentAvailability(
-        _ availability: NSInteger,
-        addAction: NSObject,
-        removeAction: NSObject,
-        pageIdentifier: NSString,
-        pageURI: NSURL
-    ) {
-        let isPlaylist = Dynamic.convert(pageURI, to: SPTURL.self)
-            .isPlaylistURL()
-        
-        showPlaylistDownloadingPopUp(
-            isPlaylist,
-            onSecondaryClick: isPlaylist
-                ? {
-                    self.orig.downloadToggledWithCurrentAvailability(
-                        availability,
-                        addAction: addAction,
-                        removeAction: removeAction,
-                        pageIdentifier: pageIdentifier,
-                        pageURI: pageURI
-                    )
-                }
-                : nil
-        )
-    }
-}
-
 class ContentOffliningUIHelperImplementationModernHook: ClassHook<NSObject> {
-    typealias Group = LatestPremiumPatchingGroup
+    typealias Group = ServerSidedReminderGroup
     static let targetName = "Offline_ContentOffliningUIImpl.ContentOffliningUIHelperImplementation"
     
     func downloadToggledWithCurrentAvailability(

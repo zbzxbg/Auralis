@@ -127,13 +127,11 @@ extension NowPlayingLyricsPlate {
 
     /// 当前这首的**歌手名**（页面上的歌手那一行就该写着它）。
     ///
-    /// 口径与仓库另外两处一致（`LyricsWordByWord` 的壳 `:897`、`AppleMusicLyricsOverlay` 的页头 `:671`）：
-    /// 9.1.x 上要 `artistName`，老版本只有 `artistTitle`（见 `SPTPlayerTrack+Extension` 的说明）。
+    /// 口径与仓库另外两处一致（`LyricsWordByWord` 的壳、`AppleMusicLyricsOverlay` 的页头）：
+    /// 从 `SPTPlayerTrack` 取 `artistName`。
     static func currentArtistName() -> String {
         let track = auralisCurrentTrack()
-        let name = Auralis.hookTarget == .lastAvailableiOS14
-            ? track?.artistTitle()
-            : track?.artistName()
+        let name = track?.artistName()
         return (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

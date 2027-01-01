@@ -508,9 +508,7 @@ final class LyricsWordByWordOverlayView: UIView, UIScrollViewDelegate {
     private func refreshShellMetadata() {
         let track = auralisCurrentTrack()
         shellTitle = track?.trackTitle() ?? ""
-        shellArtist = (Auralis.hookTarget == .lastAvailableiOS14
-            ? track?.artistTitle()
-            : track?.artistName()) ?? ""
+        shellArtist = track?.artistName() ?? ""
         shellHosts.update(title: shellTitle, artist: shellArtist)
         writeDebugLog("[Shell] legacy metadata \"\(shellTitle)\" — \"\(shellArtist)\"")
     }

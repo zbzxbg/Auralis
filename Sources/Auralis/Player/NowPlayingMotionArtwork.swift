@@ -69,10 +69,7 @@ enum NowPlayingMotionArtwork {
 
         let metadata = track.metadata()
         let title = track.trackTitle().trimmingCharacters(in: .whitespacesAndNewlines)
-        // `artistTitle()` 在 9.3 上不存在（见 `SPTPlayerTrack+Extension` 的说明）。
-        let artist = (Auralis.hookTarget == .lastAvailableiOS14
-            ? track.artistTitle()
-            : track.artistName()).trimmingCharacters(in: .whitespacesAndNewlines)
+        let artist = track.artistName().trimmingCharacters(in: .whitespacesAndNewlines)
         let album = (metadata["album_title"] ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 

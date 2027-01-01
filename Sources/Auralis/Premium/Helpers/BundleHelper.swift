@@ -65,7 +65,7 @@ class BundleHelper {
         let spotifyVersion = Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String ?? ""
-        let resourceName = BundledConfigurationPolicy.resourceName(for: spotifyVersion)
+        let resourceName = BundledConfigurationPolicy.resourceName
 
         guard let bundle = self.bundle,
               let url = bundle.url(forResource: resourceName, withExtension: "bnk") else {

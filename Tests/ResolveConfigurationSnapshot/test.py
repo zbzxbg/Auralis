@@ -72,16 +72,6 @@ def inspect(path: pathlib.Path, expected_sha256: str, expected_assignments: int)
     print(f"{path.name}: {len(data)} bytes, {len(assignments)} assignments")
 
 
-inspect(
-    BUNDLE / "resolveconfiguration.bnk",
-    "67739d75cf86e7d48dcddac0a0a36d5ccc1317f9ef3605b9e5fb0bdc0dd49dc5",
-    873,
-)
-inspect(
-    BUNDLE / "resolveconfiguration_9_1_76.bnk",
-    "6b3ca5af9c686c6899386fa3900d8306608d2d2093b30964eaba06742123907f",
-    1089,
-)
 # 2026-10-12：9.1.88 的真机 customize body 转出来的新种子（107272 字节的 CustomizeMessage
 # → 100278 字节的 ResolveConfiguration / 1096 条 assignment）。
 # 为什么必须补这一条：**服务器回 304 的时候 App 就跑在这份配置上**，而旧的 9.1.76 种子里

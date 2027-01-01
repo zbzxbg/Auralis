@@ -10,9 +10,7 @@ private let localOverrideLogLock = NSLock()
 
 class SPTPlayerTrackHook: ClassHook<NSObject> {
     typealias Group = BaseLyricsGroup
-    static let targetName = Auralis.hookTarget == .latest
-        ? "SPTPlayerTrackImplementation"
-        : "SPTPlayerTrack"
+    static let targetName = "SPTPlayerTrack"
 
     func metadata() -> [String: String] {
         var meta = orig.metadata()
@@ -88,17 +86,6 @@ class SPTPlayerTrackHook: ClassHook<NSObject> {
         }
 
         return NSURL(string: "spotify:track:")
-    }
-}
-
-class LyricsScrollProviderHook: ClassHook<NSObject> {
-    // 9.1.x 上 `Lyrics_NPVCommunicatorImpl.ScrollProvider` 已不存在，
-    // 挪进永不激活的隔离组，避免注册期崩掉注入工具。
-    typealias Group = V91UnavailableLyricsGroup
-    static var targetName = HookTargetNameHelper.lyricsScrollProvider
-    
-    func isEnabledForTrack(_ track: SPTPlayerTrack) -> Bool {
-        return !NgzhwmSettingsViewModel.isLyricsFeatureDisabled
     }
 }
 
@@ -607,10 +594,9 @@ class NPVScrollViewControllerHook: ClassHook<NSObject> {
 /// 2. 设置页切那个开关时 —— 关掉要**当场**还原（那时没有 `target`）。
 ///
 /// ⚠️ **为什么必须能传 `page`**：
-/// 原来这个函数只认全局 `npvScrollViewController`，而给它赋值的
-/// `provideScrollViewControllerWithDependencies:` 在 9.1.x 上已被移除、hook 被隔离在
-/// `V91UnavailableLyricsGroup` ⇒ **那个全局恒为 nil** ⇒ 函数第一行就 return，
-/// 现在 hook 直接把 `target`（它自己就是那个 VC）传进来，不再依赖那个全局。
+/// 仅靠全局 `npvScrollViewController` 不够：给它赋值的
+/// `provideScrollViewControllerWithDependencies:` 在这些版本上已被移除，那个全局恒为 nil。
+/// 所以调用方直接把 `target`（它自己就是那个 VC）传进来，不再依赖那个全局。
 ///
 /// 但"垫上去了却没变化"。真正的刷新缺口在**换歌/滚动之后**
 /// （见 `NowPlayingBackdrop.reconcile`）—— 不在这里。
@@ -640,27 +626,4 @@ func refreshNowPlayingBackdrop(page: UIViewController? = nil) {
         writeDebugLog("[NPVStyle] no cover color extracted this time (track=\(track == nil ? "nil" : "ok")) - keeping Spotify's original backdrop")
     }
     NowPlayingBackdrop.apply(hex: hex, in: view)
-}
-
-class NowPlayingScrollViewControllerHook: ClassHook<NSObject> {    typealias Group = LegacyLyricsGroup
-    static var targetName = "NowPlaying_ScrollImpl.NowPlayingScrollViewController"
-    
-    func nowPlayingScrollViewModelWithDidLoadComponentsFor(
-        _ track: SPTPlayerTrack,
-        withDifferentProviders: Bool,
-        scrollEnabledValueChanged: Bool
-    ) -> NowPlayingScrollViewController {
-        let controller = orig.nowPlayingScrollViewModelWithDidLoadComponentsFor(
-            track,
-            withDifferentProviders: withDifferentProviders,
-            scrollEnabledValueChanged: scrollEnabledValueChanged
-        )
-        
-        if !scrollEnabledValueChanged {
-            controller.scrollEnabled = true
-            controller.nowPlayingScrollViewModelDidChangeScrollEnabledValue()
-        }
-        
-        return controller
-    }
 }

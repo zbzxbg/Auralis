@@ -31,7 +31,6 @@ private final class LyricsFetchOutcomeBox {
 }
 
 struct BaseLyricsGroup: HookGroup { }
-struct LegacyLyricsGroup: HookGroup { }
 struct ModernLyricsGroup: HookGroup { }
 
 var lyricsState = LyricsLoadingState()
@@ -198,8 +197,7 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
     // 只剩按标题硬配的两家，匹配到翻唱/卡拉 OK 版的概率很高。
     let localInfo = LocalTrackMetadata.shared.info(for: track)
     let title = localInfo?.title ?? track.trackTitle()
-    let primaryArtist = localInfo?.artist
-        ?? (Auralis.hookTarget == .lastAvailableiOS14 ? track.artistTitle() : track.artistName())
+    let primaryArtist = localInfo?.artist ?? track.artistName()
     let metadataTitle = metadata["title"]?.trimmingCharacters(in: .whitespacesAndNewlines)
     let metadataAlbum = metadata["album_title"]?.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -782,12 +780,7 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
         let settings = UserDefaults.lyricsColors
         let track = auralisCurrentTrack()
 
-        let extractedColor: String? = switch Auralis.hookTarget {
-        case .lastAvailableiOS14:
-            track?.extractedColorHex()
-        default:
-            track?.metadata()["extracted_color"]
-        }
+        let extractedColor: String? = track?.metadata()["extracted_color"]
 
         var color: Color
         if settings.useStaticColor {

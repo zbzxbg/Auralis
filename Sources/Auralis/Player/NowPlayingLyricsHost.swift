@@ -56,9 +56,7 @@ final class NowPlayingLyricsHost {
     static func currentTrackMetadata() -> (title: String, artist: String) {
         let track = auralisCurrentTrack()
         let title = track?.trackTitle() ?? ""
-        let artist = (Auralis.hookTarget == .lastAvailableiOS14
-            ? track?.artistTitle()
-            : track?.artistName()) ?? ""
+        let artist = track?.artistName() ?? ""
         return (title, artist)
     }
 

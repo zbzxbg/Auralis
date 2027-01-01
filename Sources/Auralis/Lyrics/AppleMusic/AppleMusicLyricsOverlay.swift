@@ -295,9 +295,7 @@ final class AppleMusicLyricsOverlayHost {
         // 行模型与壳文本一起对齐：这一份模型从此就"属于"这首歌（见 `hasForeignLineModel`）。
         currentModelTrackId = track?.trackIdentifier ?? ""
         currentTrackTitle = track?.trackTitle() ?? ""
-        currentTrackArtist = (Auralis.hookTarget == .lastAvailableiOS14
-            ? track?.artistTitle()
-            : track?.artistName()) ?? ""
+        currentTrackArtist = track?.artistName() ?? ""
         writeDebugLog("[Shell] metadata \"\(currentTrackTitle)\" — \"\(currentTrackArtist)\"")
     }
 

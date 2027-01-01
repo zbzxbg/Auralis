@@ -4,7 +4,6 @@ extension UserDefaults {
     static var container: UserDefaults = .standard
     
     private static let musixmatchTokenKey = "musixmatchToken"
-    private static let darkPopUpsKey = "darkPopUps"
     private static let patchTypeKey = "patchType"
     private static let trueShuffleEnabledKey = "trueShuffleEnabled"
     private static let overwriteConfigurationKey = "overwriteConfiguration"
@@ -162,7 +161,6 @@ extension UserDefaults {
     /// 加新键时记得往这里也加一行，否则它不会被导出/导入/重置。
     static let ownedKeys: [String] = [
         musixmatchTokenKey,
-        darkPopUpsKey,
         patchTypeKey,
         trueShuffleEnabledKey,
         overwriteConfigurationKey,
@@ -316,15 +314,6 @@ extension UserDefaults {
         }
         set (token) {
             container.set(token, forKey: musixmatchTokenKey)
-        }
-    }
-
-    static var darkPopUps: Bool {
-        get {
-            container.object(forKey: darkPopUpsKey) as? Bool ?? true
-        }
-        set (darkPopUps) {
-            container.set(darkPopUps, forKey: darkPopUpsKey)
         }
     }
 
@@ -614,7 +603,7 @@ extension UserDefaults {
     // 播放器控件触感，**默认关**。
     //
     // 这个开关在 `Auralis.init` 里被读一次（决定 hook 装不装），所以**改动需要重启
-    // Spotify**，和 `darkPopUps` 那些一样。强度不受此限制。
+    // Spotify**。强度不受此限制。
     static var hapticsEnabled: Bool {
         get {
             container.object(forKey: hapticsEnabledKey) as? Bool ?? false

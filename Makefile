@@ -12,8 +12,7 @@
 #     弱链接解决的是 dyld，运行时调用还得自己挡；系统翻译的公开初始化器是 iOS 26 的。
 #   · iOS 26 以下的机器拿到的是核心功能（广告拦截、歌词、音频链）；依赖 26 新材质的
 #     界面部件（页内歌词宿主、锁屏歌词等）会自己关掉，界面退回更朴素的样子。
-#   · `Auralis.hookTarget` 里 `.lastAvailableiOS14`（Spotify 8.9.8）那一档仍然用不上，
-#     留着无害，将来清理时一起删。
+#   · Spotify 只支持 9.2.x；其他版本不挂任何 hook。
 TARGET := iphone:clang:latest:16.1
 INSTALL_TARGET_PROCESSES = Spotify
 ARCHS = arm64

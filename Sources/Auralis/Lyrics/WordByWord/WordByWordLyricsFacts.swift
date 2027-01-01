@@ -130,12 +130,7 @@ func wordByWordSolidBackgroundColor() -> UIColor {
     }
 
     let track = auralisCurrentTrack()
-    let extractedHex: String? = {
-        switch Auralis.hookTarget {
-        case .lastAvailableiOS14: return track?.extractedColorHex()
-        default: return track?.metadata()["extracted_color"]
-        }
-    }()
+    let extractedHex: String? = track?.metadata()["extracted_color"]
     if let hex = extractedHex {
         return UIColor(Color(hex: hex).normalized(settings.normalizationFactor))
     }

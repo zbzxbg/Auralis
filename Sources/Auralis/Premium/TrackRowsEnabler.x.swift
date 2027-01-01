@@ -1,11 +1,8 @@
 import Orion
 
 class SPTFreeTierArtistHubRemoteURLResolverHook: ClassHook<NSObject> {
-    typealias Group = V91PremiumPatchingGroup
-    
-    static var targetName: String {
-        return Auralis.hookTarget == .v91 ? "UIView" : "SPTFreeTierArtistHubRemoteURLResolver"
-    }
+    typealias Group = TrackRowsEnablerGroup
+    static let targetName = "UIView"
     
     func initWithViewURI(
         _ uri: NSURL,

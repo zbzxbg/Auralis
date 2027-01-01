@@ -37,9 +37,9 @@ r"""把真机抓到的 customize 响应体（base64）转成可随包的 .bnk �
     # 3) 核对（会打印 flag 条数，与日志里 [CustomizeSeed] 那行对得上才算成功）
     python Tools/auralis-hookfinder/bnk_from_customize_dump.py --inspect new.bnk
 
-    # 4) 装进 bundle（**留着旧文件做回退**），并同步两处契约：
+    # 4) 替换 bundle 里的随包快照，并同步两处契约：
     #    · `Sources/Auralis/Premium/Helpers/BundledConfigurationPolicy.swift`
-    #      —— 加一个 `spotify91XXResourceName` + 版本门槛（9.1.88 就是这么加的）；
+    #      —— `resourceName` 指向的文件名；
     #    · `Tests/ResolveConfigurationSnapshot/test.py`
     #      —— 加一条 `inspect(...)`，填**新文件的 sha256 与 assignment 条数**（CI 会核对）。
     copy new.bnk "layout\Library\Application Support\Auralis.bundle\resolveconfiguration_9_1_88.bnk"
