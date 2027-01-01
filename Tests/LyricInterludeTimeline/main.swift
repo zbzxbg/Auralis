@@ -308,6 +308,8 @@ let authoredWithBackground = [
             text: "(ha-ha)",
             syllables: [],
             translation: nil,
+            romanization: nil,
+            romanizationSyllables: [],
             position: .afterPrimary
         )
     ),
@@ -380,6 +382,8 @@ let withBackground = LyricLine(
             LyricSyllable(text: "ha)", startTime: 14, endTime: 16.2),
         ],
         translation: nil,
+        romanization: nil,
+        romanizationSyllables: [],
         position: .afterPrimary
     )
 )
