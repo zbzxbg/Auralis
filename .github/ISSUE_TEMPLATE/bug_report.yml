@@ -26,8 +26,8 @@ body:
     id: spotify-version
     attributes:
       label: Spotify version
-      description: Found in Spotify > Settings > About, e.g. 9.1.74
-      placeholder: e.g. 9.1.74
+      description: Found in Spotify > Settings > About, e.g. 9.2.10
+      placeholder: e.g. 9.2.10
     validations:
       required: true
 

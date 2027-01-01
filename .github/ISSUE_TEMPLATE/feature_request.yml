@@ -17,8 +17,9 @@ body:
 
         If you need downloads or lossless audio, look at [EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) or [Taurus](https://github.com/samj-exe/taurus).
 
+        Feature requests are welcome and free to submit — you don't need to pay. They will be added at the project's discretion. If you'd like to implement something yourself, pull requests are welcome.
+
         Also not accepted:
-        - **Free feature requests in general.** Auralis is maintained by volunteers. If you need something, feel free to implement it yourself and submit a pull request — or open an issue to discuss paid opportunities.
         - "Make it work on Android / Windows / etc." — iOS/iPadOS only by design.
 
   - type: checkboxes
@@ -27,7 +28,7 @@ body:
       label: Pre-submit checks
       options:
         - label: My request is NOT one of the server-sided features listed above
-        - label: I understand free feature requests are not guaranteed and that PRs are welcome
+        - label: I understand feature requests are free to submit, will be added at the project's discretion, and that PRs are welcome
         - label: I have checked that a similar request doesn't already exist (open or closed)
     validations:
       required: true
