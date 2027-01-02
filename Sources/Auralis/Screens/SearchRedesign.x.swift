@@ -97,10 +97,10 @@ private final class AuralisSearchCardDecoration {
     var hiddenLayers: [(layer: CALayer, wasHidden: Bool)] = []
     let boxRadius: CGFloat
     let boxMasks: Bool
-    let boxCurve: CACornerCurve
+    let boxCurve: CALayerCornerCurve
     let contentRadius: CGFloat
     let contentMasks: Bool
-    let contentCurve: CACornerCurve
+    let contentCurve: CALayerCornerCurve
 
     init(box: UIView, content: UIView) {
         self.content = content
@@ -268,12 +268,13 @@ class AuralisSearchCategoryCardHook: ClassHook<UIView> {
             return
         }
         let scale = AuralisSearchConstants.cardPressScale
+        let box = target
         UIView.animate(
             withDuration: highlighted ? 0.14 : 0.24,
             delay: 0,
             options: [.beginFromCurrentState, .allowUserInteraction, .allowAnimatedContent]
         ) {
-            target.transform = highlighted
+            box.transform = highlighted
                 ? CGAffineTransform(scaleX: scale, y: scale)
                 : .identity
         }
@@ -436,7 +437,7 @@ private enum AuralisSearchSectionLayout {
         let wanted = gap > 0.5
             ? CGAffineTransform(translationX: 0, y: -gap)
             : CGAffineTransform.identity
-        if !CGAffineTransformEqualToTransform(cell.transform, wanted) {
+        if cell.transform != wanted {
             cell.transform = wanted
         }
         if gap > 0.5 {
@@ -575,7 +576,7 @@ private final class AuralisSearchResultWashView: UIView {
         fade.fromValue = old
         fade.toValue = colors
         fade.duration = AMMotion.crossfade
-        fade.timingFunction = CAMediaTimingFunction(name: .easeInOut)
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         gradient.add(fade, forKey: "auralis.search.wash.colours")
     }
 }
