@@ -1250,7 +1250,7 @@ struct AppleMusicLyricsPage: View {
         }
         .animation(
             Self.lineChangeAnimation,
-            value: refinedStage ? focusDistance : (isFocused ? 0 : 1)
+            value: focusDistance
         )
         // 放在链条**最外层**：这样它同时盖住
         // ① 行内文字的对齐（`SynchronizedLyricText` 内部的 `.frame(alignment:)`

@@ -159,6 +159,38 @@ let untouched = LyricLineBreakFitting.verifiedBreaks(
 )
 require(untouched.isEmpty, "nothing to repair")
 
+// MARK: - 6b. reflow keeps a single CJK glyph from dangling on the last line
+
+print("6b. reflow avoids a one-character CJK orphan")
+let orphanLine = "あいうえお"
+let orphanCharacters = Array(orphanLine)
+let orphanBreaks = LyricLineBreakFitting.reflowBreaks(
+    text: orphanLine,
+    count: orphanCharacters.count,
+    layoutWidth: 80,
+    measure: makeMeasure(orphanCharacters)
+)
+let orphanSegments = LyricLineBreakFitting.segments(count: orphanCharacters.count, breaks: orphanBreaks)
+require(orphanSegments.count == 2, "the five glyphs still wrap onto two lines")
+require(orphanSegments.last?.count == 2, "the last line carries two glyphs instead of one")
+requireClose(
+    widestSegment(orphanBreaks, orphanCharacters, 80),
+    0,
+    "the rebalanced CJK lines still fit the layout width"
+)
+let latinOrphan = "abcde"
+let latinOrphanCharacters = Array(latinOrphan)
+let latinOrphanBreaks = LyricLineBreakFitting.reflowBreaks(
+    text: latinOrphan,
+    count: latinOrphanCharacters.count,
+    layoutWidth: 40,
+    measure: makeMeasure(latinOrphanCharacters)
+)
+require(
+    LyricLineBreakFitting.segments(count: latinOrphanCharacters.count, breaks: latinOrphanBreaks).last?.count == 1,
+    "Latin words are not pulled across a break just to avoid an orphan"
+)
+
 // MARK: - 7. 退化输入不崩
 
 print("7. degenerate inputs")

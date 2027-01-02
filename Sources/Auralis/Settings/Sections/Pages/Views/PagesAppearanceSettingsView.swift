@@ -281,7 +281,7 @@ struct PagesAppearanceSettingsView: View {
                     "home_editorial".localized,
                     isOn: settingsShadowBinding($shadow.homeEditorial) { value in
                         UserDefaults.homeEditorial = value
-                        if !value { HomeEditorial.teardown() }
+                        if !value { onMainThreadSync { HomeEditorial.teardown() } }
                     }
                 )
 

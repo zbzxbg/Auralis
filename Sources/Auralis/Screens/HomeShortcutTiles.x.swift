@@ -332,7 +332,7 @@ enum HomeTileTint {
             let width = AMGlassDepthTokens.rimWidth
             if abs(surface.layer.borderWidth - width) > 0.01 { surface.layer.borderWidth = width }
             let border = UIColor.white.withAlphaComponent(AMHomeEditorial.tileRimAlpha).cgColor
-            if surface.layer.borderColor != border { surface.layer.borderColor = border }
+            surface.layer.borderColor = border
             let gradient: CAGradientLayer
             if let existing {
                 gradient = existing
