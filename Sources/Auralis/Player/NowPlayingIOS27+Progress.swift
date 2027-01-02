@@ -199,15 +199,17 @@ extension NowPlayingIOS27 {
                 if let font = label.font { progressOriginalFonts[key] = font }
             }
             guard let current = label.font else { continue }
-            let wanted = UIFont.monospacedDigitSystemFont(
-                ofSize: current.pointSize,
-                weight: progressTimeWeight
+            let wanted = AuralisFontCenter.font(
+                size: current.pointSize,
+                weight: progressTimeWeight,
+                monospacedDigits: true
             )
             if progressAppliedFonts[key] != wanted {
                 label.font = wanted
                 progressAppliedFonts[key] = wanted
                 changed = true
             }
+            RollingDigits.note(label)
         }
         progressTimeLabelCount = count
         return (changed, count)
@@ -263,5 +265,6 @@ extension NowPlayingIOS27 {
         progressAppliedFonts.removeAll()
         progressTimeLabelCount = 0
         didLogProgress = false
+        RollingDigits.reset()
     }
 }

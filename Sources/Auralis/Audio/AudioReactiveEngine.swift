@@ -18,9 +18,11 @@ final class AudioReactiveEngine: NSObject {
 
     static let shared = AudioReactiveEngine()
 
-    /// 两颗开关的并集：都关着时，`AudioFeatures` 与 ticker 全停（hook 仍在，但没人读）。
+    /// 封面律动、音乐触感或流体背景任一需要时运行；都不需要时整条链路停下。
     static var isWanted: Bool {
-        UserDefaults.coverPulseEnabled || UserDefaults.musicHapticsEnabled
+        UserDefaults.coverPulseEnabled
+            || UserDefaults.musicHapticsEnabled
+            || FluidAmbientRuntime.isAudioWanted
     }
 
     /// 律动幅度：跟着低频包络走的缩放上限（`1 + amplitude * envelope`）。
@@ -66,6 +68,7 @@ final class AudioReactiveEngine: NSObject {
         } else {
             AudioFeatures.setActive(false)
             stop()
+            FluidAmbientRuntime.noteAudio(low: 0, high: 0)
         }
     }
 
@@ -199,6 +202,10 @@ final class AudioReactiveEngine: NSObject {
         let decay = exp(-delta / Self.releaseSeconds)
         envelope = level > envelope ? level : envelope * decay
         if envelope < Self.envelopeFloor { envelope = 0 }
+        FluidAmbientRuntime.noteAudio(
+            low: Float(envelope),
+            high: fresh ? snapshot.high : 0
+        )
 
         if UserDefaults.coverPulseEnabled {
             pulseRunning = true

@@ -486,7 +486,7 @@ extension NowPlayingIOS27 {
     private static func updateRepeatGlyph(_ button: UIView) -> Bool {
         let active = repeatIsActive(button)
         guard let glyph = repeatGlyph else { return false }
-        let wanted = active ? repeatActiveTint : repeatIdleTint
+        let wanted = active ? RuntimeAccent.activeTint : repeatIdleTint
         var changed = false
         if glyph.tintColor != wanted {
             glyph.tintColor = wanted

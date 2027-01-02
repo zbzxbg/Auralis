@@ -147,8 +147,10 @@ enum HomeHeaderAppearance {
             title.text = text
             title.accessibilityLabel = text
         }
-        let font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(
-            for: UIFont.systemFont(ofSize: HomeHeaderMetrics.titleSize, weight: .bold)
+        let font = AuralisFontCenter.scaledFont(
+            size: HomeHeaderMetrics.titleSize,
+            weight: .bold,
+            textStyle: .largeTitle
         )
         if title.font != font { title.font = font }
 
@@ -352,6 +354,7 @@ class HomeHeaderAppearanceHook: ClassHook<UIViewController> {
         onMainThreadSync {
             guard let view = controller.viewIfLoaded else { return }
             HomeHeaderAppearance.apply(to: view)
+            HomeEditorial.apply(to: view)
         }
     }
 }

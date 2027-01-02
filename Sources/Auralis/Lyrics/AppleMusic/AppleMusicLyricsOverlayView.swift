@@ -117,11 +117,15 @@ struct AppleMusicLyricsOverlayView: View {
     /// 读的是静态 getter（不是从外面推入的属性）：`update` 在布局参数没变时会提前 return，
     /// 不重建 rootView —— 推入的值会一直停在旧值，按"改完设置回来看还是老样子"。
     private var pageTypography: LyricsTypographyScale {
+        let lift = UserDefaults.lyricsStageRefinement
         if showsProviderFooter {
-            return .fullscreen.applyingUserScale(
+            let scaled = LyricsTypographyScale.fullscreen.applyingUserScale(
                 text: NgzhwmSettingsViewModel.lyricsTextScale,
                 spacing: NgzhwmSettingsViewModel.lyricsLineSpacingScale
             )
+            return lift
+                ? scaled.scaled(primaryBy: AMLyricsStage.typeLift, supplementalBy: AMLyricsStage.supplementalLift)
+                : scaled
         }
         if showsPreviewHeader {
             return .preview
@@ -129,10 +133,13 @@ struct AppleMusicLyricsOverlayView: View {
         // 播放器这一档：竖屏是 `.player`；横屏两栏的右栏一律换 `.landscape`
         // （右栏更宽 ⇒ 字号可以再大一档；更矮 ⇒ 块距收紧，见那个常量的说明）。
         let base: LyricsTypographyScale = lyricsUsesLandscapeDensity ? .landscape : .player
-        return base.applyingUserScale(
+        let scaled = base.applyingUserScale(
             text: NgzhwmSettingsViewModel.lyricsTextScale,
             spacing: NgzhwmSettingsViewModel.lyricsLineSpacingScale
         )
+        return lift
+            ? scaled.scaled(primaryBy: AMLyricsStage.typeLift, supplementalBy: AMLyricsStage.supplementalLift)
+            : scaled
     }
 
     /// **译文要不要画** —— 尊重"歌词页面"里的那套选择。

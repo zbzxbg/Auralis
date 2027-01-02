@@ -328,6 +328,8 @@ extension NowPlayingIOS27 {
         let remaining = natives.max { $0.convert($0.bounds, to: page).minX < $1.convert($1.bounds, to: page).minX }
         labels.left.text = elapsed?.text ?? ""
         labels.right.text = remaining?.text ?? elapsed?.text ?? ""
+        RollingDigits.note(labels.left)
+        RollingDigits.note(labels.right)
 
         let width = max(40, layout.column.width / 2)
         let top = progress.convert(progress.bounds, to: page).maxY + 2

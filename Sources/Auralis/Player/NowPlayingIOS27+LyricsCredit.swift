@@ -50,6 +50,15 @@ final class NowPlayingIOS27LyricsCreditView: UIView {
     }
 
     func update(title: String, subtitle: String) {
+        titleLabel.font = AuralisFontCenter.font(size: 13, weight: .semibold)
+        subtitleLabel.font = AuralisFontCenter.font(size: 11, weight: .regular)
+        if UserDefaults.lyricsStageRefinement {
+            titleLabel.textColor = UIColor.white.withAlphaComponent(0.50)
+            subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.32)
+        } else {
+            titleLabel.textColor = UIColor.white.withAlphaComponent(0.90)
+            subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.62)
+        }
         if renderedTitle != title {
             renderedTitle = title
             titleLabel.text = title

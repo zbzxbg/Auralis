@@ -86,6 +86,7 @@ enum HomeTileTint {
         let surface = surfaceIn(tile)
         if surface.superview !== tile { return }
         if surface.frame != tile.bounds { surface.frame = tile.bounds }
+        styleSurface(surface)
 
         // ② 图还没到：等它到了再补（`startWatchdog` 会自己复查）。
         guard let image = cover.image else {
@@ -301,7 +302,7 @@ enum HomeTileTint {
         surface.isUserInteractionEnabled = false
         surface.accessibilityElementsHidden = true
         surface.backgroundColor = base
-        surface.layer.cornerRadius = 8
+        surface.layer.cornerRadius = AMHomeEditorial.tileCornerRadius
         surface.layer.cornerCurve = .continuous
         surface.layer.masksToBounds = true
         if let fill = tile.subviews.first(where: { $0.frame == tile.bounds }) {
@@ -311,6 +312,50 @@ enum HomeTileTint {
         }
         objc_setAssociatedObject(tile, &surfaceKey, surface, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return surface
+    }
+
+    // MARK: - 玻璃胶囊表面
+
+    private static let glassLayerName = "auralis-home-tile-glass"
+
+    /// 首页重设计层的快捷卡片：大圆角、柔亮上缘、向下沉的黑玻璃。
+    /// 只改我们自己插的那一层，不碰 Spotify 的填充、封面与标题；关掉开关会精确还原成 8pt 圆角。
+    private static func styleSurface(_ surface: UIView) {
+        let refined = UserDefaults.homeEditorial || UserDefaults.chromeRefinement
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let existing = surface.layer.sublayers?.first { $0.name == glassLayerName } as? CAGradientLayer
+        if refined {
+            let radius = AMHomeEditorial.tileCornerRadius
+            if abs(surface.layer.cornerRadius - radius) > 0.1 { surface.layer.cornerRadius = radius }
+            let width = AMGlassDepthTokens.rimWidth
+            if abs(surface.layer.borderWidth - width) > 0.01 { surface.layer.borderWidth = width }
+            let border = UIColor.white.withAlphaComponent(AMHomeEditorial.tileRimAlpha).cgColor
+            if surface.layer.borderColor != border { surface.layer.borderColor = border }
+            let gradient: CAGradientLayer
+            if let existing {
+                gradient = existing
+            } else {
+                let fresh = CAGradientLayer()
+                fresh.name = glassLayerName
+                fresh.startPoint = CGPoint(x: 0.5, y: 0)
+                fresh.endPoint = CGPoint(x: 0.5, y: 1)
+                fresh.colors = [
+                    UIColor.white.withAlphaComponent(0.17).cgColor,
+                    UIColor.white.withAlphaComponent(0.035).cgColor,
+                    UIColor.black.withAlphaComponent(0.16).cgColor,
+                ]
+                fresh.locations = [NSNumber(value: 0.0), NSNumber(value: 0.46), NSNumber(value: 1.0)]
+                surface.layer.insertSublayer(fresh, at: 0)
+                gradient = fresh
+            }
+            if gradient.frame != surface.bounds { gradient.frame = surface.bounds }
+        } else {
+            if abs(surface.layer.cornerRadius - 8) > 0.1 { surface.layer.cornerRadius = 8 }
+            if surface.layer.borderWidth != 0 { surface.layer.borderWidth = 0 }
+            existing?.removeFromSuperlayer()
+        }
     }
 
     // MARK: - 取色（pw 的 `SGRPalette`：主色 → 压亮度 → 混进暗面）

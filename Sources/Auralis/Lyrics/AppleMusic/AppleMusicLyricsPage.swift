@@ -934,7 +934,11 @@ struct AppleMusicLyricsPage: View {
 
         return Text("word_by_word_lyrics_provider".localizeWithFormat(displayedProviderCredit))
             .font(.system(size: 13))
-            .foregroundStyle(primaryColor.opacity(0.35))
+            .foregroundStyle(
+                primaryColor.opacity(
+                    UserDefaults.lyricsStageRefinement ? AMLyricsStage.creditOpacity : 0.35
+                )
+            )
             .frame(maxWidth: .infinity, alignment: .leading)
             // 钉在控件栏正上方，与控件之间留一条窄缝即可 —— 24pt 是它还挂在列表末尾时的
             // 段间距，挪到这里会把它推到歌词里。
@@ -1081,6 +1085,39 @@ struct AppleMusicLyricsPage: View {
         // 对唱时另一位歌手永远就在这两句里：把那一句糊掉，等于看不到对方唱到哪、
         // 下一句是谁接；更远的行继续模糊，焦点感还在。
         let isAdjacentToFocus = (focusDistance ?? Int.max) <= 1
+        let stageDistance = focusDistance ?? Int.max
+        let refinedStage = UserDefaults.lyricsStageRefinement && !isStatic
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let refinedScale: CGFloat
+        if isFocused {
+            refinedScale = reduceMotion ? 1 : AMLyricsStage.focusScale
+        } else if stageDistance <= 1 {
+            refinedScale = reduceMotion ? 1 : AMLyricsStage.secondScale
+        } else if stageDistance == 2 {
+            refinedScale = reduceMotion ? 1 : 0.968
+        } else {
+            refinedScale = reduceMotion ? 1 : AMLyricsStage.farScale
+        }
+        let refinedOpacity: Double
+        if isFocused {
+            refinedOpacity = AMLyricsStage.focusOpacity
+        } else if stageDistance <= 1 {
+            refinedOpacity = AMLyricsStage.nearOpacity
+        } else if stageDistance == 2 {
+            refinedOpacity = AMLyricsStage.farOpacity
+        } else {
+            refinedOpacity = AMLyricsStage.deepestOpacity
+        }
+        let refinedBlur: CGFloat
+        if isFocused {
+            refinedBlur = 0
+        } else if stageDistance <= 1 {
+            refinedBlur = CGFloat(AMLyricsStage.nearBlur)
+        } else if stageDistance == 2 {
+            refinedBlur = CGFloat(AMLyricsStage.farBlur)
+        } else {
+            refinedBlur = CGFloat(AMLyricsStage.deepestBlur)
+        }
         // 静态档：每一行都按"焦点行"画（满亮度、不模糊、不缩放），只是没有焦点这一说。
         let focusStrength = isStatic ? 1 : focusStrength(
             isFocused: isFocused,
@@ -1167,22 +1204,28 @@ struct AppleMusicLyricsPage: View {
         // 缩放锚点跟**这一行贴的那一边**走：对唱翻转的行从右边长出来，
         // 否则焦点行会朝反方向长、看起来像被拽回中间。
         .scaleEffect(
-            CGFloat(
-                Self.profile.deselectedScale
-                    + (1 - Self.profile.deselectedScale) * focusStrength
-            ),
+            refinedStage
+                ? refinedScale
+                : CGFloat(
+                    Self.profile.deselectedScale
+                        + (1 - Self.profile.deselectedScale) * focusStrength
+                ),
             anchor: isFlipped ? .trailing : .leading
         )
         .opacity(
-            Self.profile.deselectedTextOpacity
-                + (Self.profile.selectedTextOpacity
-                    - Self.profile.deselectedTextOpacity) * focusStrength
+            refinedStage
+                ? refinedOpacity
+                : Self.profile.deselectedTextOpacity
+                    + (Self.profile.selectedTextOpacity
+                        - Self.profile.deselectedTextOpacity) * focusStrength
         )
         .blur(
-            radius: blurRadius(
-                focusStrength: focusStrength,
-                isAdjacentToFocus: isAdjacentToFocus
-            )
+            radius: refinedStage
+                ? refinedBlur
+                : blurRadius(
+                    focusStrength: focusStrength,
+                    isAdjacentToFocus: isAdjacentToFocus
+                )
         )
         // 这一行有释义时画一条细线（艺人本人/认可的更亮）；长按打开释义。
         // 不另加可点控件：点这一行本来要跳转，多一颗小按钮会和它抢手势。
@@ -1207,7 +1250,7 @@ struct AppleMusicLyricsPage: View {
         }
         .animation(
             Self.lineChangeAnimation,
-            value: isFocused
+            value: refinedStage ? focusDistance : (isFocused ? 0 : 1)
         )
         // 放在链条**最外层**：这样它同时盖住
         // ① 行内文字的对齐（`SynchronizedLyricText` 内部的 `.frame(alignment:)`

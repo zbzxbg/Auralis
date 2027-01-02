@@ -31,6 +31,8 @@ struct PagesAppearanceSettingsView: View {
         var libraryLargeTitle = UserDefaults.libraryLargeTitle
         var homeLargeTitle = UserDefaults.homeLargeTitle
         var homeTileTint = UserDefaults.homeTileTint
+        var homeEditorial = UserDefaults.homeEditorial
+        var animatedCoversWide = UserDefaults.animatedCoversWide
         var playlistSingleCover = UserDefaults.playlistSingleCover
         var entityPageDissolve = UserDefaults.entityPageDissolve
         var entityPageAMHeader = UserDefaults.entityPageAMHeader
@@ -271,6 +273,27 @@ struct PagesAppearanceSettingsView: View {
                 }
             }
 
+            Section(
+                header: Text("home_editorial_section".localized),
+                footer: Text("home_editorial_description".localized)
+            ) {
+                Toggle(
+                    "home_editorial".localized,
+                    isOn: settingsShadowBinding($shadow.homeEditorial) { value in
+                        UserDefaults.homeEditorial = value
+                        if !value { HomeEditorial.teardown() }
+                    }
+                )
+
+                Toggle(
+                    "animated_covers_wide".localized,
+                    isOn: settingsShadowBinding($shadow.animatedCoversWide) { value in
+                        UserDefaults.animatedCoversWide = value
+                        MiniBarGlassPlate.reconcileNow()
+                    }
+                )
+            }
+
             // 「立即重启」：只在**当前值 ≠ 启动快照**时出现 —— 也就是"启动时是关的、现在打开了"
             // 那一种（见上面的说明）。默认开的人永远不会看到这一行。
             RestartSection(visible: UserDefaults.homeTileTint != HomeTileTint.launchEnabled)
@@ -304,6 +327,8 @@ struct PagesAppearanceSettingsView: View {
         "libraryLargeTitle",
         "homeLargeTitle",
         "homeTileTint",
+        "homeEditorial",
+        "animatedCoversWide",
         "playlistSingleCover",
         "entityPageDissolve",
         "entityPageAMHeader",

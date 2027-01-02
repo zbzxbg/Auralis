@@ -77,6 +77,22 @@ enum LyricLineBreakFitting {
             result.insert(cut)
             lineStart = cut
         }
+        // Keep a one-character CJK tail from dangling on its own line. Pulling the
+        // previous character down makes the final two glyphs a deliberate pair; Latin
+        // words are never split here.
+        let cuts = ([0] + result.sorted() + [count])
+        if cuts.count >= 3 {
+            let lastBreak = cuts[cuts.count - 2]
+            let previousBreak = cuts[cuts.count - 3]
+            if count - lastBreak == 1,
+               lastBreak - previousBreak >= 3,
+               lastBreak - 1 > previousBreak,
+               characters[lastBreak - 1].isCJKorKana,
+               measure((lastBreak - 1)..<count) <= layoutWidth {
+                result.remove(lastBreak)
+                result.insert(lastBreak - 1)
+            }
+        }
         return result
     }
 
@@ -154,5 +170,19 @@ enum LyricLineBreakFitting {
             cursor = split
         }
         return splits
+    }
+}
+
+private extension Character {
+    /// True for scripts where a line may wrap at any glyph; used only for orphan control.
+    var isCJKorKana: Bool {
+        guard let scalar = unicodeScalars.first else { return false }
+        switch scalar.value {
+        case 0x3040...0x30FF, 0x31F0...0x31FF, 0x3400...0x4DBF,
+             0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF:
+            return true
+        default:
+            return false
+        }
     }
 }

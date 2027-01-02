@@ -20,10 +20,27 @@ struct AuralisLyricsAppearanceSettingsView: View {
     @StateObject var viewModel = AuralisLyricsSettingsViewModel()
 
     @State private var lyricsColors = UserDefaults.lyricsColors
+    @State private var stageRefinement = UserDefaults.lyricsStageRefinement
 
     var body: some View {
         List {
             lyricsLookSection()
+
+            Section(
+                header: Text("lyrics_stage_section".localized),
+                footer: Text("lyrics_stage_description".localized)
+            ) {
+                Toggle(
+                    "lyrics_stage_refinement".localized,
+                    isOn: Binding(
+                        get: { stageRefinement },
+                        set: { value in
+                            stageRefinement = value
+                            UserDefaults.lyricsStageRefinement = value
+                        }
+                    )
+                )
+            }
 
             lyricsTypographySection()
 

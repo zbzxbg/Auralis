@@ -1,6 +1,190 @@
 import Foundation
 import UIKit
 
+/// A dark, blurred legibility bed that sits behind a translucent glass control.
+///
+/// It is deliberately separate from the glass itself: the system material still supplies
+/// the refraction, while this view stops bright content underneath from bleeding through
+/// the labels. The top-to-bottom rim gradient makes the edge catch light like the rest of
+/// the redesign instead of looking like a flat white stroke.
+final class GlassBackdropView: UIView {
+
+    private let blurView = UIVisualEffectView(effect: nil)
+    private let tintLayer = CAGradientLayer()
+    private let rimLayer = CAGradientLayer()
+    private let rimMask = CAShapeLayer()
+
+    var depth: GlassDepth = .current {
+        didSet { applyDepth() }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        layer.cornerCurve = .continuous
+        backgroundColor = UIColor.black.withAlphaComponent(0.35)
+
+        blurView.isUserInteractionEnabled = false
+        addSubview(blurView)
+
+        tintLayer.colors = [
+            UIColor.black.withAlphaComponent(0.24).cgColor,
+            UIColor.black.withAlphaComponent(0.46).cgColor,
+        ]
+        tintLayer.locations = [NSNumber(value: 0.0), NSNumber(value: 1.0)]
+        layer.addSublayer(tintLayer)
+
+        rimLayer.colors = [
+            UIColor.white.withAlphaComponent(AMGlassDepthTokens.rimTopAlpha).cgColor,
+            UIColor.white.withAlphaComponent(AMGlassDepthTokens.rimBottomAlpha).cgColor,
+        ]
+        rimLayer.locations = [NSNumber(value: 0.0), NSNumber(value: 1.0)]
+        rimLayer.startPoint = CGPoint(x: 0.5, y: 0)
+        rimLayer.endPoint = CGPoint(x: 0.5, y: 1)
+        rimMask.fillColor = UIColor.clear.cgColor
+        rimMask.strokeColor = UIColor.black.cgColor
+        rimMask.lineWidth = AMGlassDepthTokens.rimWidth * 2
+        rimLayer.mask = rimMask
+        layer.addSublayer(rimLayer)
+
+        applyDepth()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func applyDepth() {
+        if UIAccessibility.isReduceTransparencyEnabled {
+            blurView.isHidden = true
+            backgroundColor = UIColor(red: 0.055, green: 0.055, blue: 0.065, alpha: 1)
+            tintLayer.isHidden = true
+        } else {
+            blurView.isHidden = false
+            tintLayer.isHidden = false
+            let style: UIBlurEffect.Style = depth == .deep ? .systemChromeMaterialDark : .systemUltraThinMaterialDark
+            let wanted = UIBlurEffect(style: style)
+            blurView.effect = wanted
+            backgroundColor = UIColor.black.withAlphaComponent(depth.backingAlpha * 0.55)
+            tintLayer.colors = [
+                UIColor.black.withAlphaComponent(depth.backingAlpha * 0.40).cgColor,
+                UIColor.black.withAlphaComponent(depth.backingAlpha * 0.82).cgColor,
+            ]
+        }
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        blurView.frame = bounds
+        tintLayer.frame = bounds
+        rimLayer.frame = bounds
+        let corner = layer.cornerRadius > 0 ? layer.cornerRadius : bounds.height / 2
+        layer.cornerRadius = corner
+        let inset = AMGlassDepthTokens.rimWidth / 2
+        let rect = bounds.insetBy(dx: inset, dy: inset)
+        rimMask.frame = bounds
+        rimMask.path = UIBezierPath(roundedRect: rect, cornerRadius: max(0, corner - inset)).cgPath
+        CATransaction.commit()
+    }
+}
+
+/// The actual plate returned by `GlassCapsule.makeGlassView`.
+final class AuralisGlassView: UIVisualEffectView {
+
+    private let tintBacking = UIView()
+    private let rimLayer = CAGradientLayer()
+    private let rimMask = CAShapeLayer()
+
+    init(depth: GlassDepth?, refined: Bool) {
+        super.init(effect: nil)
+        isUserInteractionEnabled = true
+        clipsToBounds = true
+        layer.cornerCurve = .continuous
+
+        tintBacking.isUserInteractionEnabled = false
+        tintBacking.backgroundColor = .clear
+        contentView.addSubview(tintBacking)
+        rimLayer.mask = rimMask
+        layer.addSublayer(rimLayer)
+        if refined, depth != nil {
+            applyRefinedStyle()
+        } else {
+            tintBacking.isHidden = true
+            rimLayer.isHidden = true
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    /// Re-reads the live preferences. Called on every mini-bar layout pass, so a depth
+    /// change in Settings takes effect the next time the bar is laid out.
+    func applyRefinedStyle() {
+        guard UserDefaults.chromeRefinement else {
+            tintBacking.isHidden = true
+            rimLayer.isHidden = true
+            if NSClassFromString("UIGlassEffect") == nil {
+                effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+            }
+            layer.borderWidth = AMGlass.edgeWidth
+            layer.borderColor = UIColor.white.withAlphaComponent(AMGlass.edgeAlpha).cgColor
+            return
+        }
+        let depth = GlassDepth.current
+        if NSClassFromString("UIGlassEffect") == nil {
+            let style: UIBlurEffect.Style = depth == .deep ? .systemChromeMaterialDark : .systemUltraThinMaterialDark
+            effect = UIBlurEffect(style: style)
+        }
+        let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
+        tintBacking.isHidden = reduceTransparency
+        tintBacking.backgroundColor = UIColor.black.withAlphaComponent(reduceTransparency ? 0 : depth.backingAlpha)
+        rimLayer.isHidden = false
+        layer.borderWidth = 0
+        layer.borderColor = UIColor.clear.cgColor
+        rimLayer.colors = [
+            UIColor.white.withAlphaComponent(AMGlassDepthTokens.rimTopAlpha).cgColor,
+            UIColor.white.withAlphaComponent(AMGlassDepthTokens.rimBottomAlpha * 0.75).cgColor,
+            UIColor.white.withAlphaComponent(AMGlassDepthTokens.rimBottomAlpha).cgColor,
+        ]
+        rimLayer.locations = [NSNumber(value: 0.0), NSNumber(value: 0.46), NSNumber(value: 1.0)]
+        rimLayer.startPoint = CGPoint(x: 0.5, y: 0)
+        rimLayer.endPoint = CGPoint(x: 0.5, y: 1)
+        rimLayer.frame = bounds
+        rimMask.fillColor = UIColor.clear.cgColor
+        rimMask.strokeColor = UIColor.black.cgColor
+        rimMask.lineWidth = AMGlassDepthTokens.rimWidth
+        rimMask.frame = bounds
+        let corner = layer.cornerRadius > 0 ? layer.cornerRadius : bounds.height / 2
+        let inset = AMGlassDepthTokens.rimWidth / 2
+        rimMask.path = UIBezierPath(
+            roundedRect: bounds.insetBy(dx: inset, dy: inset),
+            cornerRadius: max(0, corner - inset)
+        ).cgPath
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        tintBacking.frame = bounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rimLayer.frame = bounds
+        let corner = layer.cornerRadius > 0 ? layer.cornerRadius : bounds.height / 2
+        let inset = AMGlassDepthTokens.rimWidth / 2
+        rimMask.frame = bounds
+        rimMask.path = UIBezierPath(
+            roundedRect: bounds.insetBy(dx: inset, dy: inset),
+            cornerRadius: max(0, corner - inset)
+        ).cgPath
+        CATransaction.commit()
+    }
+}
+
 /// 底部那两条玻璃胶囊的**公共尺寸与做法**（标签栏 / 迷你播放条共用）。
 ///
 /// 为什么单开一个文件：要求「迷你播放条也做成液态玻璃，高度、宽度
@@ -41,7 +225,9 @@ enum GlassCapsule {
     static func makeGlassView(
         wantsInteractive: Bool
     ) -> (view: UIVisualEffectView, isInteractive: Bool) {
-        let view = UIVisualEffectView(effect: nil)
+        let refined = UserDefaults.chromeRefinement
+        let depth: GlassDepth? = refined ? GlassDepth.current : nil
+        let view = AuralisGlassView(depth: depth, refined: refined)
         var isInteractive = false
 
         if let glassType = NSClassFromString("UIGlassEffect") as? UIVisualEffect.Type {
@@ -55,11 +241,18 @@ enum GlassCapsule {
             }
             view.effect = effect
         } else {
-            view.effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+            if refined {
+                let style: UIBlurEffect.Style = depth == .deep ? .systemChromeMaterialDark : .systemUltraThinMaterialDark
+                view.effect = UIBlurEffect(style: style)
+            } else {
+                view.effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+            }
         }
 
-        view.layer.borderWidth = edgeHighlightWidth
-        view.layer.borderColor = UIColor.white.withAlphaComponent(edgeHighlightAlpha).cgColor
+        if !refined {
+            view.layer.borderWidth = edgeHighlightWidth
+            view.layer.borderColor = UIColor.white.withAlphaComponent(edgeHighlightAlpha).cgColor
+        }
         view.autoresizingMask = []
         view.clipsToBounds = true
         view.layer.cornerCurve = .continuous

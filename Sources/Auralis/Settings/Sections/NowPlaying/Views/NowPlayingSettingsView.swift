@@ -32,6 +32,8 @@ struct NowPlayingSettingsView: View {
         var style = UserDefaults.nowPlayingStyle
         /// 横屏歌词（只在 AM 布局下显示）。见 `NowPlayingLandscape`。
         var landscapeLyrics = UserDefaults.nowPlayingLandscapeLyrics
+        var ambientBackgroundMode = AmbientBackgroundMode.current
+        var rollingDigits = UserDefaults.rollingDigits
         // ── 清爽：不属于总开关，各占一行 ──
         var hideMiniPlayerBar = UserDefaults.hideMiniPlayerBar
         /// 从「首页与音乐库」搬来（传输条上那两颗按钮，见 declutter 那一节）。
@@ -84,6 +86,34 @@ struct NowPlayingSettingsView: View {
                 // （下拉关闭是经过列表那一层接管的，那个属性是链条的一环）。
                 // 列表拖拽时剩下的那点橡皮筋是"一屏"**无法消除**的残留 ——
                 // 要碰它就得先有办法自己接管关闭手势。理由写在 `NowPlayingOneScreen` 文件头。
+            }
+
+            if shadow.style == .appleMusic {
+                Section(
+                    header: Text("player_refinement_section".localized),
+                    footer: Text("ambient_background_description".localized)
+                ) {
+                    Picker(
+                        selection: settingsShadowBinding($shadow.ambientBackgroundMode) { value in
+                            UserDefaults.ambientBackgroundMode = value.rawValue
+                            NowPlayingIOS27.reapply()
+                        }
+                    ) {
+                        ForEach(AmbientBackgroundMode.allCases, id: \.self) { mode in
+                            Text(mode.titleKey.localized).tag(mode)
+                        }
+                    } label: {
+                        Text("ambient_background".localized)
+                    }
+
+                    Toggle(
+                        "rolling_digits".localized,
+                        isOn: settingsShadowBinding($shadow.rollingDigits) { value in
+                            UserDefaults.rollingDigits = value
+                            if !value { RollingDigits.reset() }
+                        }
+                    )
+                }
             }
 
             // 横屏歌词 —— 只在 AM 布局下有意义：那一版是我们自己排的（`NowPlayingIOS27`），
@@ -186,6 +216,7 @@ struct NowPlayingSettingsView: View {
                     // 先重同步影子值（否则选择器还显示旧档），再按**重置后**的那两个键落地。
                     shadow = Shadow()
                     applyStyleChange(UserDefaults.nowPlayingStyle)
+                    NowPlayingIOS27.reapply()
                     // 卡片那批：让听歌页那列 cell 重新问一次尺寸（开关值已经删回默认了）。
                     PlayerCardsDeclutter.refresh()
                 }
@@ -298,6 +329,8 @@ struct NowPlayingSettingsView: View {
         // 也是 `DeclutterChrome.reconcileNow`，与上面几颗同一个 afterReset 分支。
         "hideConnectButton",
         "hideAddToButton",
+        "ambientBackgroundMode",
+        "rollingDigits",
     ]
     // 听歌页卡片那批（11 个键）由 `PlayerCard` / `PlayerCardsDeclutter` 自己拥有：
     // 加一张卡片只改那一处，这里跟着走 —— 本页的「重置本页」因此不会漏键。

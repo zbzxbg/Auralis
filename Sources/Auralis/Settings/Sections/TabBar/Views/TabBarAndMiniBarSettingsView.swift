@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 /// 「标签栏与迷你条」——底部标签栏那条玻璃 + 迷你播放条那条玻璃。
@@ -38,6 +39,8 @@ struct TabBarAndMiniBarSettingsView: View {
     // 所以下面配了 `RestartSection`（改完出现「立即重启」）。
     @State private var amoledTheme = UserDefaults.amoledTheme
     @State private var accentRGB = UserDefaults.accentColorRGB
+    @State private var showFontImporter = false
+    @State private var fontImportMessage: String?
 
     private struct Shadow {
         var tabBarHideLabels = UserDefaults.tabBarHideLabels
@@ -46,6 +49,11 @@ struct TabBarAndMiniBarSettingsView: View {
         var tabBarCollapseOnScroll = UserDefaults.tabBarCollapseOnScroll
         var miniBarGlass = UserDefaults.miniBarGlass
         var miniBarRoundArtwork = UserDefaults.miniBarRoundArtwork
+        var chromeRefinement = UserDefaults.chromeRefinement
+        var glassDepth = GlassDepth.current
+        var runtimeAccentMode = RuntimeAccentMode.current
+        var auralisFontChoice = AuralisFontChoice.current
+        var customFontName = UserDefaults.auralisCustomFontName
     }
 
     var body: some View {
@@ -202,6 +210,77 @@ struct TabBarAndMiniBarSettingsView: View {
                 }
             }
 
+            Section(
+                header: Text("refinement_section".localized),
+                footer: Text("refinement_description".localized)
+            ) {
+                Toggle(
+                    "chrome_refinement".localized,
+                    isOn: settingsShadowBinding($shadow.chromeRefinement) { value in
+                        UserDefaults.chromeRefinement = value
+                        refreshRefinement()
+                    }
+                )
+
+                Picker(
+                    "glass_depth".localized,
+                    selection: settingsShadowBinding($shadow.glassDepth) { value in
+                        UserDefaults.glassDepth = value.rawValue
+                        refreshRefinement()
+                    }
+                ) {
+                    ForEach(GlassDepth.allCases, id: \.self) { depth in
+                        Text(depth.titleKey.localized).tag(depth)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Picker(
+                    "runtime_accent_mode".localized,
+                    selection: settingsShadowBinding($shadow.runtimeAccentMode) { value in
+                        UserDefaults.runtimeAccentMode = value.rawValue
+                        refreshRefinement()
+                    }
+                ) {
+                    ForEach(RuntimeAccentMode.allCases, id: \.self) { mode in
+                        Text(mode.titleKey.localized).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Picker(
+                    "auralis_font_choice".localized,
+                    selection: settingsShadowBinding($shadow.auralisFontChoice) { value in
+                        UserDefaults.auralisFontChoice = value.rawValue
+                        NowPlayingIOS27.reapply()
+                    }
+                ) {
+                    ForEach(AuralisFontChoice.allCases, id: \.self) { choice in
+                        Text(choice.titleKey.localized).tag(choice)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                if !shadow.customFontName.isEmpty {
+                    HStack {
+                        Text("auralis_font_current".localized)
+                        Spacer()
+                        Text(verbatim: shadow.customFontName)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Button("auralis_font_import".localized) {
+                    showFontImporter = true
+                }
+                if let fontImportMessage {
+                    Text(fontImportMessage)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            }
+
             // 两颗主题只在启动时读；两条玻璃同理（本会话按启动快照跑）⇒ 值变了就提示重启。
             RestartSection(
                 visible: amoledTheme != Theme.launchAmoled
@@ -220,11 +299,43 @@ struct TabBarAndMiniBarSettingsView: View {
                     TabBarGlassPlate.refreshCreateTabVisibility()
                     MiniBarGlassPlate.reconcileNow()
                     onMainThreadSync { TabBarDockCollapse.settingsDidChange() }
+                    refreshRefinement()
                 }
             )
         }
         .listStyle(InsetGroupedListStyle())
         .onAppear { shadow = Shadow() }
+        .fileImporter(
+            isPresented: $showFontImporter,
+            allowedContentTypes: [.font]
+        ) { result in
+            handleFontImport(result)
+        }
+    }
+
+    private func refreshRefinement() {
+        MiniBarGlassPlate.reconcileNow()
+        onMainThreadSync { TabBarSystemGlass.reapply() }
+        NowPlayingIOS27.reapply()
+    }
+
+    private func handleFontImport(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            do {
+                let name = try AuralisFontCenter.importFont(from: url)
+                UserDefaults.auralisCustomFontName = name
+                UserDefaults.auralisFontChoice = AuralisFontChoice.custom.rawValue
+                shadow.customFontName = name
+                shadow.auralisFontChoice = .custom
+                fontImportMessage = nil
+                NowPlayingIOS27.reapply()
+            } catch {
+                fontImportMessage = "auralis_font_import_invalid".localized
+            }
+        case .failure:
+            fontImportMessage = nil
+        }
     }
 
     /// 本页「重置本页」的作用范围。
@@ -239,5 +350,10 @@ struct TabBarAndMiniBarSettingsView: View {
         "tabBarCollapseOnScroll",
         "miniBarGlass",
         "miniBarRoundArtwork",
+        "chromeRefinement",
+        "glassDepth",
+        "runtimeAccentMode",
+        "auralisFontChoice",
+        "auralisCustomFontName",
     ]
 }

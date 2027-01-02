@@ -26,8 +26,11 @@ enum MiniBarArtwork {
     private static var radiusKey: UInt8 = 0
     private static var clipsKey: UInt8 = 0
     private static var roundedKey: UInt8 = 0
+    private static var liveKey: UInt8 = 0
+    private static let liveLayerName = "auralis-minibar-live-cover"
     /// 改过的那几个视图（weak，视图换掉自动失效）。
     private static let touched = NSHashTable<UIView>.weakObjects()
+    private static let liveTouched = NSHashTable<UIView>.weakObjects()
     private static var didLog = false
     /// "没认出来"只报一次（见 `logMissOnce`）。
     private static var didLogMiss = false
@@ -45,6 +48,7 @@ enum MiniBarArtwork {
             logMissOnce(in: content)
             return
         }
+        applyLiveTreatment(to: artwork)
 
         guard !didLog else { return }
         didLog = true
@@ -69,8 +73,75 @@ enum MiniBarArtwork {
             }
             objc_setAssociatedObject(view, &roundedKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
+        for view in liveTouched.allObjects {
+            removeLiveTreatment(from: view)
+        }
+        liveTouched.removeAllObjects()
         didLog = false
         didLogMiss = false
+    }
+
+    /// A quiet living-cover treatment for the mini player: a slow breathing scale and
+    /// a soft diagonal sheen. It is intentionally lightweight (two Core Animation
+    /// animations, no video decode); Reduce Motion keeps the static cover.
+    private static func applyLiveTreatment(to view: UIView) {
+        guard UserDefaults.animatedCoversWide, !UIAccessibility.isReduceMotionEnabled else {
+            removeLiveTreatment(from: view)
+            return
+        }
+        let radius = view.bounds.width / 2
+        if let sheen = view.layer.sublayers?.first(where: { $0.name == liveLayerName }) as? CAGradientLayer {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            sheen.frame = view.bounds
+            sheen.cornerRadius = radius
+            CATransaction.commit()
+        } else {
+            let sheen = CAGradientLayer()
+            sheen.name = liveLayerName
+            sheen.frame = view.bounds
+            sheen.cornerRadius = radius
+            sheen.startPoint = CGPoint(x: 0, y: 0)
+            sheen.endPoint = CGPoint(x: 1, y: 1)
+            sheen.colors = [
+                UIColor.white.withAlphaComponent(0).cgColor,
+                UIColor.white.withAlphaComponent(0.24).cgColor,
+                UIColor.white.withAlphaComponent(0).cgColor,
+            ]
+            sheen.locations = [NSNumber(value: 0.35), NSNumber(value: 0.5), NSNumber(value: 0.65)]
+            sheen.opacity = 0.72
+            view.layer.addSublayer(sheen)
+        }
+        if objc_getAssociatedObject(view, &liveKey) == nil {
+            objc_setAssociatedObject(view, &liveKey, NSNumber(value: true), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            liveTouched.add(view)
+            let breathe = CABasicAnimation(keyPath: "transform.scale")
+            breathe.fromValue = 1.0
+            breathe.toValue = 1.035
+            breathe.duration = AMRefinedMotion.liveCoverPeriod
+            breathe.autoreverses = true
+            breathe.repeatCount = .infinity
+            breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            view.layer.add(breathe, forKey: "auralis.cover.breathe")
+        }
+        if let sheen = view.layer.sublayers?.first(where: { $0.name == liveLayerName }) as? CAGradientLayer {
+            sheen.removeAnimation(forKey: "auralis.cover.sheen")
+            let sweep = CABasicAnimation(keyPath: "position.x")
+            let w = max(view.bounds.width, 1)
+            sweep.fromValue = w * 1.6
+            sweep.toValue = -w * 0.6
+            sweep.duration = AMRefinedMotion.liveCoverSweep
+            sweep.repeatCount = .infinity
+            sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            sheen.add(sweep, forKey: "auralis.cover.sheen")
+        }
+    }
+
+    private static func removeLiveTreatment(from view: UIView) {
+        view.layer.removeAnimation(forKey: "auralis.cover.breathe")
+        view.layer.sublayers?.filter { $0.name == liveLayerName }.forEach { $0.removeFromSuperlayer() }
+        objc_setAssociatedObject(view, &liveKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        liveTouched.remove(view)
     }
 
     // MARK: - 认那一张图（pw 的判据）

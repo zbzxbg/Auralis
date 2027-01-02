@@ -37,6 +37,7 @@ enum TabBarSystemGlass {
 
     private static var systemBarKey: UInt8 = 0
     private static var hostKey: UInt8 = 0
+    private static var backdropKey: UInt8 = 0
     private static var relayKey: UInt8 = 0
     private static var roomKey: UInt8 = 0
 
@@ -136,6 +137,11 @@ enum TabBarSystemGlass {
 
         // ③ 选中态：气泡跟着 Spotify 走。
         syncSelection(on: systemBar, items: items)
+        // Auralis refinement: the selected tab follows the playing artwork (or the
+        // picked accent when that mode is off), so it no longer competes with a warm
+        // cover in the stock blue. Turning the refinement off restores UIKit's tint.
+        let accentTint: UIColor? = UserDefaults.chromeRefinement ? RuntimeAccent.current : nil
+        if systemBar.tintColor != accentTint { systemBar.tintColor = accentTint }
 
         // 把"点一下"装到 **Spotify 自己那条栏**上（不抢它的触摸，只让气泡立刻对过去）。
         installStockGestures(on: bar)
@@ -413,6 +419,12 @@ enum TabBarSystemGlass {
         // 收不到，所以"点一下立刻对气泡"这只也得装在这里（两只各装一遍，`label` 区分日志）。
         installStockGestures(on: systemBar, label: "our system glass")
 
+        let backdrop = GlassBackdropView(frame: host.bounds)
+        backdrop.layer.cornerRadius = GlassCapsule.cornerRadius
+        backdrop.autoresizingMask = []
+        host.addSubview(backdrop)
+        objc_setAssociatedObject(host, &backdropKey, backdrop, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+
         host.addSubview(systemBar)
         bar.addSubview(host)
         bar.bringSubviewToFront(host)
@@ -660,6 +672,7 @@ enum TabBarSystemGlass {
         let frame = clamped.isNull ? bar.bounds : clamped
         if !host.frame.equalTo(frame) { host.frame = frame }
         if !systemBar.frame.equalTo(host.bounds) { systemBar.frame = host.bounds }
+        updateLegibilityBackdrop(for: systemBar, in: bar, host: host, target: target)
 
         // ⛔ **迷你播放条与标签栏玻璃解绑**：这里**不按"UIKit 真画的那块"刷新**
         // `capsuleWidth` / `capsuleWidthRatio`。那两个量保持**几何算出来的**那一份
@@ -696,6 +709,29 @@ enum TabBarSystemGlass {
             .map { $0.1.convert($0.1.bounds, to: bar) }
             .filter { $0.width > widest * 0.4 && $0.height > 1 }
             .max { $0.width * $0.height < $1.width * $1.height }
+    }
+
+    /// Keeps the dark legibility bed directly behind the system-drawn glass. The bed is
+    /// only as large as the actual platter, so it can never look like a second tab bar.
+    private static func updateLegibilityBackdrop(
+        for systemBar: UITabBar,
+        in bar: UIView,
+        host: UIView,
+        target: CGRect
+    ) {
+        guard let backdrop = objc_getAssociatedObject(host, &backdropKey) as? GlassBackdropView else { return }
+        let refined = UserDefaults.chromeRefinement
+        backdrop.isHidden = !refined
+        guard refined else { return }
+        let depth = GlassDepth.current
+        if backdrop.depth != depth { backdrop.depth = depth }
+        let glass = drawnGlassFrame(in: systemBar, in: bar) ?? target
+        let rect = host.convert(glass, from: bar).intersection(host.bounds)
+        guard !rect.isNull, rect.width > 1, rect.height > 1 else { return }
+        if backdrop.frame != rect { backdrop.frame = rect }
+        let radius = min(rect.height / 2, GlassCapsule.cornerRadius)
+        if abs(backdrop.layer.cornerRadius - radius) > 0.5 { backdrop.layer.cornerRadius = radius }
+        if host.subviews.first !== backdrop { host.sendSubviewToBack(backdrop) }
     }
 
     /// 从 Spotify 那几颗同步 item（**顺序一致**，索引就是选中态与转发的对齐依据）。

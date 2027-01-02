@@ -210,6 +210,7 @@ enum MiniBarGlassPlate {
         if plate.superview !== host || host.subviews.first !== plate {
             host.insertSubview(plate, at: 0)
         }
+        (plate as? AuralisGlassView)?.applyRefinedStyle()
 
         // ② 内容等比缩进胶囊（两条等宽的唯一办法；只动 transform，不动布局）。
         let scale = contentScale(contentWidth: content.bounds.width, capsuleWidth: width)

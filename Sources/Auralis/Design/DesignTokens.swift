@@ -118,3 +118,119 @@ enum AMInk {
     /// 禁用态的不透明度。
     static let disabledAlpha: CGFloat = 0.35
 }
+
+/// 流体环境光的配方。页面上看到的不是一个色块，而是几层低饱和、慢速漂移的封面颜色。
+enum AMFluid {
+
+    /// 三层模糊封面的旋转周期（秒）。互质一些，叠在一起不会周期性对齐。
+    static let periodA: CFTimeInterval = 120
+    static let periodB: CFTimeInterval = 74
+    static let periodC: CFTimeInterval = 96
+
+    /// 每层在屏幕上的外扩比例：旋转时边缘不能露出直边。
+    static let overscan: CGFloat = 0.34
+
+    /// 三层的中心偏移（相对宽高的比例）：让红和青各占画面一侧。
+    static let offsetA = CGPoint(x: -0.18, y: -0.12)
+    static let offsetB = CGPoint(x: 0.22, y: 0.06)
+    static let offsetC = CGPoint(x: -0.04, y: 0.28)
+
+    /// 三层的静止不透明度。低饱和来自叠层后盖的暗纱，而不是把封面漂白。
+    static let alphaA: CGFloat = 0.48
+    static let alphaB: CGFloat = 0.42
+    static let alphaC: CGFloat = 0.36
+
+    /// 色彩场的亮度上限：深色是底，白字才是主角。
+    static let topShadeAlpha: CGFloat = 0.10
+    static let midShadeAlpha: CGFloat = 0.18
+    static let boostMidAlpha: CGFloat = 0.30
+    static let bottomShadeAlpha: CGFloat = 0.78
+    static let bottomShadeStart: CGFloat = 0.46
+
+    /// 音频驱动：低频把副本整体推大一点，高频只提亮光晕，不闪屏。
+    static let bassScale: CGFloat = 0.035
+    static let trebleBloom: CGFloat = 0.30
+    static let bloomRest: CGFloat = 0.12
+
+    /// 模糊半径（相对缩小后的 56pt 图）。
+    static let blurRadius: CGFloat = 10
+    static let sampleSide: CGFloat = 56
+    static let artworkSaturation: CGFloat = 1.12
+    static let artworkContrast: CGFloat = 1.04
+    static let artworkBrightness: CGFloat = 0.02
+
+    /// 光晕的静止不透明度与直径。
+    static let glowAlpha: CGFloat = 0.72
+    static let glowExtent: CGFloat = 0.86
+}
+
+/// 暗玻璃的厚度档：底下的列表越亮，需要压得越实。
+enum AMGlassDepthTokens {
+    static let deepBackingAlpha: CGFloat = 0.58
+    static let regularBackingAlpha: CGFloat = 0.34
+    static let clearBackingAlpha: CGFloat = 0.18
+    static let backingBlurRadius: CGFloat = 22
+    static let rimWidth: CGFloat = 0.8
+    static let rimTopAlpha: CGFloat = 0.30
+    static let rimBottomAlpha: CGFloat = 0.08
+    static let innerShadowAlpha: CGFloat = 0.32
+    static let innerShadowRadius: CGFloat = 14
+    static let fallbackMaterialAlpha: CGFloat = 0.94
+}
+
+/// 歌词舞台：焦点更亮、更近，远景逐级虚化。
+enum AMLyricsStage {
+    static let focusScale: CGFloat = 1.09
+    static let secondScale: CGFloat = 0.985
+    static let farScale: CGFloat = 0.955
+    static let typeLift: Double = 1.06
+    static let supplementalLift: Double = 1.02
+    static let focusOpacity: Double = 1.0
+    static let nearOpacity: Double = 0.54
+    static let farOpacity: Double = 0.28
+    static let deepestOpacity: Double = 0.16
+    static let nearBlur: Double = 1.2
+    static let farBlur: Double = 3.4
+    static let deepestBlur: Double = 5.6
+    static let creditOpacity: Double = 0.26
+    static let orbSide: CGFloat = 46
+    static let orbBlurRadius: CGFloat = 18
+    static let orbFillAlpha: CGFloat = 0.30
+    static let orbRimAlpha: CGFloat = 0.32
+}
+
+/// 首页再设计层的尺寸与材质。
+enum AMHomeEditorial {
+    static let heroHeight: CGFloat = 218
+    static let heroGap: CGFloat = 18
+    static let heroHalo: CGFloat = 110
+    static let heroCornerRadius: CGFloat = 24
+    static let heroPadding: CGFloat = 16
+    static let heroArtSide: CGFloat = 178
+    static let tileCornerRadius: CGFloat = 21
+    static let tileRimAlpha: CGFloat = 0.24
+    static let tileGlassAlpha: CGFloat = 0.42
+    static let tileBlurRadius: CGFloat = 20
+    static let ambientHeight: CGFloat = 410
+    static let ambientTopAlpha: CGFloat = 0.88
+    static let ambientMidAlpha: CGFloat = 0.45
+    static let sectionTitleSize: CGFloat = 21
+    static let calmTitleFloor: CGFloat = 22
+    static let calmTitleCeiling: CGFloat = 34
+    static let headerDimAlpha: CGFloat = 0.82
+}
+
+/// 运行时动效曲线与触感参数。
+enum AMRefinedMotion {
+    static let pressScale: CGFloat = 0.965
+    static let pressDuration: TimeInterval = 0.32
+    static let pressDamping: CGFloat = 0.62
+    static let layoutDuration: TimeInterval = 0.45
+    static let tabDuration: TimeInterval = 0.26
+    static let respondDuration: TimeInterval = 0.20
+    static let exitDuration: TimeInterval = 0.15
+    static let digitDuration: TimeInterval = 0.26
+    static let coverCrossfade: TimeInterval = 0.35
+    static let liveCoverPeriod: TimeInterval = 3.4
+    static let liveCoverSweep: TimeInterval = 3.8
+}

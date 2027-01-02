@@ -166,12 +166,18 @@ enum NowPlayingIOS27 {
     static weak var fieldSolid: UIView?
     /// 封面的**模糊延续**（下半屏那块）：AM 的背景不是纯黑，是同一张封面的模糊拷贝再压暗。
     static weak var fieldBackdrop: UIImageView?
+    /// Multi-colour ambient bed above the static fallback (`.colors` / `.fluid`).
+    static weak var fieldFluid: FluidAmbientView?
     /// 上一次打日志时的可读性压黑量（只在明显变化时再打一行）。
     private static var lastReadabilityScrim: CGFloat = -1
     static weak var fieldBlack: UIView?
     /// 上一次做模糊底用的源图 + 结果（同一张只算一次）。
     static var lastBackdropSource: UIImage?
     static var lastBackdropImage: UIImage?
+    static var lastFluidMode: AmbientBackgroundMode?
+    /// Favourite button whose tint was softened by `refineFavouriteButton`.
+    static weak var calmedFavourite: UIView?
+    static var originalFavouriteTint: UIColor?
 
     /// 被我们改了左边距的标题行，以及它原来的 `transform`。
     ///
@@ -1183,6 +1189,7 @@ enum NowPlayingIOS27 {
         // 工具行排成 AM 的三颗（歌词 / 隔空播放 / 队列），见 `NowPlayingIOS27+Footer.swift`。
         // ⚠️ 必须排在传输行前面：循环那颗圆钮是**按我们画的那颗队列字形**定位的。
         if placeFooter(in: page) { changed = true }
+        if refineFavouriteButton(in: page) { changed = true }
         // 页内歌词容器：缩略图下沿 + 16 → 进度条上沿 − 18。它也不依赖封面壳，
         // 封面晚到也要能看词。
         // 开歌词时**等封面缩完再挂**（`lyricsModeRevealed`），否则歌词和宿主第一帧的
@@ -2089,6 +2096,10 @@ enum NowPlayingIOS27 {
         backdrop.accessibilityIdentifier = "auralis-ios27-field-backdrop"
         wrapper.addSubview(backdrop)
 
+        let fluid = FluidAmbientView(frame: wrapper.bounds)
+        fluid.isHidden = AmbientBackgroundMode.current == .still
+        wrapper.addSubview(fluid)
+
         let black = UIView(frame: wrapper.bounds)
         black.isUserInteractionEnabled = false
         black.accessibilityIdentifier = "auralis-ios27-black"
@@ -2114,6 +2125,7 @@ enum NowPlayingIOS27 {
         fieldHost = wrapper
         fieldSolid = solid
         fieldBackdrop = backdrop
+        fieldFluid = fluid
         fieldBlack = black
         _ = layoutField(in: wrapper)
         _ = updateField(in: page)
@@ -2140,6 +2152,10 @@ enum NowPlayingIOS27 {
         }
         if let backdrop = fieldBackdrop, backdrop.frame != bounds {
             backdrop.frame = bounds
+            changed = true
+        }
+        if let fluid = fieldFluid, fluid.frame != bounds {
+            fluid.frame = bounds
             changed = true
         }
         if let black = fieldBlack, black.frame != bounds {
@@ -2185,11 +2201,18 @@ enum NowPlayingIOS27 {
         // Apple 的配色是**后到**的（它要先解析目录、再下静帧）：一到就得重算一次，
         // 否则这一首会用着兜底色。
         let appleKey = NowPlayingMotionArtwork.appleFieldColourKey()
-        if lastFieldImage === image, lastFieldAppleKey == appleKey, fieldSolid != nil { return false }
+        let fluidMode = AmbientBackgroundMode.current
+        if lastFieldImage === image,
+           lastFieldAppleKey == appleKey,
+           lastFluidMode == fluidMode,
+           fieldSolid != nil { return false }
 
         let colour = fieldColour(from: image)
+        RuntimeAccent.noteArtwork(colour)
+        TabBarSystemGlass.reapply()
         lastFieldImage = image
         lastFieldAppleKey = appleKey
+        lastFluidMode = fluidMode
         lastFieldTrackId = NowPlayingLyricsPlate.currentTrackId() ?? ""
         // 一次换歌一行：我们的主色 vs Spotify 自己算的那一版（`backgroundViewModel.color`）。
         // 两边差得远时说明取色路径该换（Spotify 那版跟着它的渐变稿，通常更"高档"）。
@@ -2223,6 +2246,14 @@ enum NowPlayingIOS27 {
         if lastBackdropSource !== image {
             lastBackdropSource = image
             lastBackdropImage = backdrop(from: image, tint: colour)
+        }
+        if let fluid = fieldFluid {
+            if fluidMode == .still {
+                fluid.suspendAmbientMotion()
+            } else {
+                fluid.configure(image: image, accent: colour, mode: fluidMode)
+                fluid.isHidden = false
+            }
         }
         // ⚠️ 必须**显式**标成 ` -> Void`。
         //
@@ -3350,7 +3381,11 @@ enum NowPlayingIOS27 {
         fieldHost = nil
         fieldSolid = nil
         fieldBackdrop = nil
+        fieldFluid?.suspendAmbientMotion()
+        fieldFluid?.removeFromSuperview()
+        fieldFluid = nil
         fieldBlack = nil
+        lastFluidMode = nil
         lastBackdropSource = nil
         lastBackdropImage = nil
         lastTrackId = ""
@@ -3375,6 +3410,7 @@ enum NowPlayingIOS27 {
         clearTransportState()
         clearFooterState()
         clearHiddenGlyphs()
+        resetFavouriteRefinement()
     }
 
     private static func revealChrome() {
@@ -3385,6 +3421,10 @@ enum NowPlayingIOS27 {
     }
 
     private static func teardownField() {
+        fieldFluid?.suspendAmbientMotion()
+        fieldFluid?.removeFromSuperview()
+        fieldFluid = nil
+        lastFluidMode = nil
         fieldHost?.removeFromSuperview()
         fieldHost = nil
         fieldSolid = nil

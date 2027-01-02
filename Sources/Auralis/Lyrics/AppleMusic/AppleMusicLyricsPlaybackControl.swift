@@ -856,15 +856,20 @@ struct AppleMusicLyricsControls: View {
     /// 关着是 `mic.slash`。掩码要等下载完才生效，点完立刻变图标是对的 ——
     /// 变的只是"要不要消除"这个开关，不是"已经消除干净了"。
     private var vocalRemovalButton: some View {
-        Button {
+        let orb = UserDefaults.lyricsStageRefinement
+        return Button {
             vocalRemoval.toggle()
         } label: {
             Image(systemName: vocalRemoval.isOn ? "mic.fill" : "mic.slash")
                 .font(.system(size: 17, weight: .medium))
                 .foregroundColor(
-                    vocalRemoval.isOn ? primaryColor : primaryColor.opacity(0.55)
+                    vocalRemoval.isOn ? primaryColor : primaryColor.opacity(orb ? 0.78 : 0.55)
                 )
-                .frame(width: 44, height: 44)
+                .frame(
+                    width: orb ? AMLyricsStage.orbSide : 44,
+                    height: orb ? AMLyricsStage.orbSide : 44
+                )
+                .modifier(LyricsGlassOrb(enabled: orb))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -884,11 +889,16 @@ struct AppleMusicLyricsControls: View {
         size: CGFloat,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let orb = UserDefaults.lyricsStageRefinement
+        return Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: size, weight: .medium))
                 .foregroundColor(primaryColor)
-                .frame(width: size + 26, height: size + 26)
+                .frame(
+                    width: orb ? AMLyricsStage.orbSide : size + 26,
+                    height: orb ? AMLyricsStage.orbSide : size + 26
+                )
+                .modifier(LyricsGlassOrb(enabled: orb))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -899,6 +909,41 @@ struct AppleMusicLyricsControls: View {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let total = Int(seconds.rounded())
         return "\(total / 60):" + String(format: "%02d", total % 60)
+    }
+}
+
+/// Circular dark glass used by the stage controls when the lyrics refinement is on.
+private struct LyricsGlassOrb: ViewModifier {
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .background(
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            Circle().fill(Color.black.opacity(0.18))
+                        )
+                )
+                .overlay(
+                    Circle().stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.34),
+                                Color.white.opacity(0.06),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.8
+                    )
+                )
+                .shadow(color: Color.black.opacity(0.28), radius: 10, x: 0, y: 5)
+        } else {
+            content
+        }
     }
 }
 

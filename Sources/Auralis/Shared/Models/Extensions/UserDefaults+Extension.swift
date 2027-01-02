@@ -150,6 +150,17 @@ extension UserDefaults {
     private static let lyricsMeaningsKey = "lyricsMeanings"
     private static let homeTileTintKey = "homeTileTint"
     private static let miniBarRoundArtworkKey = "miniBarRoundArtwork"
+    /// 重设计层的观感键：听歌页背景、底部镀膜、歌词舞台、首页主视觉、动态强调色、字体与数字滚动。
+    private static let ambientBackgroundModeKey = "ambientBackgroundMode"
+    private static let chromeRefinementKey = "chromeRefinement"
+    private static let lyricsStageRefinementKey = "lyricsStageRefinement"
+    private static let homeEditorialKey = "homeEditorial"
+    private static let runtimeAccentModeKey = "runtimeAccentMode"
+    private static let rollingDigitsKey = "rollingDigits"
+    private static let animatedCoversWideKey = "animatedCoversWide"
+    private static let auralisFontChoiceKey = "auralisFontChoice"
+    private static let auralisCustomFontNameKey = "auralisCustomFontName"
+    private static let glassDepthKey = "glassDepth"
 
     /// **本仓库自己写进 `UserDefaults` 的全部键** —— 只给「备份与重置」用。
     ///
@@ -276,6 +287,16 @@ extension UserDefaults {
         lyricsMeaningsKey,
         homeTileTintKey,
         miniBarRoundArtworkKey,
+        ambientBackgroundModeKey,
+        chromeRefinementKey,
+        lyricsStageRefinementKey,
+        homeEditorialKey,
+        runtimeAccentModeKey,
+        rollingDigitsKey,
+        animatedCoversWideKey,
+        auralisFontChoiceKey,
+        auralisCustomFontNameKey,
+        glassDepthKey,
 
         // 不在上面那批常量里、但同样属于我们的：
         // · 「艺人介绍从哪来」—— 常量在 `Artists/ArtistBioSourceKind.swift` 的扩展里
@@ -1964,6 +1985,62 @@ extension UserDefaults {
         set {
             container.set(newValue, forKey: dumpCustomizeBodyKey)
         }
+    }
+
+    // MARK: - Redesign refinement
+    //
+    // Every key is read live so the settings pages can preview changes without a restart.
+    // `ambientBackgroundMode` is the raw value of `AmbientBackgroundMode`; unknown stored
+    // strings fall back to the default in the model, not here.
+
+    static var ambientBackgroundMode: String {
+        get { container.string(forKey: ambientBackgroundModeKey) ?? "fluid" }
+        set { container.set(newValue, forKey: ambientBackgroundModeKey) }
+    }
+
+    static var chromeRefinement: Bool {
+        get { container.object(forKey: chromeRefinementKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: chromeRefinementKey) }
+    }
+
+    static var lyricsStageRefinement: Bool {
+        get { container.object(forKey: lyricsStageRefinementKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: lyricsStageRefinementKey) }
+    }
+
+    static var homeEditorial: Bool {
+        get { container.object(forKey: homeEditorialKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: homeEditorialKey) }
+    }
+
+    static var runtimeAccentMode: String {
+        get { container.string(forKey: runtimeAccentModeKey) ?? "artwork" }
+        set { container.set(newValue, forKey: runtimeAccentModeKey) }
+    }
+
+    static var rollingDigits: Bool {
+        get { container.object(forKey: rollingDigitsKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: rollingDigitsKey) }
+    }
+
+    static var animatedCoversWide: Bool {
+        get { container.object(forKey: animatedCoversWideKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: animatedCoversWideKey) }
+    }
+
+    static var auralisFontChoice: String {
+        get { container.string(forKey: auralisFontChoiceKey) ?? "system" }
+        set { container.set(newValue, forKey: auralisFontChoiceKey) }
+    }
+
+    static var auralisCustomFontName: String {
+        get { container.string(forKey: auralisCustomFontNameKey) ?? "" }
+        set { container.set(newValue, forKey: auralisCustomFontNameKey) }
+    }
+
+    static var glassDepth: String {
+        get { container.string(forKey: glassDepthKey) ?? "deep" }
+        set { container.set(newValue, forKey: glassDepthKey) }
     }
 
 }
