@@ -63,7 +63,10 @@ struct AmbientPalette {
             let g = Double(pixels[index + 1]) / 255
             let b = Double(pixels[index + 2]) / 255
             samples.append(CoverPalette.RGB(red: r, green: g, blue: b))
-            let key = ((pixels[index] >> 4) << 8) | ((pixels[index + 1] >> 4) << 4) | (pixels[index + 2] >> 4)
+            let redNibble = Int(pixels[index] >> 4)
+            let greenNibble = Int(pixels[index + 1] >> 4)
+            let blueNibble = Int(pixels[index + 2] >> 4)
+            let key = (redNibble << 8) | (greenNibble << 4) | blueNibble
             var bucket = buckets[key] ?? Bucket(count: 0, red: 0, green: 0, blue: 0)
             bucket.count += 1
             bucket.red += r
@@ -90,7 +93,7 @@ struct AmbientPalette {
         for _ in 0..<2 {
             var best: CoverPalette.RGB?
             var bestScore = -Double.infinity
-            let references = picked.isEmpty ? [CoverPalette.RGB(dominant)] : picked
+            let references = picked.isEmpty ? [CoverPalette.RGB(primaryColor: dominant)] : picked
             for (candidate, count) in remaining {
                 let lab = CoverPalette.lab(candidate)
                 guard lab.lightness > 0.12, lab.lightness < 0.94 else { continue }

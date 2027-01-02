@@ -96,12 +96,12 @@ enum HomeEditorial {
             hero = fresh
         }
 
-        let firstTile = visibleTiles.first
+        let firstTile = visibleTiles.first?.view
         primaryTile = firstTile
         let primaryImage = firstTile.flatMap { image(in: $0) }
         let primaryTitle = firstTile.flatMap { label(in: $0) }
             ?? "home_top_picks_fallback_title".localized
-        let secondTile = visibleTiles.dropFirst().first
+        let secondTile = visibleTiles.dropFirst().first?.view
         let secondaryImage = secondTile.flatMap { image(in: $0) }
         let secondaryTitle = secondTile.flatMap { label(in: $0) } ?? ""
         let signature = [

@@ -1088,36 +1088,13 @@ struct AppleMusicLyricsPage: View {
         let stageDistance = focusDistance ?? Int.max
         let refinedStage = UserDefaults.lyricsStageRefinement && !isStatic
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        let refinedScale: CGFloat
-        if isFocused {
-            refinedScale = reduceMotion ? 1 : AMLyricsStage.focusScale
-        } else if stageDistance <= 1 {
-            refinedScale = reduceMotion ? 1 : AMLyricsStage.secondScale
-        } else if stageDistance == 2 {
-            refinedScale = reduceMotion ? 1 : 0.968
-        } else {
-            refinedScale = reduceMotion ? 1 : AMLyricsStage.farScale
-        }
-        let refinedOpacity: Double
-        if isFocused {
-            refinedOpacity = AMLyricsStage.focusOpacity
-        } else if stageDistance <= 1 {
-            refinedOpacity = AMLyricsStage.nearOpacity
-        } else if stageDistance == 2 {
-            refinedOpacity = AMLyricsStage.farOpacity
-        } else {
-            refinedOpacity = AMLyricsStage.deepestOpacity
-        }
-        let refinedBlur: CGFloat
-        if isFocused {
-            refinedBlur = 0
-        } else if stageDistance <= 1 {
-            refinedBlur = CGFloat(AMLyricsStage.nearBlur)
-        } else if stageDistance == 2 {
-            refinedBlur = CGFloat(AMLyricsStage.farBlur)
-        } else {
-            refinedBlur = CGFloat(AMLyricsStage.deepestBlur)
-        }
+        let refinedScale = Self.stageScale(
+            isFocused: isFocused,
+            distance: stageDistance,
+            reduceMotion: reduceMotion
+        )
+        let refinedOpacity = Self.stageOpacity(isFocused: isFocused, distance: stageDistance)
+        let refinedBlur = Self.stageBlur(isFocused: isFocused, distance: stageDistance)
         // 静态档：每一行都按"焦点行"画（满亮度、不模糊、不缩放），只是没有焦点这一说。
         let focusStrength = isStatic ? 1 : focusStrength(
             isFocused: isFocused,
@@ -1267,6 +1244,28 @@ struct AppleMusicLyricsPage: View {
     private func focusStrength(isFocused: Bool, isActive: Bool) -> Double {
         if isFocused { return 1 }
         return isActive ? 0.7 : 0
+    }
+
+    private static func stageScale(isFocused: Bool, distance: Int, reduceMotion: Bool) -> CGFloat {
+        if reduceMotion { return 1 }
+        if isFocused { return AMLyricsStage.focusScale }
+        if distance <= 1 { return AMLyricsStage.secondScale }
+        if distance == 2 { return 0.968 }
+        return AMLyricsStage.farScale
+    }
+
+    private static func stageOpacity(isFocused: Bool, distance: Int) -> Double {
+        if isFocused { return AMLyricsStage.focusOpacity }
+        if distance <= 1 { return AMLyricsStage.nearOpacity }
+        if distance == 2 { return AMLyricsStage.farOpacity }
+        return AMLyricsStage.deepestOpacity
+    }
+
+    private static func stageBlur(isFocused: Bool, distance: Int) -> CGFloat {
+        if isFocused { return 0 }
+        if distance <= 1 { return CGFloat(AMLyricsStage.nearBlur) }
+        if distance == 2 { return CGFloat(AMLyricsStage.farBlur) }
+        return CGFloat(AMLyricsStage.deepestBlur)
     }
 
     /// 非焦点行的模糊：跟随焦点强度，离焦点越"远"越糊（这里只做线性过渡）。
