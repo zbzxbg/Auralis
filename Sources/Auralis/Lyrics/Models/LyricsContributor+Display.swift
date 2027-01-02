@@ -20,7 +20,7 @@ extension LyricsContributor.Role {
 /// 它们与"当前渲染的那份 dto"同源同时刻写入（见 `CustomLyrics.storeLyricsDto`）。
 func currentLyricsCreditText() -> String {
     if let mixed = currentLyricsCrossSourceCreditText() { return mixed }
-    lyricsCreditText()
+    return lyricsCreditText()
 }
 
 /// 交叉歌词源生效时的分层署名：`混合歌词` 标题 + 三行硬编码前缀
