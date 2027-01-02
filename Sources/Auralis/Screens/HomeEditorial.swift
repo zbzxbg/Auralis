@@ -42,6 +42,7 @@ enum HomeEditorial {
         guard let scroll = mainFeedScroll(in: page) else { return }
         let allTiles = shortcutTiles(in: scroll, page: page)
         let header = findHomeHeader(in: page)
+        guard header != nil || !allTiles.isEmpty else { return }
         let headerBottom = header.map { $0.convert($0.bounds, to: page).maxY } ?? 0
 
         if scrollView !== scroll {

@@ -23,9 +23,7 @@ extension NowPlayingIOS27 {
                     return true
                 }
             } else {
-                if let original = originalFavouriteTint, button.tintColor != original {
-                    button.tintColor = original
-                }
+                if button.tintColor != originalFavouriteTint { button.tintColor = originalFavouriteTint }
                 calmedFavourite = nil
                 originalFavouriteTint = nil
             }
@@ -47,8 +45,8 @@ extension NowPlayingIOS27 {
     }
 
     static func resetFavouriteRefinement() {
-        if let button = calmedFavourite, let original = originalFavouriteTint {
-            button.tintColor = original
+        if let button = calmedFavourite, button.tintColor != originalFavouriteTint {
+            button.tintColor = originalFavouriteTint
         }
         calmedFavourite = nil
         originalFavouriteTint = nil
