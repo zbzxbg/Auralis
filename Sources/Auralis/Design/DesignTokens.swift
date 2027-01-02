@@ -206,30 +206,13 @@ enum AMLyricsStage {
     static let orbRimAlpha: CGFloat = 0.32
 }
 
-/// 首页再设计层的尺寸与材质。
-enum AMHomeEditorial {
-    static let heroHeight: CGFloat = 218
-    static let heroGap: CGFloat = 18
-    static let heroHalo: CGFloat = 110
-    static let heroCornerRadius: CGFloat = 24
-    static let heroPadding: CGFloat = 16
-    static let heroArtSide: CGFloat = 178
-    /// Shared outer radius for Home glass surfaces: the hero and shortcut tiles match.
+/// Home shortcut glass tiles: geometry and rim material.
+enum AMHomeTiles {
+    /// Outer radius shared by all shortcut tiles; their 48pt height makes this a full capsule.
     static let tileCornerRadius: CGFloat = 24
     /// Nested artwork inside a shortcut tile uses a visibly smaller radius than its surface.
     static let tileCoverRadius: CGFloat = 12
-    /// Nested artwork inside the hero uses the next step of the same radius scale.
-    static let secondaryArtCornerRadius: CGFloat = 16
     static let tileRimAlpha: CGFloat = 0.24
-    static let tileGlassAlpha: CGFloat = 0.42
-    static let tileBlurRadius: CGFloat = 20
-    static let ambientHeight: CGFloat = 410
-    static let ambientTopAlpha: CGFloat = 0.88
-    static let ambientMidAlpha: CGFloat = 0.45
-    static let sectionTitleSize: CGFloat = 21
-    static let calmTitleFloor: CGFloat = 22
-    static let calmTitleCeiling: CGFloat = 34
-    static let headerDimAlpha: CGFloat = 0.82
 }
 
 /// 运行时动效曲线与触感参数。

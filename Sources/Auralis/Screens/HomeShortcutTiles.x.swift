@@ -272,7 +272,7 @@ enum HomeTileTint {
 
         let layer = square.layer
         // 圆角是**画**出来的，会跟着 transform 一起缩 ⇒ 除以 scale 才是看上去的那个半径（pw 逐字）。
-        let preferred = refinedTileStyle ? AMHomeEditorial.tileCoverRadius : coverRadius
+        let preferred = refinedTileStyle ? AMHomeTiles.tileCoverRadius : coverRadius
         let radius = preferred / scale
         if layer.cornerRadius != radius { layer.cornerRadius = radius }
         if layer.cornerCurve != .continuous { layer.cornerCurve = .continuous }
@@ -309,7 +309,7 @@ enum HomeTileTint {
         surface.isUserInteractionEnabled = false
         surface.accessibilityElementsHidden = true
         surface.backgroundColor = base
-        surface.layer.cornerRadius = AMHomeEditorial.tileCornerRadius
+        surface.layer.cornerRadius = AMHomeTiles.tileCornerRadius
         surface.layer.cornerCurve = .continuous
         surface.layer.masksToBounds = true
         if let fill = nativeFill(in: tile, excluding: nil) {
@@ -327,7 +327,7 @@ enum HomeTileTint {
     private static let glassLayerName = "auralis-home-tile-glass"
 
     private static var refinedTileStyle: Bool {
-        UserDefaults.homeEditorial || UserDefaults.chromeRefinement
+        UserDefaults.homeGlassTiles
     }
 
     private static func nativeFill(in tile: UIView, excluding surface: UIView?) -> UIView? {
@@ -360,11 +360,11 @@ enum HomeTileTint {
         defer { CATransaction.commit() }
         let existing = surface.layer.sublayers?.first { $0.name == glassLayerName } as? CAGradientLayer
         if refined {
-            let radius = AMHomeEditorial.tileCornerRadius
+            let radius = AMHomeTiles.tileCornerRadius
             if abs(surface.layer.cornerRadius - radius) > 0.1 { surface.layer.cornerRadius = radius }
             let width = AMGlassDepthTokens.rimWidth
             if abs(surface.layer.borderWidth - width) > 0.01 { surface.layer.borderWidth = width }
-            let border = UIColor.white.withAlphaComponent(AMHomeEditorial.tileRimAlpha).cgColor
+            let border = UIColor.white.withAlphaComponent(AMHomeTiles.tileRimAlpha).cgColor
             surface.layer.borderColor = border
             let gradient: CAGradientLayer
             if let existing {

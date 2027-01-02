@@ -354,7 +354,6 @@ class HomeHeaderAppearanceHook: ClassHook<UIViewController> {
         onMainThreadSync {
             guard let view = controller.viewIfLoaded else { return }
             HomeHeaderAppearance.apply(to: view)
-            HomeEditorial.apply(to: view)
         }
     }
 }

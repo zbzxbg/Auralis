@@ -150,11 +150,11 @@ extension UserDefaults {
     private static let lyricsMeaningsKey = "lyricsMeanings"
     private static let homeTileTintKey = "homeTileTint"
     private static let miniBarRoundArtworkKey = "miniBarRoundArtwork"
-    /// 重设计层的观感键：听歌页背景、底部镀膜、歌词舞台、首页主视觉、动态强调色、字体与数字滚动。
+    /// 重设计层的观感键：听歌页背景、底部镀膜、歌词舞台、首页玻璃快捷卡、动态强调色、字体与数字滚动。
     private static let ambientBackgroundModeKey = "ambientBackgroundMode"
     private static let chromeRefinementKey = "chromeRefinement"
     private static let lyricsStageRefinementKey = "lyricsStageRefinement"
-    private static let homeEditorialKey = "homeEditorial"
+    private static let homeGlassTilesKey = "homeGlassTiles"
     private static let runtimeAccentModeKey = "runtimeAccentMode"
     private static let rollingDigitsKey = "rollingDigits"
     private static let animatedCoversWideKey = "animatedCoversWide"
@@ -290,7 +290,7 @@ extension UserDefaults {
         ambientBackgroundModeKey,
         chromeRefinementKey,
         lyricsStageRefinementKey,
-        homeEditorialKey,
+        homeGlassTilesKey,
         runtimeAccentModeKey,
         rollingDigitsKey,
         animatedCoversWideKey,
@@ -2008,9 +2008,9 @@ extension UserDefaults {
         set { container.set(newValue, forKey: lyricsStageRefinementKey) }
     }
 
-    static var homeEditorial: Bool {
-        get { container.object(forKey: homeEditorialKey) as? Bool ?? true }
-        set { container.set(newValue, forKey: homeEditorialKey) }
+    static var homeGlassTiles: Bool {
+        get { container.object(forKey: homeGlassTilesKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: homeGlassTilesKey) }
     }
 
     static var runtimeAccentMode: String {

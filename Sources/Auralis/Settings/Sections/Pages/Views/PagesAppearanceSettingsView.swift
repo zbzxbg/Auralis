@@ -31,7 +31,7 @@ struct PagesAppearanceSettingsView: View {
         var libraryLargeTitle = UserDefaults.libraryLargeTitle
         var homeLargeTitle = UserDefaults.homeLargeTitle
         var homeTileTint = UserDefaults.homeTileTint
-        var homeEditorial = UserDefaults.homeEditorial
+        var homeGlassTiles = UserDefaults.homeGlassTiles
         var animatedCoversWide = UserDefaults.animatedCoversWide
         var playlistSingleCover = UserDefaults.playlistSingleCover
         var entityPageDissolve = UserDefaults.entityPageDissolve
@@ -279,9 +279,8 @@ struct PagesAppearanceSettingsView: View {
             ) {
                 Toggle(
                     "home_editorial".localized,
-                    isOn: settingsShadowBinding($shadow.homeEditorial) { value in
-                        UserDefaults.homeEditorial = value
-                        if !value { onMainThreadSync { HomeEditorial.teardown() } }
+                    isOn: settingsShadowBinding($shadow.homeGlassTiles) { value in
+                        UserDefaults.homeGlassTiles = value
                     }
                 )
 
@@ -327,7 +326,7 @@ struct PagesAppearanceSettingsView: View {
         "libraryLargeTitle",
         "homeLargeTitle",
         "homeTileTint",
-        "homeEditorial",
+        "homeGlassTiles",
         "animatedCoversWide",
         "playlistSingleCover",
         "entityPageDissolve",
