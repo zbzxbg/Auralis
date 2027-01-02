@@ -94,5 +94,6 @@
   "Screens/LibraryAppearance.x.swift": 36,
   "Screens/LibraryRowsAppearance.x.swift": 26,
   "Screens/LibrarySearchAppearance.x.swift": 13,
-  "Screens/PlaylistSingleCover.x.swift": 54
+  "Screens/PlaylistSingleCover.x.swift": 54,
+  "Screens/SearchRedesign.x.swift": 117
 }

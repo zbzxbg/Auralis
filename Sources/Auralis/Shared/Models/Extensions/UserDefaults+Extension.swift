@@ -155,6 +155,9 @@ extension UserDefaults {
     private static let chromeRefinementKey = "chromeRefinement"
     private static let lyricsStageRefinementKey = "lyricsStageRefinement"
     private static let homeGlassTilesKey = "homeGlassTiles"
+    private static let searchGlassCardsKey = "searchGlassCards"
+    private static let searchHideExtrasKey = "searchHideExtras"
+    private static let searchResultWashKey = "searchResultWash"
     private static let runtimeAccentModeKey = "runtimeAccentMode"
     private static let rollingDigitsKey = "rollingDigits"
     private static let animatedCoversWideKey = "animatedCoversWide"
@@ -291,6 +294,9 @@ extension UserDefaults {
         chromeRefinementKey,
         lyricsStageRefinementKey,
         homeGlassTilesKey,
+        searchGlassCardsKey,
+        searchHideExtrasKey,
+        searchResultWashKey,
         runtimeAccentModeKey,
         rollingDigitsKey,
         animatedCoversWideKey,
@@ -2011,6 +2017,21 @@ extension UserDefaults {
     static var homeGlassTiles: Bool {
         get { container.object(forKey: homeGlassTilesKey) as? Bool ?? true }
         set { container.set(newValue, forKey: homeGlassTilesKey) }
+    }
+
+    static var searchGlassCards: Bool {
+        get { container.object(forKey: searchGlassCardsKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: searchGlassCardsKey) }
+    }
+
+    static var searchHideExtras: Bool {
+        get { container.object(forKey: searchHideExtrasKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: searchHideExtrasKey) }
+    }
+
+    static var searchResultWash: Bool {
+        get { container.object(forKey: searchResultWashKey) as? Bool ?? true }
+        set { container.set(newValue, forKey: searchResultWashKey) }
     }
 
     static var runtimeAccentMode: String {

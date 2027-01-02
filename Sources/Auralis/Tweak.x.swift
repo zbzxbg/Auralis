@@ -493,6 +493,9 @@ struct Auralis: Tweak {
         // 第一次命中会把卡片结构打进 `[HomeTiles]` 日志（转储器到不了那一层）。
         activateHomeShortcutTiles()
 
+        // Search: tinted category cards, folded promo carousels and the result artwork wash.
+        activateSearchRedesign()
+
         // （上面能看到一点点全糊封面，但是有条线，割裂感很强）：
         // 页头区（我们的模糊底）与列表区（Spotify 自己画的底色）之间那条硬边 —— 照 pw 的
         // `Kit/SGRRepaint.x`（GPL-3.0）劫住 `CALayer.setBackgroundColor:`，

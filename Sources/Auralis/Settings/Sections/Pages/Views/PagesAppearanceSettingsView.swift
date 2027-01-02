@@ -32,6 +32,9 @@ struct PagesAppearanceSettingsView: View {
         var homeLargeTitle = UserDefaults.homeLargeTitle
         var homeTileTint = UserDefaults.homeTileTint
         var homeGlassTiles = UserDefaults.homeGlassTiles
+        var searchGlassCards = UserDefaults.searchGlassCards
+        var searchHideExtras = UserDefaults.searchHideExtras
+        var searchResultWash = UserDefaults.searchResultWash
         var animatedCoversWide = UserDefaults.animatedCoversWide
         var playlistSingleCover = UserDefaults.playlistSingleCover
         var entityPageDissolve = UserDefaults.entityPageDissolve
@@ -293,6 +296,33 @@ struct PagesAppearanceSettingsView: View {
                 )
             }
 
+            Section(
+                header: Text("search_redesign_section".localized),
+                footer: Text("search_redesign_description".localized)
+            ) {
+                Toggle(
+                    "search_glass_cards".localized,
+                    isOn: settingsShadowBinding($shadow.searchGlassCards) { value in
+                        UserDefaults.searchGlassCards = value
+                        AuralisSearchRedesign.refresh()
+                    }
+                )
+                Toggle(
+                    "search_hide_extras".localized,
+                    isOn: settingsShadowBinding($shadow.searchHideExtras) { value in
+                        UserDefaults.searchHideExtras = value
+                        AuralisSearchRedesign.refresh()
+                    }
+                )
+                Toggle(
+                    "search_result_wash".localized,
+                    isOn: settingsShadowBinding($shadow.searchResultWash) { value in
+                        UserDefaults.searchResultWash = value
+                        AuralisSearchRedesign.refresh()
+                    }
+                )
+            }
+
             // 「立即重启」：只在**当前值 ≠ 启动快照**时出现 —— 也就是"启动时是关的、现在打开了"
             // 那一种（见上面的说明）。默认开的人永远不会看到这一行。
             RestartSection(visible: UserDefaults.homeTileTint != HomeTileTint.launchEnabled)
@@ -310,6 +340,7 @@ struct PagesAppearanceSettingsView: View {
                     // 若这一场启动时它是关的，那么 `homeTileTint != launchEnabled` 成立
                     // ⇒ 重启提示会现身，这正是我们想要的提示。）
                     DeclutterChrome.reconcileNow()
+                    AuralisSearchRedesign.refresh()
                 }
             )
         }
@@ -327,6 +358,9 @@ struct PagesAppearanceSettingsView: View {
         "homeLargeTitle",
         "homeTileTint",
         "homeGlassTiles",
+        "searchGlassCards",
+        "searchHideExtras",
+        "searchResultWash",
         "animatedCoversWide",
         "playlistSingleCover",
         "entityPageDissolve",
