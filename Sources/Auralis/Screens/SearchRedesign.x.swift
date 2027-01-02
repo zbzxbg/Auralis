@@ -757,7 +757,7 @@ private enum AuralisSearchResultWash {
             state.probeScheduled = false
         }
         if let image = largestArtwork(in: row) {
-            if image !== state.displayedImage {
+            if image !== state.displayedImage || list.backgroundView !== state.wash {
                 apply(image, to: state, list: list)
             }
         } else if state.displayedImage == nil {
