@@ -109,7 +109,21 @@ enum RuntimeAccent {
 
     /// Called by the now-playing layer when the artwork palette is resolved.
     static func noteArtwork(_ colour: UIColor?) {
-        artworkAccent = colour
+        guard let colour else {
+            artworkAccent = nil
+            return
+        }
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 1
+        if colour.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) {
+            artworkAccent = UIColor(
+                hue: hue,
+                saturation: min(0.88, max(0.38, saturation)),
+                brightness: min(0.96, max(0.70, brightness)),
+                alpha: 1
+            )
+        } else {
+            artworkAccent = colour
+        }
     }
 
     /// Soft variant for tinted fills and rims; keeps the hue but stays readable behind white.

@@ -96,7 +96,7 @@ struct NowPlayingSettingsView: View {
                     Picker(
                         selection: settingsShadowBinding($shadow.ambientBackgroundMode) { value in
                             UserDefaults.ambientBackgroundMode = value.rawValue
-                            NowPlayingIOS27.reapply()
+                            onMainThreadSync { NowPlayingIOS27.reapply() }
                         }
                     ) {
                         ForEach(AmbientBackgroundMode.allCases, id: \.self) { mode in
@@ -110,7 +110,7 @@ struct NowPlayingSettingsView: View {
                         "rolling_digits".localized,
                         isOn: settingsShadowBinding($shadow.rollingDigits) { value in
                             UserDefaults.rollingDigits = value
-                            if !value { RollingDigits.reset() }
+                            if !value { onMainThreadSync { RollingDigits.reset() } }
                         }
                     )
                 }
@@ -216,7 +216,7 @@ struct NowPlayingSettingsView: View {
                     // 先重同步影子值（否则选择器还显示旧档），再按**重置后**的那两个键落地。
                     shadow = Shadow()
                     applyStyleChange(UserDefaults.nowPlayingStyle)
-                    NowPlayingIOS27.reapply()
+                    onMainThreadSync { NowPlayingIOS27.reapply() }
                     // 卡片那批：让听歌页那列 cell 重新问一次尺寸（开关值已经删回默认了）。
                     PlayerCardsDeclutter.refresh()
                 }

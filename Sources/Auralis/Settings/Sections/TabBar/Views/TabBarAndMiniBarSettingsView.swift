@@ -252,7 +252,7 @@ struct TabBarAndMiniBarSettingsView: View {
                     "auralis_font_choice".localized,
                     selection: settingsShadowBinding($shadow.auralisFontChoice) { value in
                         UserDefaults.auralisFontChoice = value.rawValue
-                        NowPlayingIOS27.reapply()
+                        onMainThreadSync { NowPlayingIOS27.reapply() }
                     }
                 ) {
                     ForEach(AuralisFontChoice.allCases, id: \.self) { choice in
@@ -314,9 +314,11 @@ struct TabBarAndMiniBarSettingsView: View {
     }
 
     private func refreshRefinement() {
-        MiniBarGlassPlate.reconcileNow()
-        onMainThreadSync { TabBarSystemGlass.reapply() }
-        NowPlayingIOS27.reapply()
+        onMainThreadSync {
+            MiniBarGlassPlate.reconcileNow()
+            TabBarSystemGlass.reapply()
+            NowPlayingIOS27.reapply()
+        }
     }
 
     private func handleFontImport(_ result: Result<URL, Error>) {
@@ -329,7 +331,7 @@ struct TabBarAndMiniBarSettingsView: View {
                 shadow.customFontName = name
                 shadow.auralisFontChoice = .custom
                 fontImportMessage = nil
-                NowPlayingIOS27.reapply()
+                onMainThreadSync { NowPlayingIOS27.reapply() }
             } catch {
                 fontImportMessage = "auralis_font_import_invalid".localized
             }

@@ -10,7 +10,6 @@ import UIKit
 /// user can pick a rounder/serif tone or import an OFL font without destabilising
 /// Spotify's layout. Custom fonts are copied into the app's Documents folder and
 /// registered with Core Text; the original licence file remains the user's.
-@MainActor
 enum AuralisFontCenter {
 
     private static let folderName = "AuralisFonts"
