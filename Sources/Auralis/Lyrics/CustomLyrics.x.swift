@@ -67,7 +67,7 @@ private var lastRequestedLyricsSourceDescription: String = ""
 // `true` 则 Spotify 走单行表现而不建卡片。加入它之后出现稳定复现的启动崩溃，故整体回退；
 // 详见 `UserDefaults+Extension.swift` 末尾的说明。
 
-private func lyricsRepository(for source: LyricsSource) -> LyricsRepository {
+func lyricsRepository(for source: LyricsSource) -> LyricsRepository {
     switch source {
     case .genius: return geniusLyricsRepository
     case .lrclib: return LrclibLyricsRepository.shared
@@ -1005,15 +1005,9 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
         // 可点署名用的两样：提供者站点 + 社区贡献者（SL 条款 §6 要链接）。
         currentLyricsProviderURL = dto.providerURL
         currentLyricsContributors = dto.providerContributors
+        currentLyricsCrossSourceProvenance = nil
         currentLyricsVersion += 1
         writeDebugLog("[Lyrics] provider: \(dto.providerName)")
-
-        // 源**没给译文**、而开关打开时，在后台用 Apple 的 `Translation` 框架翻一遍；
-        // 翻完会自己把 `currentLyricsDto` 补上 `translation` 并**再加一次**版本号
-        // （见 `LyricsAutoTranslation`）。
-        // ⚠️ 放在版本号自增**之后**：那一拍 overlay 先用原文把版面立起来，
-        // 译文到了只是多一行副行，不会出现"空页等翻译"。
-        LyricsAutoTranslation.considerAfterLoad()
 
         // 数据到达即刷新逐词 overlay：9.1.x 上内嵌宿主是 NPV，
         // 它只在进入正在播放页时出现一次，不会因为这首歌词到了再来一次。
@@ -1048,6 +1042,7 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
         lookupFailed: Bool = true
     ) {
         writeDebugLog("[Lyrics] \(reason) — clearing word-by-word layer")
+        LyricsCrossSource.cancel()
         currentLyricsDto = nil
         // 听歌页那层靠这个状态决定"点开之后写哪一句" ——「还在查」与「查完了没有」
         // 必须分开（前者写"正在查找"、后者写"未找到"）。
@@ -1063,6 +1058,7 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
         // 署名两样也要一起清：留着会让"这首歌没有我们的词"时页面上还挂着上一首的贡献者。
         currentLyricsProviderURL = nil
         currentLyricsContributors = []
+        currentLyricsCrossSourceProvenance = nil
         currentLyricsVersion += 1
         onMainThreadSync {
             WordByWordHost.shared.clearForUnavailableLyrics()
@@ -1097,6 +1093,13 @@ private func loadCustomLyricsForCurrentTrack() throws -> Lyrics {
         // 偏移在这里施加，返回值是**平移过**的那一份 —— 注入 payload
         // 必须用它，否则原生歌词页会比自绘层差一个偏移量。
         let shifted = storeLyricsDto(withoutHeader, source: source)
+
+        // 先在后台补齐缺失的官方罗马字/译文；未开启或没有可承担的译文源时，
+        // 仍按原来的时机启动本地翻译。
+        let crossSourceWillTranslate = LyricsCrossSource.considerAfterLoad(source: source, query: query)
+        if !crossSourceWillTranslate {
+            LyricsAutoTranslation.considerAfterLoad()
+        }
 
         return Lyrics.with {
             $0.data = shifted.toSpotifyLyricsData(

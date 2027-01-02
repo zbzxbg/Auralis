@@ -157,6 +157,11 @@ aggressive_marker_removal_description = "删除歌词所有被[]包裹的歌词�
 spicy_cross_validation = "SpicyLyrics交叉验证";
 spicy_cross_validation_description = "解决SpicyLyrics返回的歌词可能被打码和谐的问题。";
 
+lyrics_cross_source = "交叉歌词源";
+lyrics_cross_source_description = "当最终选择的主歌词源缺少官方整行罗马字或译文时，会从其余歌词源采用翻译和罗马字。目前只有每行歌词的正文完全相同时，此功能才会生效。";
+lyrics_cross_source_mixed_provider = "混合歌词";
+lyrics_cross_source_local = "本地";
+
 /* MARK: Premium PopUps */
 
 have_premium_popup = "看来您有一个真实有效的Premium订阅，因此此插件不会修补数据或限制Premium服务器端功能的使用。可以在Auralis设置中管理此操作。";

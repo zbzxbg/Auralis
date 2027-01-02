@@ -79,6 +79,10 @@ var currentLyricsProviderURL: URL? = nil
 /// 条款 §6 要的"链接"就落在这里。
 var currentLyricsContributors: [LyricsContributor] = []
 
+/// 当前歌词采用了其它来源的官方整行罗马字或译文时的分层署名；`nil` 表示单一来源。
+/// 与 `currentLyricsProvider` / `currentLyricsContributors` 同刻写入和清空。
+var currentLyricsCrossSourceProvenance: LyricsCrossSourceProvenance?
+
 /// 这一次取词**是不是**"用户选了 SpicyLyrics 但没填客户端密钥 → 自动改用 Musixmatch"。
 ///
 /// 每首歌在 `CustomLyrics.loadCustomLyricsForCurrentTrack` 入口重算。

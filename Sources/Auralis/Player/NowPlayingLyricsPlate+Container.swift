@@ -62,7 +62,8 @@ extension NowPlayingLyricsPlate {
     }
 
     /// 歌词区**底沿**那条小字署名：`上传者 X · 制作者 Y`（没有社区署名时是彩蛋
-    /// `Thx,Spicy Lyrics!`），**可点**。
+    /// `Thx,Spicy Lyrics!`），**可点**；交叉歌词源生效时是紧凑单行的
+    /// `L:… · R:… · T:…`，不带原上传者/翻译者。
     ///
     /// **不重复提供商** —— 提供商在歌手那一行，这一行只承担条款里"可链接的上传者/制作者"
     /// 那半。拼接规则见 `currentLyricsPlateCreditText`。

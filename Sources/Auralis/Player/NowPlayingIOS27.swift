@@ -2953,7 +2953,15 @@ enum NowPlayingIOS27 {
         // 竖屏：**歌词区左下角**、贴着歌词块的下沿（进度条上沿之上）；宽 300 是有意的，
         // 再往右就压到收藏键（348…396）。
         // 横屏：和底部那行播放键**平排**（同一条中线），靠歌词栏右端。
-        let height: CGFloat = 38
+        let creditSubtitle = NowPlayingLyricsCreditInfo.rolesText
+        let subtitleLineCount = creditSubtitle.isEmpty
+            ? AMLyricsStage.creditEmptySubtitleLines
+            : creditSubtitle.components(separatedBy: "\n").count
+        let height = max(
+            AMLyricsStage.creditMinimumHeight,
+            AMLyricsStage.creditVerticalPadding
+                + CGFloat(subtitleLineCount) * AMLyricsStage.creditSubtitleLineHeight
+        )
         let frame: CGRect
         if let layout = landscapeLayout(in: page), let row = landscapeTransportFrame {
             let right = min(layout.lyrics.maxX, page.bounds.width - page.safeAreaInsets.right - 8)
@@ -2995,7 +3003,7 @@ enum NowPlayingIOS27 {
         }
         view.update(
             title: NowPlayingLyricsCreditInfo.sourceName,
-            subtitle: NowPlayingLyricsCreditInfo.rolesText
+            subtitle: creditSubtitle
         )
         // 这一行带链接（条款 §6 要求 "credit **and link** it"）⇒ 横屏同样可点：歌名右边那两行
         // 是这一层画的，不是 `NowPlayingLyricsPlate` 那条可点署名，所以手势要自己挂。

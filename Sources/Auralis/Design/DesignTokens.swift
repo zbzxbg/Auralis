@@ -200,6 +200,15 @@ enum AMLyricsStage {
     static let farBlur: Double = 3.4
     static let deepestBlur: Double = 5.6
     static let creditOpacity: Double = 0.26
+    /// Lyrics-stage credit block geometry. The subtitle can grow to several lines when
+    /// cross-source layers list `L:` / `R:` / `T:` beneath the mixed provider title.
+    static let creditTitleHeight: CGFloat = 18
+    static let creditSubtitleTop: CGFloat = 19
+    static let creditSubtitleMinimumHeight: CGFloat = 16
+    static let creditSubtitleLineHeight: CGFloat = 14
+    static let creditMinimumHeight: CGFloat = 38
+    static let creditVerticalPadding: CGFloat = 22
+    static let creditEmptySubtitleLines: Int = 0
     static let orbSide: CGFloat = 46
     static let orbBlurRadius: CGFloat = 18
     static let orbFillAlpha: CGFloat = 0.30

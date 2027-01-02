@@ -69,6 +69,12 @@ struct ExperimentsOptions: Codable, Equatable {
     var karaokeVocalRemoval: Bool
     /// 「忽略发热和内存警告」—— 打开后过热与内存警告不再暂停 Karaoke；默认关。
     var karaokeIgnoreResourceWarnings: Bool
+    /// 「交叉歌词源」—— 主歌词落地后，从其它来源补齐缺失的官方整行罗马字或整行译文。
+    ///
+    /// 只在来源返回的歌词行逐行严格对齐时采用（忽略大小写、全半角、空白与标点），
+    /// 不替换主歌词、时间轴或逐词结构，也不复制逐词罗马字。默认关：开启后每首缺少
+    /// 官方罗马字或译文的歌会额外请求其它来源。实现见 `LyricsCrossSource`。
+    var lyricsCrossSource: Bool
 
     init(
         liveContainerSharing: Bool,
@@ -79,7 +85,8 @@ struct ExperimentsOptions: Codable, Equatable {
         pseudoWordByWordLyrics: Bool = false,
         aggressiveMarkerRemoval: Bool = false,
         karaokeVocalRemoval: Bool = false,
-        karaokeIgnoreResourceWarnings: Bool = false
+        karaokeIgnoreResourceWarnings: Bool = false,
+        lyricsCrossSource: Bool = false
     ) {
         self.liveContainerSharing = liveContainerSharing
         self.showInstagramDestination = showInstagramDestination
@@ -90,6 +97,7 @@ struct ExperimentsOptions: Codable, Equatable {
         self.aggressiveMarkerRemoval = aggressiveMarkerRemoval
         self.karaokeVocalRemoval = karaokeVocalRemoval
         self.karaokeIgnoreResourceWarnings = karaokeIgnoreResourceWarnings
+        self.lyricsCrossSource = lyricsCrossSource
     }
 
     /// 手写解码：`liveContainerSharing` 之外那些都是**后加的**字段，早期盘上根本没有它们。
@@ -115,5 +123,6 @@ struct ExperimentsOptions: Codable, Equatable {
             Bool.self,
             forKey: .karaokeIgnoreResourceWarnings
         ) ?? false
+        lyricsCrossSource = try container.decodeIfPresent(Bool.self, forKey: .lyricsCrossSource) ?? false
     }
 }

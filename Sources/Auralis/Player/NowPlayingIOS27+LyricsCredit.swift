@@ -6,7 +6,8 @@
 //
 // 版式就照原生标题行那一块（缩略图右边、与缩略图顶对齐）：
 // · 第一行（原来放歌名的位置）= **歌词来源**（`NetEase` / `AMLL` / `Spicy Lyrics`…）；
-// · 第二行（原来放艺人的位置）= **上传者 / 制作者 / 翻译者**（有哪条写哪条）。
+// · 下方副行（原来放艺人的位置）= **上传者 / 制作者 / 翻译者**（有哪条写哪条）；
+//   交叉歌词源生效时改成三行 `L:` / `R:` / `T:`，不显示原上传者或翻译者。
 //
 // 它只在 `NowPlayingIOS27.lyricsModeActive` 时可见；原生标题行在同一段里淡出
 // （见 `NowPlayingIOS27.placeTitleRow`），收起歌词时两者一起还原。
@@ -37,7 +38,7 @@ final class NowPlayingIOS27LyricsCreditView: UIView {
 
         subtitleLabel.font = .systemFont(ofSize: 11, weight: .regular)
         subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.62)
-        subtitleLabel.numberOfLines = 1
+        subtitleLabel.numberOfLines = 0
         subtitleLabel.lineBreakMode = .byTruncatingTail
         subtitleLabel.accessibilityIdentifier = "auralis-ios27-lyrics-credit-subtitle"
 
@@ -73,8 +74,25 @@ final class NowPlayingIOS27LyricsCreditView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width
-        titleLabel.frame = CGRect(x: 0, y: 0, width: width, height: 18)
-        subtitleLabel.frame = CGRect(x: 0, y: 19, width: width, height: 16)
+        titleLabel.frame = CGRect(
+            x: 0,
+            y: 0,
+            width: width,
+            height: AMLyricsStage.creditTitleHeight
+        )
+        let subtitleLines = renderedSubtitle.components(separatedBy: "\n").count
+        let subtitleHeight = subtitleLabel.isHidden
+            ? AMLyricsStage.creditSubtitleMinimumHeight
+            : max(
+                AMLyricsStage.creditSubtitleMinimumHeight,
+                CGFloat(subtitleLines) * AMLyricsStage.creditSubtitleLineHeight
+            )
+        subtitleLabel.frame = CGRect(
+            x: 0,
+            y: AMLyricsStage.creditSubtitleTop,
+            width: width,
+            height: subtitleHeight
+        )
     }
 }
 
@@ -82,7 +100,8 @@ final class NowPlayingIOS27LyricsCreditView: UIView {
 //
 // 「缩略图右边那两行写什么」——只在这一处拼，视图负责显示。
 //
-// 第一行 = 歌词来源（`currentLyricsProvider`）；第二行 = 上传者 / 制作者 / 翻译者。
+// 第一行 = 歌词来源（`currentLyricsProvider`）；下方 = 上传者 / 制作者 / 翻译者，
+// 或交叉歌词源的三行来源明细。
 // **没有第二行就不画**（`subtitleLabel.isHidden`），不写"暂无署名"这种占位。
 @MainActor
 enum NowPlayingLyricsCreditInfo {
@@ -93,8 +112,12 @@ enum NowPlayingLyricsCreditInfo {
         return provider.isEmpty ? "lyrics_source_unknown".localized : provider
     }
 
-    /// 第二行：有 contributors 就按角色拼；没有就退回 `providerCredit` 里 provider 之后的那段。
+    /// 下方副行：交叉歌词源返回 `L:` / `R:` / `T:` 三行；否则有 contributors 就按角色拼，
+    /// 没有就退回 `providerCredit` 里 provider 之后的那段。
     static var rolesText: String {
+        if let mixed = currentLyricsCrossSourceDetailLines() {
+            return mixed.joined(separator: "\n")
+        }
         // （网易云感觉不展示歌词提供者/翻译提供者）：
         // 同一人既是上传者又是翻译者时合并成 `上传者/翻译者 X`（网易云常见），
         // 不同的人仍是 `上传者 A · 制作者 B`。拼接规则只留一份 —— 与听歌页底沿、

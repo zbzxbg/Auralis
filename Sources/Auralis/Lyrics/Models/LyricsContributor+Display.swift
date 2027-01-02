@@ -11,14 +11,64 @@ extension LyricsContributor.Role {
     var label: String { localizationKey.localized }
 }
 
-/// 拼一条**显示用**的署名：提供商 + 社区贡献者，形如 `Spicy Lyrics · 上传者 X · 制作者 Y`。
+/// 拼一条**显示用**的署名：提供商 + 社区贡献者，形如 `Spicy Lyrics · 上传者 X · 制作者 Y`；
+/// 交叉歌词源生效时返回 `混合歌词` 标题加 `L:` / `R:` / `T:` 三行，不再带原贡献者。
 ///
 /// 自绘歌词页的**页脚**用这一份（那一页没有歌手行，提供商必须自己写出来）。
 ///
 /// 读的是全局状态（`currentLyricsProvider` / `currentLyricsContributors`），
 /// 它们与"当前渲染的那份 dto"同源同时刻写入（见 `CustomLyrics.storeLyricsDto`）。
 func currentLyricsCreditText() -> String {
+    if let mixed = currentLyricsCrossSourceCreditText() { return mixed }
     lyricsCreditText()
+}
+
+/// 交叉歌词源生效时的分层署名：`混合歌词` 标题 + 三行硬编码前缀
+/// `L:`（主歌词）/ `R:`（罗马字）/ `T:`（译文）。不是混合模式时返回 nil。
+func currentLyricsCrossSourceCreditText() -> String? {
+    guard let lines = currentLyricsCrossSourceDetailLines() else { return nil }
+    let title = currentLyricsProvider.trimmingCharacters(in: .whitespacesAndNewlines)
+    let heading = title.isEmpty ? "lyrics_cross_source_mixed_provider".localized : title
+    return ([heading] + lines).joined(separator: "\n")
+}
+
+/// `L:` / `R:` / `T:` 三行正文（不含主标题）。来源名沿用歌词源展示名；
+/// 没有官方层时按实际显示链路标成本地或无。
+func currentLyricsCrossSourceDetailLines() -> [String]? {
+    guard let provenance = currentLyricsCrossSourceProvenance else { return nil }
+
+    let local = "lyrics_cross_source_local".localized
+    let none = "—"
+    let romanization: String
+    if let donor = provenance.romanizationSource {
+        romanization = donor
+    } else if provenance.baseHadRomanization {
+        romanization = provenance.lyricsSource
+    } else if provenance.baseCanRomanize {
+        romanization = local
+    } else {
+        romanization = none
+    }
+
+    let translation: String
+    if let donor = provenance.translationSource {
+        translation = donor
+    } else if provenance.baseHadTranslation {
+        translation = provenance.lyricsSource
+    } else if let translated = currentLyricsDto?.translation,
+              translated.lines.contains(where: {
+                  !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              }) {
+        translation = local
+    } else {
+        translation = none
+    }
+
+    return [
+        "L:\(provenance.lyricsSource)",
+        "R:\(romanization)",
+        "T:\(translation)"
+    ]
 }
 
 /// 听歌页歌词区**底沿那行**专用的署名文本（`NowPlayingLyricsPlate.ensureCreditLabel` 用）。
@@ -33,6 +83,7 @@ func currentLyricsCreditText() -> String {
 /// 链接见 `NowPlayingLyricsPlate.creditLinks`）。
 ///
 /// 所以这一行的形态是：
+/// · 交叉歌词源 → `L:… · R:… · T:…`（单行紧凑版；听歌页的分层块另按三行显示）；
 /// · 有社区署名 → `上传者 X · 制作者 Y`；
 /// · 没有社区署名、且提供商是 Spicy Lyrics → 那句彩蛋 `Thx,Spicy Lyrics!`（用户要的）；
 /// · 没有社区署名、且是别的源 → **空**（整条不出现：那些源本来也没有 uploader/maker
@@ -40,6 +91,9 @@ func currentLyricsCreditText() -> String {
 ///
 /// ⚠️ 自绘歌词页页脚走的是**不带这层规则**的 `currentLyricsCreditText`。
 func currentLyricsPlateCreditText() -> String {
+    if let lines = currentLyricsCrossSourceDetailLines() {
+        return lines.joined(separator: " · ")
+    }
     let roles = lyricsRoleText()
     if !roles.isEmpty { return roles }
 

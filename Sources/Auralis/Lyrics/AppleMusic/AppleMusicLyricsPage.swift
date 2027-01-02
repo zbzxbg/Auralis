@@ -284,9 +284,13 @@ struct AppleMusicLyricsPage: View {
     /// 预览现在也有 `headerContent`，走的是按壳占位算的 `fadeMaskStops`。
     var footerHeight: CGFloat = 116
 
-    /// 歌词提供者那一行（钉在控件栏上方）占的高度：13pt 一行 + 与控件之间的 8pt + 余量。
+    /// 歌词提供者那一块（钉在控件栏上方）占的高度：13pt 一行 + 与控件之间的 8pt + 余量。
     /// 它要进 `scrollInsets.bottom`，否则滚到底时最后一句会压在这行字上。
-    var providerCreditHeight: CGFloat = 30
+    /// 交叉歌词源的分层署名有多行，每多一行加约一行字高。
+    private var providerCreditHeight: CGFloat {
+        let lines = max(1, displayedProviderCredit.components(separatedBy: "\n").count)
+        return 30 + CGFloat(lines - 1) * 16
+    }
 
     /// 是否启用"划动时收起壳"（收起即「全屏歌词」）。
     ///
@@ -932,7 +936,14 @@ struct AppleMusicLyricsPage: View {
         // `currentLyricsPlateCreditText`）。
         let links = NowPlayingLyricsPlate.creditLinks()
 
-        return Text("word_by_word_lyrics_provider".localizeWithFormat(displayedProviderCredit))
+        let footerText: String
+        if currentLyricsCrossSourceProvenance != nil {
+            footerText = currentLyricsCrossSourceCreditText() ?? displayedProviderCredit
+        } else {
+            footerText = "word_by_word_lyrics_provider".localizeWithFormat(displayedProviderCredit)
+        }
+
+        return Text(footerText)
             .font(.system(size: 13))
             .foregroundStyle(
                 primaryColor.opacity(

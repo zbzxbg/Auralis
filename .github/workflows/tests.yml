@@ -566,6 +566,16 @@ jobs:
                  -o lyrics-censor-fill-tests
           ./lyrics-censor-fill-tests
 
+      # 「交叉歌词源」的行对齐门（`LyricsCrossSourceAlignment`）：只接受行数相同、
+      # 顺序相同、逐行归一化后相等的两份歌词；大小写/全半角/空白/标点差异不算不同，
+      # 分行粒度不同、缺行、多行、改字、换序一律拒绝。纯 Foundation，能在这里真编真跑。
+      - name: Cross-source lyrics line alignment (experimental)
+        run: |
+          swiftc Sources/Auralis/Lyrics/LyricsCrossSourceAlignment.swift \
+                 Tests/LyricsCrossSource/main.swift \
+                 -o lyrics-cross-source-tests
+          ./lyrics-cross-source-tests
+
       # AMLL TTML 的 **ruby 注音**（`<ruby>漢<rt>かん</rt></ruby>`）不能被当歌词 ——
       # `text()` 原来把 `rt` 里的读音也拼进正文，于是 ① 那一行多出读音；② 有逐词 span 的行
       # 更糟：`primaryText` 含读音、与词条拼接结果不一致 ⇒ mapper 的不变量失败 ⇒ **整行降级为逐行**

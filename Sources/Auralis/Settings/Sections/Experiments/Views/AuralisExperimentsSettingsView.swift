@@ -15,8 +15,8 @@ import UIKit
 /// 「PetitLyrics 回退逐行」——最后这条现在**无条件生效**，不再有开关。
 /// 它们的问题不在于"依赖外部"，只是作用面在歌词本身，放在这一页等于让人去实验区找日常设置。
 ///
-/// 这一页现在只剩四件：卡拉OK人声分离、Instagram 分享位、SpicyLyrics 交叉验证、
-/// Apple Music 官方 TTML，四件都默认关、且都占准入的 ① 与 ②。
+/// 这一页现在有五件：卡拉OK人声分离、Instagram 分享位、SpicyLyrics 交叉验证、
+/// 交叉歌词源、Apple Music 官方 TTML，五件都默认关、且都占准入的 ① 与 ②。
 struct AuralisExperimentsSettingsView: View {
     /// 二级页要从这里推 —— 这一页是 `UIHostingController` 挂在导航控制器里的，
     /// 没有 SwiftUI `NavigationStack`，`NavigationLink` 不工作（与根页同一条纪律）。
@@ -96,6 +96,15 @@ struct AuralisExperimentsSettingsView: View {
                 Toggle(
                     "spicy_cross_validation".localized,
                     isOn: $experimentsOptions.spicyLyricsCrossValidation
+                )
+            }
+
+            // 交叉歌词源（默认关）：主歌词落地后，仅从逐行严格对齐的其它来源补齐
+            // 缺失的官方整行罗马字与整行译文；不替换主歌词及其时间轴。
+            Section(footer: Text("lyrics_cross_source_description".localized)) {
+                Toggle(
+                    "lyrics_cross_source".localized,
+                    isOn: $experimentsOptions.lyricsCrossSource
                 )
             }
 

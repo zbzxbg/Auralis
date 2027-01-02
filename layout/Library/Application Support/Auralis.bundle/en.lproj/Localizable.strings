@@ -155,6 +155,11 @@ aggressive_marker_removal_description = "Removes every lyric line wrapped in [ ]
 spicy_cross_validation = "Spicy Lyrics cross-validation";
 spicy_cross_validation_description = "Fixes the case where the lyrics Spicy Lyrics returns have words censored out.";
 
+lyrics_cross_source = "Cross-source lyrics";
+lyrics_cross_source_description = "When the finally selected main lyrics source lacks official whole-line romanization or a translation, translation and romanization are taken from other lyrics sources. Currently this feature only takes effect when the text of every lyric line is exactly the same.";
+lyrics_cross_source_mixed_provider = "Mixed lyrics";
+lyrics_cross_source_local = "Local";
+
 /* MARK: Premium PopUps */
 
 have_premium_popup = "It looks like you have an active Premium subscription, so the tweak won't patch the data or restrict the use of Premium server-sided features. You can manage this in the Auralis settings.";

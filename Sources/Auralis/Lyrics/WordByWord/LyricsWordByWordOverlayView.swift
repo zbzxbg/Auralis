@@ -823,7 +823,10 @@ final class LyricsWordByWordOverlayView: UIView, UIScrollViewDelegate {
             footer.textAlignment = .natural
             footer.font = .systemFont(ofSize: 14, weight: .regular)
             footer.textColor = lineColor
-            footer.text = "word_by_word_lyrics_provider".localizeWithFormat(currentLyricsProvider)
+            let providerText = currentLyricsCrossSourceProvenance != nil
+                ? (currentLyricsCrossSourceCreditText() ?? currentLyricsProvider)
+                : currentLyricsProvider
+            footer.text = "word_by_word_lyrics_provider".localizeWithFormat(providerText)
             stackView.addArrangedSubview(footer)
             providerLabel = footer
         }
