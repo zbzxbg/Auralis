@@ -414,6 +414,56 @@ enum TimedLyricTextBuilder {
         return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
     }
 
+    /// Largest fraction of `fontSize` whose single line, including the renderer's long-tone
+    /// safety margins, still fits `availableWidth`. Returns 1 when the nominal size fits.
+    static func singleLineFitFactor(
+        from syllables: [LyricSyllable],
+        text: String,
+        fontSize: CGFloat,
+        fontWeight: LyricsFontWeight,
+        availableWidth: CGFloat
+    ) -> CGFloat {
+        let source = syllables.isEmpty
+            ? text
+            : timedCharacters(from: syllables).map(\.text).joined()
+        guard !source.isEmpty,
+              !source.contains(where: { $0.isNewline }),
+              fontSize.isFinite, fontSize > 0,
+              availableWidth.isFinite, availableWidth > 1 else { return 1 }
+        let wholeWidth = measuredTextWidth(
+            source: source,
+            fontSize: fontSize,
+            fontWeight: fontWeight
+        )
+        guard wholeWidth.isFinite, wholeWidth > 0 else { return 1 }
+        let hasLatin = source.unicodeScalars.contains { scalar in
+            (65...90).contains(scalar.value) || (97...122).contains(scalar.value)
+        }
+        let hasWordSpacing = source.contains { $0.isWhitespace }
+        let safetyFactor: CGFloat = (hasLatin && hasWordSpacing) ? 0.1 : 0.02
+
+        func fits(_ factor: CGFloat) -> Bool {
+            let candidate = fontSize * factor
+            let bleed = AppleMusicLyricsMotionProfile.longToneExpansionPadding(forFontSize: candidate)
+            let safety = max(candidate * safetyFactor, 0.5)
+            let layout = availableWidth - bleed * 2 - safety
+            return wholeWidth * factor <= layout
+        }
+        if fits(1) { return 1 }
+
+        var low: CGFloat = 0
+        var high: CGFloat = 1
+        for _ in 0..<18 {
+            let mid = (low + high) / 2
+            if fits(mid) {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
     /// 在断点处插入 `↵` 便于肉眼核对。
     private static func marked(
         _ source: String,

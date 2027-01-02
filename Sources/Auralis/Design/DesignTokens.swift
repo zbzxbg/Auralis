@@ -178,13 +178,20 @@ enum AMGlassDepthTokens {
     static let fallbackMaterialAlpha: CGFloat = 0.94
 }
 
-/// 歌词舞台：焦点更亮、更近，远景逐级虚化。
+/// Lyric stage: the focused line stays at its fitted size while neighbours step down.
+/// Keeping the focused scale at or below one means no row is enlarged after layout,
+/// so neither leading nor trailing (right-hand duet) rows can grow past their column.
 enum AMLyricsStage {
-    static let focusScale: CGFloat = 1.09
-    static let secondScale: CGFloat = 0.985
-    static let farScale: CGFloat = 0.955
+    static let focusScale: CGFloat = 1.0
+    static let secondScale: CGFloat = 0.97
+    static let midScale: CGFloat = 0.945
+    static let farScale: CGFloat = 0.93
     static let typeLift: Double = 1.06
     static let supplementalLift: Double = 1.02
+    /// Focused rows above this base size receive the editorial type lift; the small preview stays compact.
+    static let liftedTypeMinimumBaseSize: CGFloat = 24
+    /// A focused line is allowed to shrink slightly to stay on one visual line instead of overflowing.
+    static let singleLineFitFloor: CGFloat = 0.88
     static let focusOpacity: Double = 1.0
     static let nearOpacity: Double = 0.54
     static let farOpacity: Double = 0.28

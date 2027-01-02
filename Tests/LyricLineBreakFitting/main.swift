@@ -191,6 +191,28 @@ require(
     "Latin words are not pulled across a break just to avoid an orphan"
 )
 
+// MARK: - 6c. A long Japanese line wraps into balanced visual lines
+
+print("6c. pure CJK lines are balanced instead of leaving a short tail")
+let balancedLine = "苦しくなるほどに美しいな"
+let balancedCharacters = Array(balancedLine)
+let balancedBreaks = LyricLineBreakFitting.reflowBreaks(
+    text: balancedLine,
+    count: balancedCharacters.count,
+    layoutWidth: 200,
+    measure: makeMeasure(balancedCharacters)
+)
+let balancedSegments = LyricLineBreakFitting.segments(
+    count: balancedCharacters.count,
+    breaks: balancedBreaks
+)
+require(balancedSegments.map(\.count) == [6, 6], "twelve glyphs wrap as six plus six")
+requireClose(
+    widestSegment(balancedBreaks, balancedCharacters, 200),
+    0,
+    "the balanced Japanese lines still fit the layout width"
+)
+
 // MARK: - 7. 退化输入不崩
 
 print("7. degenerate inputs")

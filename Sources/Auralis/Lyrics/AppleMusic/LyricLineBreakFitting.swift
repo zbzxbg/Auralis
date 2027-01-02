@@ -77,6 +77,18 @@ enum LyricLineBreakFitting {
             result.insert(cut)
             lineStart = cut
         }
+        // Pure CJK runs have no word boundaries to protect, so greedy filling leaves
+        // a ragged tail. Split them into near-equal visual lines instead, as long as
+        // every resulting line still fits the measured width.
+        if let balanced = balancedCJKBreaks(
+            characters: characters,
+            count: count,
+            layoutWidth: layoutWidth,
+            greedy: result,
+            measure: measure
+        ) {
+            return balanced
+        }
         // Keep a one-character CJK tail from dangling on its own line. Pulling the
         // previous character down makes the final two glyphs a deliberate pair; Latin
         // words are never split here.
@@ -94,6 +106,39 @@ enum LyricLineBreakFitting {
             }
         }
         return result
+    }
+
+    private static func balancedCJKBreaks(
+        characters: [Character],
+        count: Int,
+        layoutWidth: CGFloat,
+        greedy: Set<Int>,
+        measure: (Range<Int>) -> CGFloat
+    ) -> Set<Int>? {
+        guard count > 1, characters.count == count,
+              characters.allSatisfy({ $0.isCJKorKana }) else { return nil }
+        let lineCount = segments(count: count, breaks: greedy).count
+        guard lineCount > 1 else { return nil }
+
+        var cuts: Set<Int> = []
+        var start = 0
+        for index in 0..<(lineCount - 1) {
+            let remainingLines = lineCount - index
+            let remaining = count - start
+            let ideal = start + Int(ceil(Double(remaining) / Double(remainingLines)))
+            var cut = min(max(ideal, start + 1), count - (remainingLines - 1))
+            while cut > start + 1, measure(start..<cut) > layoutWidth {
+                cut -= 1
+            }
+            guard cut > start, cut < count else { return nil }
+            cuts.insert(cut)
+            start = cut
+        }
+
+        let balanced = segments(count: count, breaks: cuts)
+        guard balanced.count == lineCount,
+              balanced.allSatisfy({ $0.count == 1 || measure($0) <= layoutWidth }) else { return nil }
+        return cuts
     }
 
     /// 复核断点：返回 CoreText 的断点 ∪ 补出来的断点。
@@ -174,12 +219,13 @@ enum LyricLineBreakFitting {
 }
 
 private extension Character {
-    /// True for scripts where a line may wrap at any glyph; used only for orphan control.
+    /// True for scripts where a line may wrap at any glyph; used for balanced wrapping and orphan control.
     var isCJKorKana: Bool {
         guard let scalar = unicodeScalars.first else { return false }
         switch scalar.value {
-        case 0x3040...0x30FF, 0x31F0...0x31FF, 0x3400...0x4DBF,
-             0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF:
+        case 0x3000...0x30FF, 0x31F0...0x31FF, 0x3400...0x4DBF,
+             0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF,
+             0xFF01...0xFF60:
             return true
         default:
             return false

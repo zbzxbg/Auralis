@@ -1095,6 +1095,13 @@ struct AppleMusicLyricsPage: View {
         )
         let refinedOpacity = Self.stageOpacity(isFocused: isFocused, distance: stageDistance)
         let refinedBlur = Self.stageBlur(isFocused: isFocused, distance: stageDistance)
+        let rowTypography = Self.stageTypography(
+            base: typography,
+            isFocused: isFocused,
+            refinedStage: refinedStage,
+            line: line,
+            availableWidth: availableWidth
+        )
         // 静态档：每一行都按"焦点行"画（满亮度、不模糊、不缩放），只是没有焦点这一说。
         let focusStrength = isStatic ? 1 : focusStrength(
             isFocused: isFocused,
@@ -1138,7 +1145,7 @@ struct AppleMusicLyricsPage: View {
         // 长音峰值会把首尾字形推出排版宽度；把这段余量留进歌词列内部，
         // 而不是交给外层容器直接裁掉。
         let longToneBleed = AppleMusicLyricsMotionProfile.longToneExpansionPadding(
-            forFontSize: typography.primaryFontSize
+            forFontSize: rowTypography.primaryFontSize
         )
         let textWidth = max(availableWidth - longToneBleed * 2, 1)
 
@@ -1163,7 +1170,7 @@ struct AppleMusicLyricsPage: View {
             alignment: .resolved(isFlipped: isFlipped),
             // 歌词脚本方向：渲染器据此判断翻转行是不是物理居右。
             isRightToLeftLayout: isRightToLeft,
-            typography: typography,
+            typography: rowTypography,
             primaryColor: primaryColor,
             appliesTimingEffects: isActive,
             showsBackgroundVocals: showsBackgroundVocals,
@@ -1250,8 +1257,35 @@ struct AppleMusicLyricsPage: View {
         if reduceMotion { return 1 }
         if isFocused { return AMLyricsStage.focusScale }
         if distance <= 1 { return AMLyricsStage.secondScale }
-        if distance == 2 { return 0.968 }
+        if distance == 2 { return AMLyricsStage.midScale }
         return AMLyricsStage.farScale
+    }
+
+    /// Focused rows get the editorial lift, then shrink just enough to stay on one line.
+    /// The fit runs before the text builder so wrapping and drawing use the same width.
+    @MainActor
+    private static func stageTypography(
+        base: LyricsTypographyScale,
+        isFocused: Bool,
+        refinedStage: Bool,
+        line: LyricLine,
+        availableWidth: CGFloat
+    ) -> LyricsTypographyScale {
+        guard refinedStage, isFocused,
+              base.primaryFontSize >= AMLyricsStage.liftedTypeMinimumBaseSize else { return base }
+        let lifted = base.scaled(
+            primaryBy: AMLyricsStage.typeLift,
+            supplementalBy: AMLyricsStage.supplementalLift
+        )
+        let factor = TimedLyricTextBuilder.singleLineFitFactor(
+            from: line.syllables,
+            text: line.text,
+            fontSize: lifted.primaryFontSize,
+            fontWeight: .semibold,
+            availableWidth: availableWidth
+        )
+        guard factor >= AMLyricsStage.singleLineFitFloor, factor < 0.999 else { return lifted }
+        return lifted.scaled(primaryBy: Double(factor), supplementalBy: 1)
     }
 
     private static func stageOpacity(isFocused: Bool, distance: Int) -> Double {

@@ -110,6 +110,7 @@ struct AppleMusicLyricsOverlayView: View {
     private var showsShell: Bool { showsProviderFooter }
 
     /// 这一页该用的排版：先按容器选档，再套「歌词 → 文字」那两档倍率。
+    /// 舞台精修的焦点字重与适配在行内按可用宽度计算，这里只给基础档。
     ///
     /// 内嵌预览卡片（`showsPreviewHeader`）**不套倍率**：那张卡只有 200pt 高，字号是照它的
     /// 容器量出来的，放大一档就会顶爆；而且它并不是用户调字号时看的那一档。
@@ -117,15 +118,11 @@ struct AppleMusicLyricsOverlayView: View {
     /// 读的是静态 getter（不是从外面推入的属性）：`update` 在布局参数没变时会提前 return，
     /// 不重建 rootView —— 推入的值会一直停在旧值，按"改完设置回来看还是老样子"。
     private var pageTypography: LyricsTypographyScale {
-        let lift = UserDefaults.lyricsStageRefinement
         if showsProviderFooter {
-            let scaled = LyricsTypographyScale.fullscreen.applyingUserScale(
+            return LyricsTypographyScale.fullscreen.applyingUserScale(
                 text: NgzhwmSettingsViewModel.lyricsTextScale,
                 spacing: NgzhwmSettingsViewModel.lyricsLineSpacingScale
             )
-            return lift
-                ? scaled.scaled(primaryBy: AMLyricsStage.typeLift, supplementalBy: AMLyricsStage.supplementalLift)
-                : scaled
         }
         if showsPreviewHeader {
             return .preview
@@ -133,13 +130,10 @@ struct AppleMusicLyricsOverlayView: View {
         // 播放器这一档：竖屏是 `.player`；横屏两栏的右栏一律换 `.landscape`
         // （右栏更宽 ⇒ 字号可以再大一档；更矮 ⇒ 块距收紧，见那个常量的说明）。
         let base: LyricsTypographyScale = lyricsUsesLandscapeDensity ? .landscape : .player
-        let scaled = base.applyingUserScale(
+        return base.applyingUserScale(
             text: NgzhwmSettingsViewModel.lyricsTextScale,
             spacing: NgzhwmSettingsViewModel.lyricsLineSpacingScale
         )
-        return lift
-            ? scaled.scaled(primaryBy: AMLyricsStage.typeLift, supplementalBy: AMLyricsStage.supplementalLift)
-            : scaled
     }
 
     /// **译文要不要画** —— 尊重"歌词页面"里的那套选择。
