@@ -207,7 +207,12 @@ enum AMHomeEditorial {
     static let heroCornerRadius: CGFloat = 24
     static let heroPadding: CGFloat = 16
     static let heroArtSide: CGFloat = 178
-    static let tileCornerRadius: CGFloat = 21
+    /// Shared outer radius for Home glass surfaces: the hero and shortcut tiles match.
+    static let tileCornerRadius: CGFloat = 24
+    /// Nested artwork inside a shortcut tile uses a visibly smaller radius than its surface.
+    static let tileCoverRadius: CGFloat = 12
+    /// Nested artwork inside the hero uses the next step of the same radius scale.
+    static let secondaryArtCornerRadius: CGFloat = 16
     static let tileRimAlpha: CGFloat = 0.24
     static let tileGlassAlpha: CGFloat = 0.42
     static let tileBlurRadius: CGFloat = 20

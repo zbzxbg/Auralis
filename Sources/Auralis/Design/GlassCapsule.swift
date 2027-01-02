@@ -98,6 +98,8 @@ final class AuralisGlassView: UIVisualEffectView {
     private let tintBacking = UIView()
     private let rimLayer = CAGradientLayer()
     private let rimMask = CAShapeLayer()
+    /// When true the dark legibility bed is supplied by a sibling behind this effect view.
+    private var usesExteriorBackdrop = false
 
     init(depth: GlassDepth?, refined: Bool) {
         super.init(effect: nil)
@@ -122,6 +124,12 @@ final class AuralisGlassView: UIVisualEffectView {
         fatalError("init(coder:) is not supported")
     }
 
+    /// Lets a caller supply the shared dark backdrop behind this glass instead of tinting
+    /// above it. The mini player uses this so it matches the system tab bar platter.
+    func setExteriorBackdrop(_ enabled: Bool) {
+        usesExteriorBackdrop = enabled
+    }
+
     /// Re-reads the live preferences. Called on every mini-bar layout pass, so a depth
     /// change in Settings takes effect the next time the bar is laid out.
     func applyRefinedStyle() {
@@ -141,8 +149,11 @@ final class AuralisGlassView: UIVisualEffectView {
             effect = UIBlurEffect(style: style)
         }
         let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
-        tintBacking.isHidden = reduceTransparency
-        tintBacking.backgroundColor = UIColor.black.withAlphaComponent(reduceTransparency ? 0 : depth.backingAlpha)
+        let hidesTint = reduceTransparency || usesExteriorBackdrop
+        tintBacking.isHidden = hidesTint
+        tintBacking.backgroundColor = hidesTint
+            ? UIColor.clear
+            : UIColor.black.withAlphaComponent(depth.backingAlpha)
         rimLayer.isHidden = false
         layer.borderWidth = 0
         layer.borderColor = UIColor.clear.cgColor

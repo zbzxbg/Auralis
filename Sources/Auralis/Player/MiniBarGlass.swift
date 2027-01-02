@@ -33,6 +33,7 @@ enum MiniBarGlassPlate {
     private static let fallbackWidthRatio: CGFloat = 360.0 / 414.0
 
     private static var plateKey: UInt8 = 0
+    private static var backdropKey: UInt8 = 0
     private static var hostClipKey: UInt8 = 0
     private static var originalColorKey: UInt8 = 0
     private static var originalClipKey: UInt8 = 0
@@ -207,9 +208,37 @@ enum MiniBarGlassPlate {
                 )
             }
         }
-        if plate.superview !== host || host.subviews.first !== plate {
-            host.insertSubview(plate, at: 0)
+        let backdrop: GlassBackdropView
+        if let existing = objc_getAssociatedObject(host, &backdropKey) as? GlassBackdropView {
+            backdrop = existing
+        } else {
+            let fresh = GlassBackdropView(frame: target)
+            fresh.layer.cornerRadius = GlassCapsule.cornerRadius
+            fresh.autoresizingMask = []
+            objc_setAssociatedObject(host, &backdropKey, fresh, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            backdrop = fresh
         }
+        let refined = UserDefaults.chromeRefinement
+        backdrop.isHidden = !refined
+        if refined {
+            let depth = GlassDepth.current
+            if backdrop.depth != depth { backdrop.depth = depth }
+            if backdrop.frame != target { backdrop.frame = target }
+            if abs(backdrop.layer.cornerRadius - GlassCapsule.cornerRadius) > 0.01 {
+                backdrop.layer.cornerRadius = GlassCapsule.cornerRadius
+            }
+        }
+        if backdrop.superview !== host {
+            host.insertSubview(backdrop, at: 0)
+        }
+        if plate.superview !== host || host.subviews.first === plate {
+            host.insertSubview(plate, aboveSubview: backdrop)
+        } else if let backdropIndex = host.subviews.firstIndex(where: { $0 === backdrop }),
+                  let plateIndex = host.subviews.firstIndex(where: { $0 === plate }),
+                  plateIndex != backdropIndex + 1 {
+            host.insertSubview(plate, aboveSubview: backdrop)
+        }
+        (plate as? AuralisGlassView)?.setExteriorBackdrop(refined)
         (plate as? AuralisGlassView)?.applyRefinedStyle()
 
         // ② 内容等比缩进胶囊（两条等宽的唯一办法；只动 transform，不动布局）。
@@ -250,6 +279,10 @@ enum MiniBarGlassPlate {
             plate.removeFromSuperview()
             objc_setAssociatedObject(host, &plateKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             writeDebugLog("[MiniBarGlass] glass removed (switch off)")
+        }
+        if let host, let backdrop = objc_getAssociatedObject(host, &backdropKey) as? GlassBackdropView {
+            backdrop.removeFromSuperview()
+            objc_setAssociatedObject(host, &backdropKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
         if let host, objc_getAssociatedObject(host, &hostClipKey) != nil {
             host.clipsToBounds = true

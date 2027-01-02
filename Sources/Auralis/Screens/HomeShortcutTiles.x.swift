@@ -49,6 +49,9 @@ enum HomeTileTint {
     // MARK: - 状态
 
     private static var surfaceKey: UInt8 = 0
+    /// Spotify's own full-size fill view beneath our surface. It stays in place for exact restore.
+    private static var nativeFillKey: UInt8 = 0
+    private static var fillOriginalHiddenKey: UInt8 = 0
     /// 这张卡上一次染色用的**是哪一张 UIImage** —— 复用时旧图还挂着，靠它区分"已经染过"与"换了内容"。
     private static var tintedImageKey: UInt8 = 0
     /// 复查链是否在跑（有值就不再挂第二条）。
@@ -86,7 +89,7 @@ enum HomeTileTint {
         let surface = surfaceIn(tile)
         if surface.superview !== tile { return }
         if surface.frame != tile.bounds { surface.frame = tile.bounds }
-        styleSurface(surface)
+        styleSurface(surface, in: tile)
 
         // ② 图还没到：等它到了再补（`startWatchdog` 会自己复查）。
         guard let image = cover.image else {
@@ -269,7 +272,8 @@ enum HomeTileTint {
 
         let layer = square.layer
         // 圆角是**画**出来的，会跟着 transform 一起缩 ⇒ 除以 scale 才是看上去的那个半径（pw 逐字）。
-        let radius = coverRadius / scale
+        let preferred = refinedTileStyle ? AMHomeEditorial.tileCoverRadius : coverRadius
+        let radius = preferred / scale
         if layer.cornerRadius != radius { layer.cornerRadius = radius }
         if layer.cornerCurve != .continuous { layer.cornerCurve = .continuous }
         if !layer.masksToBounds { layer.masksToBounds = true }
@@ -289,11 +293,14 @@ enum HomeTileTint {
     private static func surfaceIn(_ tile: UIView) -> UIView {
         if let existing = objc_getAssociatedObject(tile, &surfaceKey) as? UIView {
             if existing.superview !== tile {
-                if let fill = tile.subviews.first(where: { $0.frame == tile.bounds }) {
+                if let fill = nativeFill(in: tile, excluding: existing) {
                     tile.insertSubview(existing, aboveSubview: fill)
                 } else {
                     tile.insertSubview(existing, at: 0)
                 }
+            }
+            if let fill = nativeFill(in: tile, excluding: existing) {
+                objc_setAssociatedObject(tile, &nativeFillKey, fill, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             }
             return existing
         }
@@ -305,7 +312,8 @@ enum HomeTileTint {
         surface.layer.cornerRadius = AMHomeEditorial.tileCornerRadius
         surface.layer.cornerCurve = .continuous
         surface.layer.masksToBounds = true
-        if let fill = tile.subviews.first(where: { $0.frame == tile.bounds }) {
+        if let fill = nativeFill(in: tile, excluding: nil) {
+            objc_setAssociatedObject(tile, &nativeFillKey, fill, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             tile.insertSubview(surface, aboveSubview: fill)
         } else {
             tile.insertSubview(surface, at: 0)
@@ -318,10 +326,35 @@ enum HomeTileTint {
 
     private static let glassLayerName = "auralis-home-tile-glass"
 
-    /// 首页重设计层的快捷卡片：大圆角、柔亮上缘、向下沉的黑玻璃。
-    /// 只改我们自己插的那一层，不碰 Spotify 的填充、封面与标题；关掉开关会精确还原成 8pt 圆角。
-    private static func styleSurface(_ surface: UIView) {
-        let refined = UserDefaults.homeEditorial || UserDefaults.chromeRefinement
+    private static var refinedTileStyle: Bool {
+        UserDefaults.homeEditorial || UserDefaults.chromeRefinement
+    }
+
+    private static func nativeFill(in tile: UIView, excluding surface: UIView?) -> UIView? {
+        tile.subviews.first { $0 !== surface && $0.frame == tile.bounds }
+    }
+
+    /// Home shortcut glass: a shared outer radius, a soft top rim and a sinking dark gradient.
+    /// Spotify's original full-size fill is hidden while refined because its smaller radius would
+    /// peek out around the new corners; disabling the refinement restores it untouched.
+    private static func styleSurface(_ surface: UIView, in tile: UIView) {
+        let refined = refinedTileStyle
+        let fill = nativeFill(in: tile, excluding: surface)
+            ?? (objc_getAssociatedObject(tile, &nativeFillKey) as? UIView)
+        if let fill {
+            if refined {
+                if objc_getAssociatedObject(fill, &fillOriginalHiddenKey) == nil {
+                    objc_setAssociatedObject(
+                        fill, &fillOriginalHiddenKey, NSNumber(value: fill.isHidden),
+                        .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+                    )
+                }
+                if !fill.isHidden { fill.isHidden = true }
+            } else if let original = objc_getAssociatedObject(fill, &fillOriginalHiddenKey) as? NSNumber {
+                fill.isHidden = original.boolValue
+                objc_setAssociatedObject(fill, &fillOriginalHiddenKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }

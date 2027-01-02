@@ -2,29 +2,38 @@ import Foundation
 import QuartzCore
 import UIKit
 
-/// The editorial hero and ambient field layered over Spotify's stock Home feed.
+/// The editorial carousel layered into Spotify's own Home feed.
 ///
-/// The feed keeps its own data source and recycling; this layer only reserves room
-/// for a featured card at the top by extending the scroll view's top content inset.
-/// The hero is pinned in page coordinates and translated by the scroll offset, so it
-/// behaves like part of the feed without being a foreign cell inside Spotify's
-/// collection view. Everything is reversible: turning the option off removes the
-/// view and restores the original inset, heading fonts and first responder state.
+/// The feed keeps its data source and recycling. The carousel is a real subview of the
+/// feed scroll view, placed in the extra top inset the feed reserves for it: it scrolls
+/// away with the page, participates in the scroll view's gesture hierarchy, and never
+/// stays pinned over content. Each page is a control backed by one live shortcut tile.
+/// Turning the option off removes the host, restores the original inset, heading fonts
+/// and every view touched by the refinement.
 @MainActor
 enum HomeEditorial {
+
+    struct Item {
+        weak var tile: UIView?
+        let title: String
+        let image: UIImage?
+        let palette: AmbientPalette
+    }
 
     private static weak var attachedPage: UIView?
     private static weak var scrollView: UIScrollView?
     private static weak var overlay: HomeEditorialOverlayView?
-    private static weak var primaryTile: UIView?
     private static var baseInsetTop: CGFloat = 0
     private static var appliedDelta: CGFloat = 0
     private static var anchoredY: CGFloat?
     private static var lastSignature = ""
     private static var lastHeadingScan: CFTimeInterval = 0
     private static var headingFonts: [ObjectIdentifier: (label: UILabel, font: UIFont, alpha: CGFloat)] = [:]
-    private static let headingLabels = NSHashTable<UILabel>.weakObjects()
     private static var didLog = false
+    private static var refreshTask: Task<Void, Never>?
+    private static var refreshAttempts = 0
+
+    private static let maxPages = 5
 
     // MARK: - Entry
 
@@ -44,112 +53,125 @@ enum HomeEditorial {
         let header = findHomeHeader(in: page)
         guard header != nil || !allTiles.isEmpty else { return }
         let headerBottom = header.map { $0.convert($0.bounds, to: page).maxY } ?? 0
+        let compactTiles = allTiles.filter {
+            $0.frame.height >= 40 && $0.frame.height <= 80
+                && $0.frame.width >= 120 && $0.frame.width <= 400
+                && $0.frame.minY > headerBottom - 20
+        }
 
         if scrollView !== scroll {
             detachFromScroll()
             scrollView = scroll
             baseInsetTop = scroll.contentInset.top
             appliedDelta = AMHomeEditorial.heroHeight + AMHomeEditorial.heroGap
-            let wasAtTop = scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 2
+            let oldInsetTop = scroll.contentInset.top
+            let oldAdjustedTop = scroll.adjustedContentInset.top
             let oldOffset = scroll.contentOffset.y
-            scroll.contentInset.top = baseInsetTop + appliedDelta
+            let wasAtTop = oldOffset <= -oldAdjustedTop + 2
+            let proposedAnchor = compactTiles.first?.frame.minY ?? (headerBottom + 14)
+            anchoredY = proposedAnchor
+            scroll.contentInset.top = oldInsetTop + appliedDelta
             if wasAtTop {
                 scroll.contentOffset.y = -scroll.adjustedContentInset.top
             } else {
                 scroll.contentOffset.y = oldOffset - appliedDelta
             }
+            writeDetailedLog(
+                "[HomeEditorial] attach scroll \(shortName(type(of: scroll))) frame \(frameText(scroll.frame))"
+                    + " oldInset=\(Int(oldInsetTop)) oldAdjusted=\(Int(oldAdjustedTop)) oldOffset=\(Int(oldOffset))"
+                    + " wasAtTop=\(wasAtTop) anchor=\(Int(proposedAnchor))"
+                    + " newInset=\(Int(scroll.contentInset.top)) newAdjusted=\(Int(scroll.adjustedContentInset.top))"
+                    + " newOffset=\(Int(scroll.contentOffset.y))"
+            )
         } else if abs(scroll.contentInset.top - (baseInsetTop + appliedDelta)) > 0.5 {
             // Spotify sometimes rewrites the inset after a refresh. Only repair the
             // top component; bottom insets belong to the mini player/tab bar.
             scroll.contentInset.top = baseInsetTop + appliedDelta
         }
 
-        let visibleTiles = allTiles.filter {
-            $0.frame.height > 30 && $0.frame.width > 100 && $0.frame.minY > headerBottom - 20
-        }
-        let anchorY: CGFloat
-        if let anchoredY {
-            anchorY = anchoredY
-        } else if let first = visibleTiles.first {
-            anchorY = first.frame.minY
-            anchoredY = anchorY
-        } else {
-            anchorY = headerBottom + 14
-            anchoredY = anchorY
-        }
+        let anchorY = anchoredY ?? (compactTiles.first?.frame.minY ?? headerBottom + 14)
+        anchoredY = anchorY
+        // The host lives in scroll content coordinates. The added inset is exactly its
+        // height plus the gap, so `-appliedDelta` sits above the original content origin
+        // and lands at the old top of the feed once the scroll rests at its new top.
+        let originY = -appliedDelta
         let overlayFrame = CGRect(
             x: 0,
-            y: 0,
+            y: originY,
             width: page.bounds.width,
-            height: anchorY + AMHomeEditorial.heroHeight + AMHomeEditorial.heroHalo
+            height: AMHomeEditorial.heroHeight + AMHomeEditorial.heroHalo
         )
-        let hero: HomeEditorialOverlayView
-        if let existing = overlay, existing.superview === page {
-            hero = existing
-            if hero.anchorY != anchorY { hero.anchorY = anchorY }
-            if hero.frame != overlayFrame { hero.frame = overlayFrame }
+
+        let items = editorialItems(from: compactTiles)
+        let signature = items.map {
+            "\($0.title)#\($0.image.map { String(ObjectIdentifier($0).hashValue) } ?? "nil")"
+        }.joined(separator: "|") + "#\(Int(page.bounds.width))"
+
+        let host: HomeEditorialOverlayView
+        if let existing = overlay, existing.superview === scroll {
+            host = existing
+            if existing.frame != overlayFrame { existing.frame = overlayFrame }
         } else {
+            overlay?.removeFromSuperview()
             let fresh = HomeEditorialOverlayView(frame: overlayFrame)
-            fresh.anchorY = anchorY
-            placeOverlay(fresh, in: page, scroll: scroll, header: header)
+            scroll.addSubview(fresh)
             overlay = fresh
-            hero = fresh
+            host = fresh
+            lastSignature = ""
+        }
+        if scroll.subviews.last !== host {
+            scroll.bringSubviewToFront(host)
         }
 
-        let firstTile = visibleTiles.first?.view
-        primaryTile = firstTile
-        let primaryImage = firstTile.flatMap { image(in: $0) }
-        let primaryTitle = firstTile.flatMap { label(in: $0) }
-            ?? "home_top_picks_fallback_title".localized
-        let secondTile = visibleTiles.dropFirst().first?.view
-        let secondaryImage = secondTile.flatMap { image(in: $0) }
-        let secondaryTitle = secondTile.flatMap { label(in: $0) } ?? ""
-        let signature = [
-            primaryTitle,
-            secondaryTitle,
-            primaryImage.map { String(ObjectIdentifier($0).hashValue) } ?? "nil",
-            secondaryImage.map { String(ObjectIdentifier($0).hashValue) } ?? "nil",
-            "\(Int(overlayFrame.width))x\(Int(overlayFrame.height))",
-        ].joined(separator: "|")
         if signature != lastSignature {
             lastSignature = signature
-            let action = primaryTile.flatMap {
-                NowPlayingIOS27.tapAction(for: $0, label: "home top picks")
+            refreshAttempts = 0
+            let onActivate: (Item) -> Void = { item in
+                activate(tile: item.tile, title: item.title)
             }
-            hero.configure(
-                primaryImage: primaryImage,
-                primaryTitle: primaryTitle,
-                secondaryImage: secondaryImage,
-                secondaryTitle: secondaryTitle,
-                onActivate: action
+            host.configure(items: items, onActivate: onActivate)
+            writeDetailedLog(
+                "[HomeEditorial] configured \(items.count) page(s): "
+                    + items.map { "\($0.title)[\($0.image == nil ? "no image" : "image")]" }.joined(separator: ", ")
             )
         }
-
-        let restOffset = -scroll.adjustedContentInset.top
-        let travel = max(0, scroll.contentOffset.y - restOffset)
-        hero.setScrollTravel(travel)
 
         let now = CACurrentMediaTime()
         if now - lastHeadingScan >= 0.5 {
             lastHeadingScan = now
-            styleSectionHeadings(in: scroll, page: page, header: header, overlay: hero)
+            styleSectionHeadings(in: scroll, page: page, header: header, overlay: host)
+        }
+
+        let wantedCount = min(maxPages, compactTiles.count)
+        let incomplete = compactTiles.isEmpty
+            || items.count < wantedCount
+            || items.prefix(wantedCount).contains { $0.image == nil }
+        if incomplete {
+            scheduleRefresh(for: page)
+        } else {
+            refreshTask?.cancel()
+            refreshTask = nil
+            refreshAttempts = 0
         }
 
         if !didLog {
             didLog = true
             writeDetailedLog(
-                "[HomeEditorial] attached — hero y=\(Int(anchorY))"
-                    + " \(Int(overlayFrame.width))×\(Int(overlayFrame.height)),"
-                    + " tiles=\(allTiles.count), inset=\(Int(scroll.contentInset.top))"
+                "[HomeEditorial] attached — host contentY=\(Int(originY)) pageY=\(Int(anchorY))"
+                    + " size=\(Int(overlayFrame.width))x\(Int(overlayFrame.height))"
+                    + " adjustedTop=\(Int(scroll.adjustedContentInset.top)) offset=\(Int(scroll.contentOffset.y))"
+                    + " tiles=\(allTiles.count) compact=\(compactTiles.count) inset=\(Int(scroll.contentInset.top))"
             )
         }
     }
 
     /// Restores every mutation. Safe to call repeatedly.
     static func teardown() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        refreshAttempts = 0
         overlay?.removeFromSuperview()
         overlay = nil
-        primaryTile = nil
         anchoredY = nil
         lastSignature = ""
         lastHeadingScan = 0
@@ -160,6 +182,8 @@ enum HomeEditorial {
     }
 
     private static func detachFromScroll() {
+        overlay?.removeFromSuperview()
+        overlay = nil
         if let scroll = scrollView, appliedDelta > 0 {
             let restored = max(0, scroll.contentInset.top - appliedDelta)
             if abs(scroll.contentInset.top - restored) > 0.5 {
@@ -170,6 +194,74 @@ enum HomeEditorial {
         appliedDelta = 0
         baseInsetTop = 0
         anchoredY = nil
+    }
+
+    /// Covers artwork that arrives after the first layout pass without adding a timer.
+    private static func scheduleRefresh(for page: UIView) {
+        guard refreshTask == nil, refreshAttempts < 12 else { return }
+        refreshAttempts += 1
+        refreshTask = Task { @MainActor [weak page] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            refreshTask = nil
+            guard let page, attachedPage === page else { return }
+            apply(to: page)
+        }
+    }
+
+    // MARK: - Items
+
+    private static func editorialItems(from tiles: [(frame: CGRect, view: UIView)]) -> [Item] {
+        var result: [Item] = []
+        var seenTitles = Set<String>()
+        for entry in tiles {
+            let tile = entry.view
+            guard let title = label(in: tile), seenTitles.insert(title).inserted else { continue }
+            let art = image(in: tile)
+            let palette = art.map { AmbientPalette.make(from: $0) }
+                ?? AmbientPalette(
+                    primary: AmbientPalette.warmFallback,
+                    secondary: AmbientPalette.coolFallback,
+                    tertiary: AmbientPalette.warmFallback
+                )
+            result.append(Item(tile: tile, title: title, image: art, palette: palette))
+            if result.count >= maxPages { break }
+        }
+        if result.isEmpty {
+            result.append(
+                Item(
+                    tile: nil,
+                    title: "home_top_picks_fallback_title".localized,
+                    image: nil,
+                    palette: AmbientPalette(
+                        primary: AmbientPalette.warmFallback,
+                        secondary: AmbientPalette.coolFallback,
+                        tertiary: AmbientPalette.warmFallback
+                    )
+                )
+            )
+        }
+        return result
+    }
+
+    private static func activate(tile: UIView?, title: String) {
+        guard let tile else {
+            writeDetailedLog("[HomeEditorial] activate \"\(title)\" skipped — no backing tile")
+            return
+        }
+        writeDetailedLog(
+            "[HomeEditorial] activate \"\(title)\" tile=\(shortName(type(of: tile)))"
+                + " isControl=\(tile is UIControl)"
+        )
+        if let action = NowPlayingIOS27.tapAction(for: tile, label: "home top picks") {
+            action()
+            return
+        }
+        if tile.accessibilityActivate() {
+            writeDetailedLog("[HomeEditorial] activate \"\(title)\" used accessibilityActivate")
+        } else {
+            writeDetailedLog("[HomeEditorial] activate \"\(title)\" found no native target")
+        }
     }
 
     // MARK: - View lookup
@@ -190,6 +282,7 @@ enum HomeEditorial {
             let view = queue.removeFirst()
             visited += 1
             if let scroll = view as? UIScrollView, !(scroll is UITextView),
+               !(scroll is HomeEditorialPagerView),
                scroll.bounds.width >= page.bounds.width * 0.78,
                scroll.bounds.height >= page.bounds.height * 0.45,
                scroll.isScrollEnabled,
@@ -261,31 +354,12 @@ enum HomeEditorial {
         return fallback?.isEmpty == false ? fallback : nil
     }
 
-    private static func directChild(containing view: UIView, in root: UIView) -> UIView? {
-        var current: UIView? = view
-        var depth = 0
-        while let node = current, node !== root, depth < 30 {
-            if node.superview === root { return node }
-            current = node.superview
-            depth += 1
-        }
-        return nil
+    private static func shortName(_ type: AnyClass) -> String {
+        NSStringFromClass(type)
     }
 
-    private static func placeOverlay(
-        _ hero: UIView,
-        in page: UIView,
-        scroll: UIScrollView,
-        header: UIView?
-    ) {
-        if let scrollTop = directChild(containing: scroll, in: page) {
-            page.insertSubview(hero, aboveSubview: scrollTop)
-        } else {
-            page.addSubview(hero)
-        }
-        if let header, let headerTop = directChild(containing: header, in: page), headerTop !== hero {
-            page.bringSubviewToFront(headerTop)
-        }
+    private static func frameText(_ frame: CGRect) -> String {
+        "\(Int(frame.origin.x)),\(Int(frame.origin.y)),\(Int(frame.width)),\(Int(frame.height))"
     }
 
     // MARK: - Calmer section headings
@@ -313,7 +387,6 @@ enum HomeEditorial {
                !isInsideShortcutTile(view) {
                 let key = ObjectIdentifier(label)
                 if headingFonts[key] == nil {
-                    headingLabels.add(label)
                     headingFonts[key] = (label, current, label.alpha)
                 }
                 if label.font.pointSize > AMHomeEditorial.sectionTitleSize + 0.5 {
@@ -344,24 +417,18 @@ enum HomeEditorial {
             entry.label.alpha = entry.alpha
         }
         headingFonts.removeAll()
-        headingLabels.removeAllObjects()
     }
 }
 
-/// The floating card + ambient wash. It only hit-tests the card, never the feed.
+/// Ambient wash plus the horizontal pager. The host is a subview of the feed scroll view,
+/// so the outer vertical pan scrolls it away; the inner pager only handles horizontal pages.
 @MainActor
 final class HomeEditorialOverlayView: UIView {
 
-    var anchorY: CGFloat = 0
     private let ambientLayer = CAGradientLayer()
     private let glowLayer = CAGradientLayer()
-    private let card = HomeEditorialCardControl()
-    private var palette = AmbientPalette(
-        primary: AmbientPalette.warmFallback,
-        secondary: AmbientPalette.coolFallback,
-        tertiary: AmbientPalette.warmFallback
-    )
-    private var scrollTravel: CGFloat = 0
+    private let pager = HomeEditorialPagerView(frame: .zero)
+    private let pageControl = UIPageControl()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -389,23 +456,30 @@ final class HomeEditorialOverlayView: UIView {
         glowLayer.locations = [NSNumber(value: 0.0), NSNumber(value: 1.0)]
         layer.addSublayer(glowLayer)
 
-        addSubview(card)
+        addSubview(pager)
+
+        pageControl.isUserInteractionEnabled = false
+        pageControl.currentPageIndicatorTintColor = UIColor.white.withAlphaComponent(0.92)
+        pageControl.pageIndicatorTintColor = UIColor.white.withAlphaComponent(0.28)
+        pageControl.backgroundStyle = .minimal
+        pageControl.hidesForSinglePage = true
+        addSubview(pageControl)
+
+        pager.onPageChanged = { [weak self] index in
+            self?.pageControl.currentPage = index
+        }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
 
-    func configure(
-        primaryImage: UIImage?,
-        primaryTitle: String,
-        secondaryImage: UIImage?,
-        secondaryTitle: String,
-        onActivate: (() -> Void)?
-    ) {
-        if let primaryImage {
-            palette = AmbientPalette.make(from: primaryImage)
-        }
+    func configure(items: [HomeEditorial.Item], onActivate: @escaping (HomeEditorial.Item) -> Void) {
+        let palette = items.first?.palette ?? AmbientPalette(
+            primary: AmbientPalette.warmFallback,
+            secondary: AmbientPalette.coolFallback,
+            tertiary: AmbientPalette.warmFallback
+        )
         ambientLayer.colors = [
             palette.primary.withAlphaComponent(0.86).cgColor,
             palette.secondary.withAlphaComponent(0.58).cgColor,
@@ -423,24 +497,11 @@ final class HomeEditorialOverlayView: UIView {
             palette.primary.withAlphaComponent(0.14).cgColor,
             UIColor.clear.cgColor,
         ]
-        card.configure(
-            palette: palette,
-            primaryImage: primaryImage,
-            primaryTitle: primaryTitle,
-            secondaryImage: secondaryImage,
-            secondaryTitle: secondaryTitle,
-            onActivate: onActivate
-        )
+        pageControl.numberOfPages = max(1, items.count)
+        pageControl.currentPage = 0
+        pageControl.isHidden = items.count <= 1
+        pager.configure(items: items, onActivate: onActivate)
         setNeedsLayout()
-    }
-
-    func setScrollTravel(_ travel: CGFloat) {
-        scrollTravel = max(0, travel)
-        let fade = max(0, 1 - scrollTravel / (AMHomeEditorial.heroHeight * 1.15))
-        ambientLayer.opacity = Float(fade)
-        glowLayer.opacity = Float(fade)
-        setNeedsLayout()
-        layoutIfNeeded()
     }
 
     override func layoutSubviews() {
@@ -452,27 +513,117 @@ final class HomeEditorialOverlayView: UIView {
             x: bounds.width * 0.18,
             y: 0,
             width: bounds.width * 1.12,
-            height: min(bounds.height, anchorY + AMHomeEditorial.heroHeight + 60)
+            height: min(bounds.height, AMHomeEditorial.heroHeight + 150)
         )
         CATransaction.commit()
-        let cardWidth = max(200, bounds.width - AMHomeEditorial.heroPadding * 2)
-        card.frame = CGRect(
-            x: AMHomeEditorial.heroPadding,
-            y: anchorY - scrollTravel,
-            width: cardWidth,
-            height: AMHomeEditorial.heroHeight
+        let pagerFrame = CGRect(x: 0, y: 0, width: bounds.width, height: AMHomeEditorial.heroHeight)
+        if pager.frame != pagerFrame { pager.frame = pagerFrame }
+        pageControl.frame = CGRect(
+            x: max(0, bounds.width - AMHomeEditorial.heroPadding - 78),
+            y: 12,
+            width: 64,
+            height: 20
         )
-        card.isHidden = scrollTravel >= AMHomeEditorial.heroHeight + AMHomeEditorial.heroGap
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard !card.isHidden, card.alpha > 0.05 else { return nil }
-        return card.hitTest(convert(point, to: card), with: event)
+        guard !isHidden, alpha > 0.05, pager.frame.contains(point) else { return nil }
+        return pager.hitTest(convert(point, to: pager), with: event)
+    }
+}
+
+/// Horizontal pager embedded above the feed content. Vertical drags belong to the outer feed.
+@MainActor
+final class HomeEditorialPagerView: UIScrollView {
+
+    var onPageChanged: ((Int) -> Void)?
+
+    private var pages: [HomeEditorialCardControl] = []
+    private var currentIndex = 0
+    private var lastLayoutWidth: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        isPagingEnabled = true
+        isDirectionalLockEnabled = true
+        contentInsetAdjustmentBehavior = .never
+        alwaysBounceVertical = false
+        bounces = true
+        scrollsToTop = false
+        delaysContentTouches = false
+        canCancelContentTouches = true
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func configure(items: [HomeEditorial.Item], onActivate: @escaping (HomeEditorial.Item) -> Void) {
+        for page in pages { page.removeFromSuperview() }
+        pages.removeAll(keepingCapacity: true)
+        for (index, item) in items.enumerated() {
+            let next = items.count > 1 ? items[(index + 1) % items.count] : nil
+            let page = HomeEditorialCardControl(frame: .zero)
+            page.configure(
+                palette: item.palette,
+                primaryImage: item.image,
+                primaryTitle: item.title,
+                secondaryImage: next?.image,
+                secondaryTitle: next?.title ?? "",
+                onActivate: { onActivate(item) }
+            )
+            addSubview(page)
+            pages.append(page)
+        }
+        if currentIndex >= pages.count { currentIndex = 0 }
+        let multiple = pages.count > 1
+        isScrollEnabled = multiple
+        alwaysBounceHorizontal = multiple
+        lastLayoutWidth = 0
+        setNeedsLayout()
+        layoutIfNeeded()
+        onPageChanged?(currentIndex)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = bounds.width
+        guard width > 1 else { return }
+        let count = max(1, pages.count)
+        let wanted = CGSize(width: width * CGFloat(count), height: bounds.height)
+        if abs(contentSize.width - wanted.width) > 0.5 || abs(contentSize.height - wanted.height) > 0.5 {
+            contentSize = wanted
+        }
+        let cardWidth = max(200, width - AMHomeEditorial.heroPadding * 2)
+        for (index, page) in pages.enumerated() {
+            let target = CGRect(
+                x: CGFloat(index) * width + AMHomeEditorial.heroPadding,
+                y: 0,
+                width: cardWidth,
+                height: bounds.height
+            )
+            if page.frame != target { page.frame = target }
+        }
+        if abs(lastLayoutWidth - width) > 0.5 {
+            lastLayoutWidth = width
+            let aligned = CGPoint(x: CGFloat(currentIndex) * width, y: 0)
+            if contentOffset != aligned { contentOffset = aligned }
+        } else if !isTracking, !isDragging, !isDecelerating, pages.count > 0 {
+            let index = max(0, min(pages.count - 1, Int(round(contentOffset.x / width))))
+            if index != currentIndex {
+                currentIndex = index
+                onPageChanged?(index)
+            }
+        }
     }
 }
 
 @MainActor
-private final class HomeEditorialCardControl: UIControl {
+final class HomeEditorialCardControl: UIControl {
 
     private let backgroundGradient = CAGradientLayer()
     private let infoGradient = CAGradientLayer()
@@ -501,17 +652,19 @@ private final class HomeEditorialCardControl: UIControl {
         infoGradient.endPoint = CGPoint(x: 0.5, y: 1)
         infoGradient.colors = [
             UIColor.black.withAlphaComponent(0.02).cgColor,
-            UIColor.black.withAlphaComponent(0.34).cgColor,
-            UIColor.black.withAlphaComponent(0.58).cgColor,
+            UIColor.black.withAlphaComponent(0.24).cgColor,
+            UIColor.black.withAlphaComponent(0.48).cgColor,
         ]
         layer.addSublayer(infoGradient)
 
         coverView.contentMode = .scaleAspectFill
         coverView.clipsToBounds = true
+        coverView.layer.cornerRadius = AMHomeEditorial.heroCornerRadius
         coverView.layer.cornerCurve = .continuous
+        coverView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
         addSubview(coverView)
 
-        kickerLabel.textColor = UIColor.white.withAlphaComponent(0.72)
+        kickerLabel.textColor = UIColor.white.withAlphaComponent(0.78)
         kickerLabel.numberOfLines = 1
         addSubview(kickerLabel)
 
@@ -520,20 +673,20 @@ private final class HomeEditorialCardControl: UIControl {
         titleLabel.lineBreakMode = .byTruncatingTail
         addSubview(titleLabel)
 
-        subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.72)
+        subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.76)
         subtitleLabel.numberOfLines = 2
         addSubview(subtitleLabel)
 
         secondaryCover.contentMode = .scaleAspectFill
         secondaryCover.clipsToBounds = true
         secondaryCover.backgroundColor = UIColor.white.withAlphaComponent(0.10)
-        secondaryCover.layer.cornerRadius = 16
+        secondaryCover.layer.cornerRadius = AMHomeEditorial.secondaryArtCornerRadius
         secondaryCover.layer.cornerCurve = .continuous
         secondaryCover.layer.borderWidth = 1
         secondaryCover.layer.borderColor = UIColor.white.withAlphaComponent(0.26).cgColor
         addSubview(secondaryCover)
 
-        secondaryLabel.textColor = UIColor.white.withAlphaComponent(0.64)
+        secondaryLabel.textColor = UIColor.white.withAlphaComponent(0.68)
         secondaryLabel.numberOfLines = 1
         secondaryLabel.lineBreakMode = .byTruncatingTail
         addSubview(secondaryLabel)
@@ -557,13 +710,21 @@ private final class HomeEditorialCardControl: UIControl {
     ) {
         self.onActivate = onActivate
         backgroundGradient.colors = [
-            palette.primary.withAlphaComponent(0.95).cgColor,
-            palette.tertiary.withAlphaComponent(0.88).cgColor,
-            UIColor.black.cgColor,
+            palette.primary.withAlphaComponent(0.98).cgColor,
+            palette.tertiary.withAlphaComponent(0.90).cgColor,
+            palette.secondary.withAlphaComponent(0.82).cgColor,
+            UIColor.black.withAlphaComponent(0.92).cgColor,
         ]
-        backgroundGradient.locations = [NSNumber(value: 0.0), NSNumber(value: 0.54), NSNumber(value: 1.0)]
+        backgroundGradient.locations = [
+            NSNumber(value: 0.0),
+            NSNumber(value: 0.48),
+            NSNumber(value: 0.78),
+            NSNumber(value: 1.0),
+        ]
         coverView.image = primaryImage
+        coverView.backgroundColor = palette.secondary.withAlphaComponent(0.42)
         secondaryCover.image = secondaryImage
+        secondaryCover.isHidden = secondaryImage == nil
         titleLabel.text = primaryTitle
         kickerLabel.attributedText = NSAttributedString(
             string: "home_top_picks_kicker".localized,
@@ -573,8 +734,8 @@ private final class HomeEditorialCardControl: UIControl {
             ]
         )
         subtitleLabel.text = "home_top_picks_subtitle".localized
-        secondaryLabel.text = secondaryTitle.isEmpty ? "home_for_you_title".localized : secondaryTitle
-        secondaryLabel.isHidden = secondaryImage == nil
+        secondaryLabel.text = secondaryTitle
+        secondaryLabel.isHidden = secondaryTitle.isEmpty
         accessibilityLabel = primaryTitle
         accessibilityHint = "home_top_picks_subtitle".localized
         setNeedsLayout()
@@ -584,7 +745,9 @@ private final class HomeEditorialCardControl: UIControl {
         super.layoutSubviews()
         let w = bounds.width
         let h = bounds.height
+        guard w > 1, h > 1 else { return }
         let coverW = min(coverWidth, w * 0.53)
+        backgroundGradient.frame = bounds
         coverView.frame = CGRect(x: 0, y: 0, width: coverW, height: h)
         coverView.layer.cornerRadius = AMHomeEditorial.heroCornerRadius
         infoGradient.frame = CGRect(x: coverW - 24, y: 0, width: w - coverW + 24, height: h)
@@ -598,7 +761,7 @@ private final class HomeEditorialCardControl: UIControl {
 
         let side = min(76, max(56, w * 0.20))
         secondaryCover.frame = CGRect(x: w - side - 14, y: h - side - 14, width: side, height: side)
-        secondaryCover.layer.cornerRadius = 16
+        secondaryCover.layer.cornerRadius = AMHomeEditorial.secondaryArtCornerRadius
         secondaryLabel.font = AuralisFontCenter.font(size: 11, weight: .medium)
         secondaryLabel.frame = CGRect(
             x: textX,
